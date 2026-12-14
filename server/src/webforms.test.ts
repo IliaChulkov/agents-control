@@ -1,0 +1,86 @@
+import { describe, expect, it } from 'vitest';
+import type { LaunchAgentOptions, LaunchOptions } from '../../shared/types.js';
+import { CLI_DEFAULT, commandPreview, defaultEffort, defaultModel, launchChoice, modelChips, needsEffort, templateChoice } from '../../web/src/launchModel.ts';
+import { SHORTCUTS, visibleShortcuts } from '../../web/src/shortcuts.ts';
+
+const MODELS = [
+  { id: 'claude-opus-5-5', label: 'Opus 5.5' },
+  { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5' },
+];
+const claude = (model: string | null, effort = 'high'): LaunchAgentOptions => ({ models: MODELS, efforts: ['low', 'medium', 'high'], model, effort, cliDefault: true });
+const kilo: LaunchAgentOptions = { models: [{ id: 'prov/a', label: 'A' }], efforts: [], model: null, effort: null, cliDefault: false };
+const options = (c: LaunchAgentOptions): LaunchOptions => ({
+  dirs: ['~'],
+  defaults: { cwd: '~', agent: 'claude', model: c.model, effort: c.model ? c.effort : null },
+  agents: { claude: c, codex: { ...claude(null), models: [] }, kilo },
+  agterm: true,
+  pickRoots: ['~'],
+  templates: [],
+});
+
+describe('launch form: model choice', () => {
+  it('starts with the CLI default unless config.json names a model', () => {
+    expect(defaultModel(claude(null))).toBe(CLI_DEFAULT);
+    expect(defaultModel(claude('claude-sonnet-5-5'))).toBe('claude-sonnet-5-5');
+    expect(defaultModel(kilo)).toBe('prov/a');
+    expect(defaultModel(undefined)).toBe('');
+    expect(defaultEffort(claude(null, 'medium'))).toBe('medium');
+    expect(defaultEffort(claude(null, 'turbo'))).toBe('low');
+    expect(defaultEffort(kilo)).toBe('');
+  });
+
+  it('puts the CLI default first in the model row of claude and codex, not of kilo', () => {
+    expect(modelChips('claude', claude(null)).map((c) => c.id)).toEqual([CLI_DEFAULT, 'claude-opus-5-5', 'claude-sonnet-5-5']);
+    expect(modelChips('codex', { models: [], cliDefault: true }).map((c) => c.id)).toEqual([CLI_DEFAULT]);
+    expect(modelChips('kilo', kilo).map((c) => c.id)).toEqual(['prov/a']);
+    expect(modelChips('claude', claude(null))[2].title).toBe('claude-sonnet-5-5, ⌥S');
+  });
+
+  it('sends no model and no effort for the CLI default and shows the bare command', () => {
+    const opts = options(claude(null));
+    expect(launchChoice(opts, 'claude', CLI_DEFAULT, 'high')).toEqual({});
+    expect(needsEffort(opts, 'claude', CLI_DEFAULT)).toBe(false);
+    expect(commandPreview('claude', CLI_DEFAULT, 'high')).toBe('claude');
+    expect(commandPreview('codex', CLI_DEFAULT, '')).toBe('codex');
+    expect(launchChoice(opts, 'claude', 'claude-opus-5-5', 'low')).toEqual({ model: 'claude-opus-5-5', effort: 'low' });
+    expect(needsEffort(opts, 'claude', 'claude-opus-5-5')).toBe(true);
+    expect(commandPreview('claude', 'claude-opus-5-5', 'low')).toBe('claude --model claude-opus-5-5 --effort low');
+    expect(launchChoice(opts, 'kilo', 'prov/a', '')).toEqual({ model: 'prov/a' });
+    expect(commandPreview('kilo', 'prov/a', '')).toBe('kilo -m prov/a');
+  });
+
+  it('applies templates saved before and after the CLI default appeared', () => {
+    const o = claude(null);
+    const current = { model: CLI_DEFAULT, effort: 'high' };
+    // Saved by an older version: always a model and an effort.
+    expect(templateChoice({ agent: 'claude', model: 'claude-sonnet-5-5', effort: 'medium' }, o, false, current)).toEqual({ model: 'claude-sonnet-5-5', effort: 'medium' });
+    // Its model is gone from the list: the form keeps its choice, after an agent switch it takes the agent default.
+    expect(templateChoice({ agent: 'claude', model: 'claude-old', effort: 'medium' }, o, false, { model: 'claude-opus-5-5', effort: 'low' })).toEqual({ model: 'claude-opus-5-5', effort: 'medium' });
+    expect(templateChoice({ agent: 'claude', model: 'claude-old', effort: null }, o, true, current)).toEqual({ model: CLI_DEFAULT, effort: 'high' });
+    // Saved with the CLI default: no model.
+    expect(templateChoice({ agent: 'claude', model: null, effort: null }, o, false, { model: 'claude-opus-5-5', effort: 'low' })).toEqual({ model: CLI_DEFAULT, effort: 'low' });
+    // Kilo has no CLI default.
+    expect(templateChoice({ agent: 'kilo', model: null, effort: null }, kilo, true, current)).toEqual({ model: 'prov/a', effort: '' });
+  });
+});
+
+describe('shortcuts help', () => {
+  const texts = (on: { youtrack: boolean; kb: boolean }) => visibleShortcuts(on).flatMap((g) => g.rows.map(([keys, text]) => `${g.scope}: ${keys} ${text}`));
+
+  it('hides the YouTrack board and the knowledge base rows unless config.json turns them on', () => {
+    const off = visibleShortcuts({ youtrack: false, kb: false });
+    expect(off.some((g) => g.scope === 'yt')).toBe(false);
+    expect(texts({ youtrack: false, kb: false }).filter((r) => /YouTrack|KB/.test(r))).toEqual([]);
+    expect(off.find((g) => g.scope === 'card')!.rows.some(([keys]) => keys === 'B')).toBe(false);
+
+    const on = visibleShortcuts({ youtrack: true, kb: true });
+    expect(on).toHaveLength(SHORTCUTS.length);
+    expect(on.some((g) => g.scope === 'yt')).toBe(true);
+    expect(on.find((g) => g.scope === 'card')!.rows.some(([keys]) => keys === 'B')).toBe(true);
+    expect(texts({ youtrack: true, kb: false }).some((r) => r.includes('YouTrack'))).toBe(true);
+  });
+
+  it('names no editor', () => {
+    expect(texts({ youtrack: true, kb: true }).filter((r) => /IDEA/.test(r))).toEqual([]);
+  });
+});

@@ -1,0 +1,871 @@
+<!doctype html>
+<html lang="en">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8">
+<title>agents-control tour</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: a vertical story. A step = short text on the left, a simplified product screen in the product colors on the right. */
+:root {
+  --paper: #fffdf8;
+  --bg: #f3eee4;
+  --panel: #fffdf8;
+  --sunk: #ebe4d7;
+  --fg: #2a241e;
+  --mut: #6a6056;
+  --faint: #978c7f;
+  --line: #e2d9c9;
+  --accent: #1d6b70;
+  --accent-fg: #ffffff;
+  --accent-soft: #dcebe8;
+  --code: #efe8db;
+  --active: #2e7d46;
+  --ok-bg: #e2eedb;
+  --ok-word: #b9dcae;
+  --attn: #c4560f;
+  --attn-on: #ffffff;
+  --attn-bg: #fbe7d4;
+  --attn-fg: #9a420b;
+  --warn: #875d00;
+  --warn-bg: #f6eaca;
+  --bad: #a8352a;
+  --bad-bg: #f7e0d9;
+  --term-bg: #2a241e;
+  --term-fg: #f3eee4;
+  --term-mut: #b3a898;
+  --term-ok: #8fd1a0;
+  --text: 'Onest', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --ui: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --paper: #0b0e13; --bg: #0f1218; --panel: #171b23; --sunk: #1e232d; --fg: #e8eaf0; --mut: #98a1b1; --faint: #6d7585;
+    --line: #2a303c; --accent: #8ea0ff; --accent-fg: #0f1218; --accent-soft: #232a4a; --code: #232834;
+    --active: #4cd08a; --ok-bg: #163324; --ok-word: #23633f; --attn: #ff8a3d; --attn-on: #0f1218; --attn-bg: #3a2414; --attn-fg: #ffa869;
+    --warn: #f0b65a; --warn-bg: #382c12; --bad: #ff8a80; --bad-bg: #3d1a17;
+    --term-bg: #171b23; --term-fg: #e8eaf0; --term-mut: #98a1b1; --term-ok: #5fd09a;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #0b0e13; --bg: #0f1218; --panel: #171b23; --sunk: #1e232d; --fg: #e8eaf0; --mut: #98a1b1; --faint: #6d7585;
+  --line: #2a303c; --accent: #8ea0ff; --accent-fg: #0f1218; --accent-soft: #232a4a; --code: #232834;
+  --active: #4cd08a; --ok-bg: #163324; --ok-word: #23633f; --attn: #ff8a3d; --attn-on: #0f1218; --attn-bg: #3a2414; --attn-fg: #ffa869;
+  --warn: #f0b65a; --warn-bg: #382c12; --bad: #ff8a80; --bad-bg: #3d1a17;
+  --term-bg: #171b23; --term-fg: #e8eaf0; --term-mut: #98a1b1; --term-ok: #5fd09a;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--paper); color: var(--fg); font: 400 17px/1.55 var(--text); }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+.wrap { max-width: 1160px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-bottom: 6rem; }
+h1, h2, h3, p, ol, ul, figure, pre, dl, dd { margin: 0; }
+h1, h2, h3 { text-wrap: balance; line-height: 1.15; letter-spacing: -0.01em; }
+h1 { font-size: clamp(2rem, 5.2vw, 3.25rem); font-weight: 700; max-width: 18ch; }
+h2 { font-size: clamp(1.4rem, 3vw, 1.75rem); font-weight: 650; }
+h3 { font-size: 1.05rem; font-weight: 650; }
+a { color: var(--accent); }
+code, kbd { font-family: var(--mono); font-size: 0.86em; background: var(--code); padding: 1px 5px; border-radius: 4px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.kicker { font: 600 12px/1.3 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
+
+/* hero */
+.hero { padding-block: clamp(2.5rem, 7vw, 4.5rem) clamp(2rem, 5vw, 3rem); display: flex; flex-direction: column; gap: 1.25rem; }
+.lead { font-size: 1.15rem; color: var(--mut); max-width: 60ch; }
+.versus { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 2.5rem; max-width: 52rem; border-top: 1px solid var(--line); padding-top: 1.1rem; }
+.versus dt { font: 600 12px/1.3 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--faint); margin-bottom: 0.3rem; }
+.versus div:last-child dt { color: var(--accent); }
+.versus dd { font-size: 1rem; }
+.route { display: flex; flex-direction: column; gap: 0.6rem; }
+.route-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.route-row b { font: 600 12px/1.3 var(--mono); color: var(--mut); min-width: 9.5rem; }
+.route a { font-size: 0.875rem; text-decoration: none; color: var(--fg); border: 1px solid var(--line); border-radius: 999px; padding: 3px 11px; background: var(--panel); }
+.route a:hover { border-color: var(--accent); color: var(--accent); }
+.fine { font-size: 0.875rem; color: var(--faint); max-width: 65ch; }
+
+/* part divider */
+.part { border-top: 2px solid var(--fg); padding-block: clamp(2rem, 5vw, 3.25rem) 0.5rem; display: flex; flex-direction: column; gap: 0.6rem; }
+.part p { color: var(--mut); max-width: 60ch; }
+
+/* step */
+.step { display: grid; grid-template-columns: minmax(0, 20rem) minmax(0, 1fr); gap: clamp(1.25rem, 3.5vw, 3rem); align-items: start; padding-block: clamp(2.25rem, 5.5vw, 4rem); border-top: 1px solid var(--line); scroll-margin-top: 0.5rem; }
+.part + .step { border-top: 0; }
+.say { display: flex; flex-direction: column; gap: 0.8rem; min-width: 0; }
+.say p { max-width: 42ch; }
+.gain { margin-top: 0.4rem; padding-top: 0.75rem; border-top: 1px solid var(--line); font-size: 0.95rem; }
+.gain b { display: block; font: 600 12px/1.3 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); margin-bottom: 0.25rem; }
+.show { display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 0.3rem 1.25rem; font-size: 0.875rem; color: var(--mut); list-style: none; padding: 0; }
+.legend i { display: inline-block; width: 4px; height: 0.9em; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.sw-run { background: var(--active); }
+.sw-attn { background: var(--attn); }
+details { font-size: 0.9rem; color: var(--mut); }
+summary { cursor: pointer; color: var(--accent); }
+details pre { margin-top: 0.5rem; }
+pre.cfg { font: 12.5px/1.5 var(--mono); background: var(--code); color: var(--fg); padding: 10px 12px; border-radius: 6px; overflow-x: auto; }
+
+/* product screen mock */
+.screen { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; font: 13px/1.4 var(--ui); color: var(--fg); }
+.bar { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; padding: 6px 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.logo { font-weight: 700; margin-right: 8px; }
+.tab { padding: 3px 9px; border-radius: 6px; color: var(--mut); white-space: nowrap; }
+.tab.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.badge { display: inline-block; min-width: 16px; padding: 0 5px; margin-left: 4px; border-radius: 999px; background: var(--attn); color: var(--attn-on); font-size: 11px; line-height: 16px; text-align: center; font-weight: 700; }
+.badge.n { background: var(--sunk); color: var(--mut); }
+.bar .btn.pri { margin-left: auto; }
+.grow { flex: 1; }
+.pane { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.cols { display: flex; gap: 10px; overflow-x: auto; align-items: flex-start; }
+.col { flex: 1 1 0; min-width: 168px; max-width: 320px; background: color-mix(in srgb, var(--sunk) 65%, transparent); border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.col-h { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 650; color: var(--mut); }
+.col-h span { font-weight: 400; color: var(--faint); font-variant-numeric: tabular-nums; }
+.kc { display: flex; flex-direction: column; gap: 3px; padding: 7px 10px 8px 9px; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--line); border-radius: 6px; min-width: 0; }
+.kc.run { border-left-color: var(--active); }
+.kc.attn { border-left-color: var(--attn); }
+.kc.pick { outline: 2px solid var(--accent); outline-offset: 1px; }
+.kc-top { display: flex; gap: 6px; font-size: 11.5px; color: var(--mut); min-width: 0; }
+.kc-where { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kc-where b { font-weight: 600; }
+.kc-where span { color: var(--faint); }
+.kc-time { color: var(--faint); font-variant-numeric: tabular-nums; }
+.kc-now { font-size: 12px; color: var(--mut); }
+.kc-now::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--active); margin-right: 6px; vertical-align: 1px; }
+.kc-why { font-size: 12px; font-weight: 650; color: var(--attn-fg); }
+.kc-title { font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.tk { color: var(--accent); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent); text-underline-offset: 2px; }
+.kc-sum { font-size: 12px; color: var(--mut); line-height: 1.35; }
+.kc-foot { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 2px; }
+.spill { display: inline-block; padding: 0 7px; border: 1px solid var(--line); border-radius: 999px; color: var(--mut); font-size: 11px; line-height: 16px; white-space: nowrap; }
+.spill.ok { border-color: transparent; background: var(--ok-bg); color: var(--active); }
+.spill.warn { border-color: transparent; background: var(--warn-bg); color: var(--warn); }
+.spill.high { border-color: transparent; background: var(--attn-bg); color: var(--attn-fg); font-weight: 700; }
+.btn { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--fg); font: 12.5px/1.5 var(--ui); white-space: nowrap; }
+.btn.pri { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); font-weight: 600; }
+.btn.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; font-size: 12px; background: var(--panel); }
+.seg span { padding: 2px 10px; color: var(--mut); white-space: nowrap; }
+.seg span.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.page-t { font-size: 15px; font-weight: 650; line-height: 1.3; }
+.sub { font-size: 12px; color: var(--mut); }
+.lk { color: var(--accent); }
+.box { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.opt { display: block; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+.opt.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.opt small { display: block; font-weight: 400; color: var(--mut); font-size: 11.5px; }
+.field { border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; color: var(--faint); background: var(--panel); }
+.split { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; }
+.queue { flex: 1 1 170px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.q { padding: 6px 9px; border: 1px solid var(--line); border-left: 3px solid var(--attn); border-radius: 6px; background: var(--panel); }
+.q.on { outline: 2px solid var(--accent); outline-offset: 1px; }
+.q small { display: block; color: var(--attn-fg); font-weight: 650; font-size: 11.5px; }
+.split .box { flex: 2 1 260px; }
+
+/* terminal */
+.term { background: var(--term-bg); color: var(--term-fg); border-radius: 10px; padding: 14px 16px; font: 13px/1.7 var(--mono); overflow-x: auto; white-space: pre; }
+.term .p { color: var(--term-mut); }
+.term .ok { color: var(--term-ok); }
+
+/* diff screen */
+.dv { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; }
+.tree { flex: 1 1 170px; max-width: 240px; display: flex; flex-direction: column; gap: 2px; font-size: 12px; min-width: 0; }
+.tree-h { color: var(--mut); padding-bottom: 4px; }
+.tree-d { color: var(--mut); font-weight: 600; padding: 2px 4px; }
+.tf { display: flex; align-items: center; gap: 5px; padding: 2px 6px 2px 16px; border-radius: 5px; white-space: nowrap; }
+.tf.on { background: var(--accent-soft); }
+.tf.seen { color: var(--faint); }
+.tf s { text-decoration: none; font: 600 10.5px/1 var(--mono); color: var(--warn); width: 1em; }
+.tf s.a { color: var(--active); }
+.tf span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tf em { font-style: normal; color: var(--active); font-weight: 700; }
+.tf .badge { margin: 0; }
+.tf u { text-decoration: none; font: 11px/1 var(--mono); color: var(--active); }
+.tf u + u { color: var(--bad); }
+.noise { font-size: 10.5px; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; color: var(--faint); }
+.dv-main { flex: 3 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.diff { font: 12px/1.65 var(--mono); border: 1px solid var(--line); border-radius: 8px; background: var(--panel); overflow-x: auto; }
+.diff-f { display: flex; align-items: center; gap: 8px; padding: 5px 10px; border-bottom: 1px solid var(--line); color: var(--mut); font: 600 12px/1.5 var(--ui); white-space: nowrap; }
+.diff-f .sub { font-weight: 400; }
+.dl { display: flex; white-space: pre; min-width: max-content; }
+.dl u { text-decoration: none; flex: none; width: 2.6em; text-align: right; padding-right: 8px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.dl.add { background: var(--ok-bg); }
+.dl.del { background: var(--bad-bg); }
+.dl mark { background: var(--ok-word); color: inherit; border-radius: 2px; }
+.gap { padding: 1px 10px; font: 11.5px/1.6 var(--ui); color: var(--accent); background: var(--sunk); }
+.note { margin: 6px 10px 8px 3.2em; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); font: 12.5px/1.45 var(--ui); white-space: normal; display: flex; flex-direction: column; gap: 4px; max-width: 34rem; }
+.note.mine { border-color: var(--accent); }
+.note-h { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11px; color: var(--mut); }
+.note-h .grow { min-width: 0; }
+.note pre { font: 11.5px/1.5 var(--mono); background: var(--ok-bg); padding: 4px 8px; border-radius: 4px; overflow-x: auto; }
+.reply { padding-top: 5px; border-top: 1px solid var(--line); }
+.reply b { color: var(--accent); font-weight: 650; margin-right: 6px; }
+.rounds { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.fchip { border: 1px solid var(--accent); color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 1px 9px; font-size: 12px; font-weight: 600; }
+
+/* before / after */
+.ba { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.shot { border: 1px solid var(--line); border-radius: 6px; background: var(--bg); padding: 8px; display: flex; flex-direction: column; gap: 5px; }
+.shot b { font-size: 11px; color: var(--mut); font-weight: 600; }
+.shot i { display: block; height: 7px; border-radius: 3px; background: var(--sunk); }
+.shot i.f { width: 46%; height: 13px; background: var(--accent-soft); border: 1px solid var(--accent); }
+.shot i.s { width: 70%; }
+
+/* menus */
+.pop { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 3px; box-shadow: 0 6px 18px color-mix(in srgb, var(--fg) 12%, transparent); width: min(100%, 19rem); }
+.pop-t { font-size: 11px; font-weight: 650; color: var(--faint); text-transform: uppercase; letter-spacing: 0.05em; padding-top: 4px; }
+.ck { display: flex; align-items: center; gap: 7px; padding: 1px 0; }
+.ck i { flex: none; width: 13px; height: 13px; border: 1.5px solid var(--faint); border-radius: 3px; font-style: normal; font-size: 10px; line-height: 10px; text-align: center; color: var(--accent-fg); }
+.ck.on i { background: var(--accent); border-color: var(--accent); }
+.ck span { flex: 1; }
+.ck kbd { font-size: 10.5px; color: var(--mut); }
+.ck.off { color: var(--mut); }
+
+/* backlog rows */
+.vrow { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 10px; padding: 8px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+.vrow-main { flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.vrow-t { font-weight: 600; }
+.vrow-sub { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 12px; color: var(--mut); }
+.bl-prompt { margin-top: 4px; padding: 6px 9px; background: var(--code); border-radius: 5px; font-size: 12px; line-height: 1.45; }
+.vrow .kc-time { font-size: 12px; padding-top: 2px; }
+.vrow.done { background: transparent; }
+.vrow.done .vrow-t { color: var(--mut); font-weight: 500; }
+
+/* interactive board */
+.sim-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.sim-ctl button { font: 500 0.875rem/1.4 var(--text); padding: 5px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--fg); cursor: pointer; }
+.sim-ctl button:hover { border-color: var(--accent); }
+.sim-ctl button[aria-pressed="true"] { background: var(--fg); border-color: var(--fg); color: var(--paper); }
+.sim-ctl .next { margin-left: auto; background: var(--accent); border-color: var(--accent); color: var(--accent-fg); font-weight: 600; }
+.sim-cap { min-height: 4.6em; font-size: 1rem; max-width: 62ch; }
+.sim-cap b { color: var(--accent); }
+.rule { font-size: 1.05rem; font-weight: 600; padding: 0.7rem 0 0; border-top: 1px solid var(--line); }
+.rule span { color: var(--attn-fg); }
+
+/* ending */
+.end { border-top: 2px solid var(--fg); padding-block: clamp(2rem, 5vw, 3.25rem); display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 2rem clamp(1.5rem, 4vw, 3.5rem); }
+.end ol, .end ul { padding-left: 1.2rem; display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.8rem; }
+.end ul { color: var(--mut); font-size: 0.95rem; }
+.cmd { display: flex; align-items: center; gap: 8px; margin-top: 0.8rem; background: var(--term-bg); color: var(--term-fg); border-radius: 8px; padding: 8px 8px 8px 14px; font: 13px/1.5 var(--mono); }
+.cmd span { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; }
+.cmd button { flex: none; font: 600 12px/1.4 var(--text); padding: 4px 10px; border-radius: 6px; border: 1px solid var(--term-mut); background: transparent; color: var(--term-fg); cursor: pointer; }
+
+/* pager */
+.pager { position: fixed; right: calc(14px + env(safe-area-inset-right, 0px)); bottom: calc(14px + env(safe-area-inset-bottom, 0px)); display: flex; align-items: center; gap: 2px; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; box-shadow: 0 4px 16px color-mix(in srgb, var(--fg) 14%, transparent); font: 600 12px/1 var(--mono); z-index: 5; }
+.pager button { width: 30px; height: 30px; border: 0; border-radius: 50%; background: transparent; color: var(--fg); font: 600 15px/1 var(--ui); cursor: pointer; }
+.pager button:hover:not(:disabled) { background: var(--sunk); }
+.pager button:disabled { color: var(--faint); cursor: default; }
+.pager output { min-width: 4.4em; text-align: center; color: var(--mut); font-variant-numeric: tabular-nums; }
+
+@media (max-width: 860px) {
+  .step { grid-template-columns: minmax(0, 1fr); }
+  .versus { grid-template-columns: minmax(0, 1fr); gap: 0.9rem; }
+  .route-row b { min-width: 100%; }
+  .sim-cap { min-height: 6.5em; }
+  .tree { max-width: none; }
+  .note { margin-left: 10px; }
+}
+</style>
+
+<div class="wrap">
+
+<header class="hero">
+  <p class="fine">English · <a href="tour.ru.html">Русский</a></p>
+  <span class="kicker">agents-control · a tour for a new user</span>
+  <h1>From a task to a commit</h1>
+  <p class="lead">You installed agents-control, and an issue is assigned to you. The tour takes one task through the whole path. Then it shows how to run three tasks at once and not get lost. In the example the task comes from YouTrack. YouTrack is optional: any tracker works through the <code>tickets</code> links, and a session needs no tracker at all.</p>
+  <dl class="versus">
+    <div><dt>Without the board</dt><dd>Terminal tabs. You walk through them in a circle and check who finished and who waits for an answer.</dd></div>
+    <div><dt>With the board</dt><dd>One window. It shows what each agent does and who waits for you.</dd></div>
+  </dl>
+  <nav class="route" aria-label="Tour steps">
+    <div class="route-row"><b>One task</b>
+      <a href="#install">1 Install</a><a href="#ticket">2 Issue</a><a href="#card">3 Card</a><a href="#question">4 Question</a><a href="#diff">5 Diff</a><a href="#round">6 Review round</a><a href="#test">7 Test</a><a href="#approve">8 Approval</a>
+    </div>
+    <div class="route-row"><b>Three tasks at once</b>
+      <a href="#board">9 Board</a><a href="#queue">10 Queue</a><a href="#backlog">11 Backlog</a><a href="#journal">12 Day summary</a>
+    </div>
+  </nav>
+  <p class="fine">The screens are simplified: each step shows only what you need now. The project web-shop and the issues WEB-214, WEB-209, API-77 are made up for the example. Move through the steps with the keys <kbd>←</kbd> <kbd>→</kbd>.</p>
+</header>
+
+<section class="step" id="install">
+  <div class="say">
+    <span class="kicker">Step 1 · Install</span>
+    <h2>One command, the rest happens by itself</h2>
+    <p>Open the repository in Claude Code and type <code>/install</code>. The skill checks the environment, builds the project and starts the service.</p>
+    <p>After that every Claude Code session appears on the board by itself. You do not register it.</p>
+    <p class="gain"><b>What you get</b>You work with the agent as before. The board just starts to see it.</p>
+    <details><summary>What the machine needs</summary><p>macOS, agterm, Claude Code, Node.js 22.12 or newer, git. Run sessions in agterm tabs: this is how the board can drive them. The steps from a clean Mac are in the <a href="../README.md">README</a>.</p></details>
+  </div>
+  <div class="show">
+<pre class="term" role="img" aria-label="Terminal: git clone, claude, the /install command, four successful checks"><span class="p">$</span> git clone https://github.com/IliaChulkov/agents-control.git
+<span class="p">$</span> cd agents-control
+<span class="p">$</span> claude
+<span class="p">&gt;</span> /install
+<span class="ok">✓</span> environment checked
+<span class="ok">✓</span> project built, tests passed
+<span class="ok">✓</span> skills, rules and Claude Code hooks in place
+<span class="ok">✓</span> service started: http://127.0.0.1:7788</pre>
+  </div>
+</section>
+
+<section class="step" id="ticket">
+  <div class="say">
+    <span class="kicker">Step 2 · Issue</span>
+    <h2>Start an agent right from the issue</h2>
+    <p>Open the "YouTrack board" tab. It has your issues, with columns as on the agile board. Without YouTrack press <kbd>N</kbd> and write the task in the new session form: the rest of the tour is the same.</p>
+    <p>Click an issue, then "+ New session for the issue". The agent starts in the project folder and gets the issue description at once.</p>
+    <p class="gain"><b>What you get</b>You do not copy the ticket text into a terminal. The session is attached to the issue from the start.</p>
+    <details><summary>One-time setup</summary>
+<pre class="cfg">// ~/.agents-control/config.json
+"youtrack": {
+  "query": "for: me #Unresolved",
+  "agile": "123-45",
+  "cwd": "~/projects/web-shop"
+}</pre>
+      <p>The token and the address are in the file <code>~/.agents-control/youtrack.env</code>: the lines <code>YOUTRACK_TOKEN=...</code> and <code>YOUTRACK_URL=https://youtrack.example.com</code>.</p>
+    </details>
+  </div>
+  <div class="show">
+    <figure class="screen" role="img" aria-label="YouTrack board: three issues, WEB-214 is selected. Below is the issue page with the + New session for the issue button">
+      <div class="bar"><span class="logo">agents</span><span class="tab">Projects</span><span class="tab on">YouTrack board</span><span class="tab">Inbox</span></div>
+      <div class="pane">
+        <div class="cols">
+          <div class="col"><div class="col-h">Open <span>2</span></div>
+            <div class="kc pick"><div class="kc-top"><span class="kc-where tk">WEB-214</span><span class="spill">Major</span></div><div class="kc-title">Date filter in the orders list</div></div>
+            <div class="kc"><div class="kc-top"><span class="kc-where tk">WEB-209</span><span class="spill">Normal</span></div><div class="kc-title">Export orders to CSV</div></div>
+          </div>
+          <div class="col"><div class="col-h">In Progress <span>1</span></div>
+            <div class="kc"><div class="kc-top"><span class="kc-where tk">API-77</span><span class="spill">Normal</span></div><div class="kc-title">Rate limit for /orders</div></div>
+          </div>
+          <div class="col"><div class="col-h">Fixed <span>0</span></div></div>
+        </div>
+        <div class="box">
+          <div class="page-t"><span class="tk">WEB-214</span> Date filter in the orders list</div>
+          <div class="row"><span class="spill">Open</span><span class="spill">Major</span></div>
+          <div class="row"><span class="sub grow">Agent sessions: none yet</span><span class="btn pri">+ New session for the issue</span></div>
+        </div>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<section class="step" id="card">
+  <div class="say">
+    <span class="kicker">Step 3 · Card</span>
+    <h2>The card appeared and keeps itself up to date</h2>
+    <p>The "Projects" board now has a card for the task. The title starts with the ticket number. The service fills in the summary and the stage as the work goes on.</p>
+    <p>The top line shows what the agent does right now.</p>
+    <p class="gain"><b>What you get</b>To learn how it goes, you do not open a terminal and read a log. One look at the card is enough.</p>
+  </div>
+  <div class="show">
+    <figure class="screen" role="img" aria-label="Projects board: the web-shop column with one card WEB-214, the agent edits OrdersList.tsx">
+      <div class="bar"><span class="logo">agents</span><span class="tab on">Projects</span><span class="tab">YouTrack board</span><span class="tab">Inbox</span></div>
+      <div class="pane"><div class="cols">
+        <div class="col"><div class="col-h">web-shop <span>1</span></div>
+          <div class="kc run">
+            <div class="kc-top"><span class="kc-where"><b>web-shop</b> <span>/ WEB-214-date-filter</span></span><span class="kc-time">2 min</span></div>
+            <div class="kc-now">edits OrdersList.tsx</div>
+            <div class="kc-title"><span class="tk">WEB-214</span> Date filter in the orders list</div>
+            <div class="kc-sum">Adds a period picker and passes the dates to the API request</div>
+          </div>
+        </div>
+      </div></div>
+    </figure>
+    <ul class="legend">
+      <li><i class="sw-run"></i>green stripe: the agent works</li>
+      <li><i class="sw-attn"></i>orange stripe: the agent waits for you</li>
+      <li>the ticket number opens the issue in YouTrack</li>
+    </ul>
+  </div>
+</section>
+
+<section class="step" id="question">
+  <div class="say">
+    <span class="kicker">Step 4 · Question</span>
+    <h2>The agent calls you when it needs you</h2>
+    <p>The agent reached a fork and asked a question. The card turned orange, and a counter appeared on the "Inbox" tab.</p>
+    <p>Open "Inbox" and answer with a click on an option. You can also write your own answer in the field below.</p>
+    <p class="gain"><b>What you get</b>You do not guard the terminal. While there is no counter, do your own work. A push to the phone is set up separately.</p>
+  </div>
+  <div class="show">
+    <figure class="screen" role="img" aria-label="Inbox: the agent's question about WEB-214 with three answer options and the Write to the agent field">
+      <div class="bar"><span class="logo">agents</span><span class="tab">Projects</span><span class="tab">YouTrack board</span><span class="tab on">Inbox<span class="badge">1</span></span></div>
+      <div class="pane">
+        <div class="box">
+          <div class="sub"><span class="tk">WEB-214</span> Date filter in the orders list</div>
+          <div class="page-t">Which period to show by default?</div>
+          <span class="opt on">Last 7 days</span>
+          <span class="opt">Last 30 days</span>
+          <span class="opt">No filter, as now</span>
+          <div class="field">Write to the agent</div>
+        </div>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<section class="step" id="diff">
+  <div class="say">
+    <span class="kicker">Step 5 · Diff</span>
+    <h2>Review the work like a pull request</h2>
+    <p>The agent finished. Press "Diff" in the card. The file tree is on the left, the highlighted changes are on the right.</p>
+    <p>Click a line and write a comment. You can suggest a change at once: the agent gets the exact replacement.</p>
+    <p>"Call a reviewer" starts a separate agent. Its comments come as drafts. Accept, edit or discard each draft.</p>
+    <p>"Send to the agent" sends all comments in one message.</p>
+    <p class="gain"><b>What you get</b>The review happens before the commit and in one window. You do not copy lines into a chat and explain where they are.</p>
+  </div>
+  <div class="show">
+    <figure class="screen" role="img" aria-label="Diff screen: a tree of three files, one is viewed. The file OrdersList.tsx has a comment with a suggested change and a reviewer draft of level HIGH">
+      <div class="bar">
+        <span class="tab">← card</span>
+        <span class="seg"><span class="on">Whole branch</span><span>Uncommitted</span></span>
+        <span class="btn">Call a reviewer</span><span class="spill high">1 draft</span>
+        <span class="grow"></span>
+        <span class="btn pri">Send to the agent: 1 comment</span>
+      </div>
+      <div class="pane"><div class="dv">
+        <div class="tree">
+          <div class="tree-h">3 files · 1 of 3 viewed</div>
+          <div class="tree-d">src/orders</div>
+          <div class="tf seen"><s class="a">A</s><span>lastDays.ts</span><em>✓</em><u>+12</u></div>
+          <div class="tf on"><s>M</s><span>OrdersList.tsx</span><b class="badge">1</b><u>+3</u><u>−1</u></div>
+          <div class="tf"><s class="a">A</s><span>DateRangeFilter.tsx</span><u>+41</u></div>
+          <div class="tf seen"><s>M</s><span>package-lock.json</span><i class="noise">noise</i></div>
+        </div>
+        <div class="dv-main">
+          <div class="diff">
+            <div class="diff-f">src/orders/OrdersList.tsx <span class="sub">modified</span><span class="grow"></span><span class="sub">☐ viewed</span></div>
+            <div class="gap">↑ 20 more lines</div>
+            <div class="dl"><u>41</u>  const [page, setPage] = useState(1);</div>
+            <div class="dl add"><u>42</u>+ const [range, setRange] = useState(lastDays(7));</div>
+            <div class="note mine">
+              <div class="note-h"><span>Comment on line 42</span></div>
+              <div>extract into a constant</div>
+              <div class="sub">Suggested replacement</div>
+              <pre>useState(lastDays(DEFAULT_RANGE_DAYS))</pre>
+            </div>
+            <div class="dl del"><u>43</u>- const orders = useOrders({ page });</div>
+            <div class="dl add"><u>43</u>+ const orders = useOrders({ page<mark>, range</mark> });</div>
+            <div class="note">
+              <div class="note-h"><span class="spill high">HIGH</span><span class="grow">reviewer · line 43</span><span class="lk">accept</span><span class="lk">edit</span><span class="lk">discard</span></div>
+              <div>When the period changes, the page stays the same. Reset page to 1.</div>
+            </div>
+            <div class="dl"><u>44</u>  return (</div>
+            <div class="dl add"><u>45</u>+   &lt;DateRangeFilter value={range} onChange={setRange} /&gt;</div>
+          </div>
+        </div>
+      </div></div>
+    </figure>
+    <ul class="legend">
+      <li>click on a line: a comment</li>
+      <li><kbd>Shift</kbd>-click: a comment on a range of lines</li>
+      <li><kbd>⌘</kbd>-click: open the line in the editor</li>
+    </ul>
+  </div>
+</section>
+
+<section class="step" id="round">
+  <div class="say">
+    <span class="kicker">Step 6 · Review round</span>
+    <h2>See what the agent fixed</h2>
+    <p>The agent went through the comments. The diff marks each one by itself: "line changed", "untouched" or "line is gone".</p>
+    <p>On a disputed point the agent answers right in the thread. Answer it there too.</p>
+    <p>The button "what changed since the last review" shows only the new edits of the agent.</p>
+    <p class="gain"><b>What you get</b>The second pass takes a minute. You do not reread the whole diff, and you see what is closed and what is still disputed.</p>
+  </div>
+  <div class="show">
+    <figure class="screen" role="img" aria-label="Diff after the agent's edits: round 1, three comments, two fixed, one untouched. The thread has the agent's answer and a field for your answer">
+      <div class="bar">
+        <span class="tab">← card</span>
+        <span class="seg"><span class="on">Whole branch</span><span>Uncommitted</span></span>
+        <span class="grow"></span>
+        <span class="btn">Approve ▾</span><span class="btn pri">Send to the agent</span>
+      </div>
+      <div class="pane">
+        <div class="rounds"><span class="grow">round 1: 3 comments, 2 fixed, 1 untouched</span><span class="fchip">what changed since the last review</span><span class="lk">close the round</span></div>
+        <div class="diff">
+          <div class="diff-f">src/orders/OrdersList.tsx <span class="sub">modified</span></div>
+          <div class="dl add"><u>42</u>+ const [range, setRange] = useState(lastDays(<mark>DEFAULT_RANGE_DAYS</mark>));</div>
+          <div class="note">
+            <div class="note-h"><span>round 1, #1</span><span class="spill ok">line changed</span><span class="grow"></span><span class="lk">close</span></div>
+            <div>extract into a constant</div>
+            <div class="sub">with a suggested change</div>
+          </div>
+        </div>
+        <div class="diff">
+          <div class="diff-f">src/orders/DateRangeFilter.tsx <span class="sub">new</span></div>
+          <div class="dl add"><u>18</u>+   &lt;Calendar range value={value} onSelect={onChange} /&gt;</div>
+          <div class="note">
+            <div class="note-h"><span>round 1, #3</span><span class="spill warn">untouched</span><span class="grow"></span><span class="lk">close</span></div>
+            <div>why this way? The ui-kit already has a DatePicker</div>
+            <div class="reply"><b>agent</b>The DatePicker from the ui-kit has no range mode. I can build the filter from two DatePickers if that is better.</div>
+            <div class="field">The reply goes to the agent as a message</div>
+          </div>
+        </div>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<section class="step" id="test">
+  <div class="say">
+    <span class="kicker">Step 7 · Test</span>
+    <h2>Test in the browser with one button</h2>
+    <p>The card has four buttons by default. Turn the others on with checkboxes in the "Buttons" menu. Hidden buttons still work by shortcut.</p>
+    <p>Turn on "Test". A separate tester agent checks the changes in the browser. It works in its own tab and takes no place on the board.</p>
+    <p>If the agent changed the interface, the card gets "before" and "after" screenshots.</p>
+    <p class="gain"><b>What you get</b>You get a browser check without new cards. And the card shows only the buttons you use.</p>
+  </div>
+  <div class="show">
+    <figure class="screen" role="img" aria-label="Card WEB-214: the buttons Chat, Diff, Review, Commit, Test. The Buttons menu with checkboxes is open. The test passed, there are before and after screenshots">
+      <div class="bar"><span class="logo">agents</span><span class="tab on">WEB-214 · Card</span></div>
+      <div class="pane">
+        <div class="page-t"><span class="tk">WEB-214</span> Date filter in the orders list</div>
+        <div class="row"><span class="btn">Chat</span><span class="btn">Diff</span><span class="btn">Review</span><span class="btn">Commit</span><span class="btn">Test</span><span class="btn on">Buttons</span></div>
+        <div class="split">
+          <div class="pop">
+            <div class="sub">Show on the card</div>
+            <div class="pop-t">To the agent</div>
+            <div class="ck on"><i>✓</i><span>Review</span><kbd>R R</kbd></div>
+            <div class="ck on"><i>✓</i><span>Test</span><kbd>T</kbd></div>
+            <div class="ck on"><i>✓</i><span>Commit</span><kbd>C C</kbd></div>
+            <div class="ck off"><i></i><span>Release note</span><kbd>R N</kbd></div>
+            <div class="pop-t">Open</div>
+            <div class="ck on"><i>✓</i><span>Chat</span><kbd>O</kbd></div>
+            <div class="ck on"><i>✓</i><span>Diff</span><kbd>I</kbd></div>
+            <div class="ck off"><i></i><span>Editor</span><kbd>V</kbd></div>
+            <div class="sub">Hidden buttons still work by shortcut, press ? for the list</div>
+          </div>
+          <div class="box">
+            <div class="row"><span class="spill ok">testing ✓</span><span class="sub">the tester checked 6 scenarios</span></div>
+            <div class="sub">Before / after · Orders list</div>
+            <div class="ba">
+              <div class="shot"><b>before</b><i></i><i class="s"></i><i></i><i class="s"></i></div>
+              <div class="shot"><b>after</b><i class="f"></i><i></i><i class="s"></i><i></i></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<section class="step" id="approve">
+  <div class="say">
+    <span class="kicker">Step 8 · Approval</span>
+    <h2>Approve and close the task</h2>
+    <p>No comments are left. In the diff press "Approve" and choose what the agent does: commit, or commit and push.</p>
+    <p>Go back to the "YouTrack board" and drag the issue to the right column. The issue State in YouTrack changes.</p>
+    <p class="gain"><b>What you get</b>The task went the whole path in one window: ticket, work, review, test, commit, status.</p>
+  </div>
+  <div class="show">
+    <figure class="screen" role="img" aria-label="The Approve menu with the items ok, commit and ok, commit and push. Below is the YouTrack board, the issue WEB-214 is in the Fixed column">
+      <div class="bar"><span class="tab">← card</span><span class="grow"></span><span class="btn on">Approve ▾</span><span class="btn pri">Send to the agent</span></div>
+      <div class="pane">
+        <div class="row"><span class="grow"></span>
+          <div class="pop">
+            <span class="opt on">ok, commit<small>The agent commits the changes</small></span>
+            <span class="opt">ok, commit and push<small>The agent commits and pushes the branch</small></span>
+          </div>
+        </div>
+        <div class="sub">Then on the "YouTrack board" tab:</div>
+        <div class="cols">
+          <div class="col"><div class="col-h">Open <span>1</span></div>
+            <div class="kc"><div class="kc-top"><span class="kc-where tk">WEB-209</span><span class="spill">Normal</span></div><div class="kc-title">Export orders to CSV</div></div>
+          </div>
+          <div class="col"><div class="col-h">In Progress <span>1</span></div>
+            <div class="kc"><div class="kc-top"><span class="kc-where tk">API-77</span><span class="spill">Normal</span></div><div class="kc-title">Rate limit for /orders</div></div>
+          </div>
+          <div class="col"><div class="col-h">Fixed <span>1</span></div>
+            <div class="kc pick"><div class="kc-top"><span class="kc-where tk">WEB-214</span><span class="spill">Major</span></div><div class="kc-title">Date filter in the orders list</div><div class="kc-foot"><span class="spill">Fixed</span><span class="spill">1 session</span></div></div>
+          </div>
+        </div>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<div class="part">
+  <span class="kicker">Part 2</span>
+  <h2>Now three tasks at once</h2>
+  <p>An agent works for minutes. All this time you are free. Take the next task the same way as the first one. There are almost no new screens to learn.</p>
+</div>
+
+<section class="step" id="board">
+  <div class="say">
+    <span class="kicker">Step 9 · Board</span>
+    <h2>Add tasks one at a time</h2>
+    <p>Press "Next" and watch how the board changes. Each new task adds one card to it, and nothing else.</p>
+    <p class="gain"><b>What you get</b>Three agents work in parallel, and only one of them needs your attention, and only for a minute.</p>
+  </div>
+  <div class="show" id="sim">
+    <div class="sim-ctl" role="group" aria-label="Board state">
+      <button type="button" data-s="0" aria-pressed="true">1 task</button>
+      <button type="button" data-s="1" aria-pressed="false">2 tasks</button>
+      <button type="button" data-s="2" aria-pressed="false">3 tasks</button>
+      <button type="button" data-s="3" aria-pressed="false">Question</button>
+      <button type="button" data-s="4" aria-pressed="false">Answered</button>
+      <button type="button" data-s="5" aria-pressed="false">Finding</button>
+      <button type="button" class="next" id="sim-next">Next →</button>
+    </div>
+    <div class="screen">
+      <div class="bar"><span class="logo">agents</span><span class="tab on">Projects</span><span class="tab">YouTrack board</span><span class="tab">Inbox<span class="badge" id="sim-badge" hidden>1</span></span><span class="tab">Backlog<span class="badge n" id="sim-bl" hidden>1</span></span></div>
+      <div class="pane"><div class="cols">
+        <div class="col"><div class="col-h">web-shop <span id="sim-n1">1</span></div>
+          <div class="kc run" id="t-a">
+            <div class="kc-top"><span class="kc-where"><b>web-shop</b> <span>/ WEB-214-date-filter</span></span></div>
+            <div class="kc-now" id="t-a-now">runs the tests</div>
+            <div class="kc-title"><span class="tk">WEB-214</span> Date filter in the orders list</div>
+          </div>
+          <div class="kc run" id="t-b" hidden>
+            <div class="kc-top"><span class="kc-where"><b>web-shop</b> <span>/ WEB-209-csv-export · worktree</span></span></div>
+            <div class="kc-now">writes exportOrders.ts</div>
+            <div class="kc-why" hidden>Question: which delimiter in the CSV?</div>
+            <div class="kc-title"><span class="tk">WEB-209</span> Export orders to CSV</div>
+          </div>
+        </div>
+        <div class="col" id="col-api" hidden><div class="col-h">api <span>1</span></div>
+          <div class="kc run" id="t-c">
+            <div class="kc-top"><span class="kc-where"><b>api</b> <span>/ API-77-rate-limit</span></span></div>
+            <div class="kc-now">reads middleware/limits.go</div>
+            <div class="kc-title"><span class="tk">API-77</span> Rate limit for /orders</div>
+          </div>
+        </div>
+      </div></div>
+    </div>
+    <p class="sim-cap" id="sim-cap" aria-live="polite"><b>One task.</b> The agent works, nothing is needed from you.</p>
+    <p class="rule">There is one rule: <span>look at the orange</span>. Everything else works without you.</p>
+  </div>
+</section>
+
+<section class="step" id="queue">
+  <div class="say">
+    <span class="kicker">Step 10 · Queue</span>
+    <h2>Answer everyone from one place</h2>
+    <p>When there are many tasks, do not open cards one by one. "Inbox" collects everything that waits for you into one queue.</p>
+    <p>Permissions, questions and plans are on top, finished answers are below. You answer, and the next card opens at once.</p>
+    <p class="gain"><b>What you get</b>Five agents look like one queue to you, not like five terminals.</p>
+  </div>
+  <div class="show">
+    <figure class="screen" role="img" aria-label="Inbox: a queue of two cards on the left, the question about WEB-209 with answer options on the right">
+      <div class="bar"><span class="logo">agents</span><span class="tab">Projects</span><span class="tab">YouTrack board</span><span class="tab on">Inbox<span class="badge">2</span></span></div>
+      <div class="pane">
+        <div class="sub"><b>2</b> are waiting for you</div>
+        <div class="split">
+          <div class="queue">
+            <div class="q on"><small>question</small><span class="tk">WEB-209</span> Which delimiter in the CSV?</div>
+            <div class="q"><small>answer ready</small><span class="tk">WEB-214</span> The filter works, tests passed</div>
+          </div>
+          <div class="box">
+            <div class="sub"><span class="tk">WEB-209</span> Export orders to CSV</div>
+            <div class="page-t">Which delimiter in the CSV?</div>
+            <span class="opt">Comma</span>
+            <span class="opt on">Semicolon, as in the old report</span>
+            <div class="field">Write to the agent</div>
+          </div>
+        </div>
+      </div>
+    </figure>
+    <ul class="legend"><li><kbd>j</kbd> <kbd>k</kbd> move through the queue</li><li><kbd>Enter</kbd> opens the card</li><li><kbd>i</kbd> opens the diff</li></ul>
+  </div>
+</section>
+
+<section class="step" id="backlog">
+  <div class="say">
+    <span class="kicker">Step 11 · Backlog</span>
+    <h2>Do not lose what the agent noticed on the way</h2>
+    <p>The agent found a bug next to its task. It does not drop its work and does not fix what is not its own. It puts a task into "Backlog" with a ready description.</p>
+    <p>Nothing starts by itself. When you have time, press "Launch": the new session form opens with the folder and the task filled in.</p>
+    <p>Add your own task for later with the "+ Task" button.</p>
+    <p class="gain"><b>What you get</b>Side findings do not bloat the current task and do not get lost. The backlog becomes the list of next tasks for agents.</p>
+  </div>
+  <div class="show">
+    <figure class="screen" role="img" aria-label="Backlog: the web-shop group has two postponed tasks with the buttons Launch, Edit, Delete. Below is the section Launched this week">
+      <div class="bar"><span class="logo">agents</span><span class="tab">Projects</span><span class="tab">Inbox</span><span class="tab on">Backlog<span class="badge n">2</span></span></div>
+      <div class="pane">
+        <div class="row"><span class="page-t">Backlog</span><span class="btn">+ Task</span></div>
+        <div class="col-h">web-shop <span>2</span></div>
+        <div class="vrow">
+          <div class="vrow-main">
+            <div class="vrow-t">Pagination crashes on an empty orders list</div>
+            <div class="vrow-sub"><span>~/projects/web-shop</span><span>from <span class="lk">WEB-214 Date filter in the orders list</span></span><span class="lk">hide task</span></div>
+            <div class="bl-prompt">With an empty filter <code>total = 0</code>, and Pagination gets <code>pages = 0</code>. The component crashes. Reproduce it on an empty period, add a test and fix it.</div>
+          </div>
+          <span class="kc-time">12 min</span>
+          <span class="row"><span class="btn pri">Launch</span><span class="btn">Edit</span><span class="btn">Delete</span></span>
+        </div>
+        <div class="vrow">
+          <div class="vrow-main">
+            <div class="vrow-t">Move lastDays to the shared dates module</div>
+            <div class="vrow-sub"><span>~/projects/web-shop</span><span>from <span class="lk">WEB-209 Export orders to CSV</span></span><span class="lk">task</span></div>
+          </div>
+          <span class="kc-time">1 h</span>
+          <span class="row"><span class="btn pri">Launch</span><span class="btn">Edit</span><span class="btn">Delete</span></span>
+        </div>
+        <div class="col-h">Launched this week</div>
+        <div class="vrow done">
+          <div class="vrow-main">
+            <div class="vrow-t">Log the rejections of the limiter</div>
+            <div class="vrow-sub"><span>~/projects/api</span><span>launched: <span class="lk">card</span></span></div>
+          </div>
+          <span class="kc-time">yesterday</span>
+        </div>
+      </div>
+    </figure>
+    <ul class="legend"><li>the agent adds a task with the command <code>agc backlog add</code></li><li><kbd>Enter</kbd> launches</li><li><kbd>e</kbd> edits</li></ul>
+  </div>
+</section>
+
+<section class="step" id="journal">
+  <div class="say">
+    <span class="kicker">Step 12 · Day summary</span>
+    <h2>In the evening, do not try to recall what you did</h2>
+    <p>The "Journal" tab shows the day by projects: sessions, your commits, finished subtasks.</p>
+    <p>The key <kbd>c</kbd> copies the day as markdown. Paste it into a standup or a release note.</p>
+    <p class="gain"><b>What you get</b>After a day with three tasks you have a ready list of what was done.</p>
+  </div>
+  <div class="show">
+    <figure class="screen" role="img" aria-label="Journal for today: the project web-shop with two sessions and a commit, the project api with one session">
+      <div class="bar"><span class="logo">agents</span><span class="tab">Projects</span><span class="tab">Inbox</span><span class="tab on">Journal</span><span class="grow"></span><span class="btn">Copy the day</span></div>
+      <div class="pane">
+        <div class="page-t">Today</div>
+        <div class="box">
+          <div class="col-h">web-shop</div>
+          <div><span class="tk">WEB-214</span> Date filter in the orders list <span class="sub">· 6 prompts</span></div>
+          <div class="sub">commit a3f9c1e · WEB-214 date range filter for orders list</div>
+          <div><span class="tk">WEB-209</span> Export orders to CSV <span class="sub">· 4 prompts</span></div>
+        </div>
+        <div class="box">
+          <div class="col-h">api</div>
+          <div><span class="tk">API-77</span> Rate limit for /orders <span class="sub">· 3 prompts</span></div>
+        </div>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<footer class="end">
+  <div>
+    <h3>What to remember</h3>
+    <ol>
+      <li>Take a task on the "YouTrack board" or in "Backlog".</li>
+      <li>Look at the orange: the counter on "Inbox" says how many agents wait for you.</li>
+      <li>Review in the diff: comments, review round, "Approve".</li>
+    </ol>
+  </div>
+  <div>
+    <h3>When you feel at home</h3>
+    <ul>
+      <li>Column auto-check: the board itself starts the review and the test when the agent finished.</li>
+      <li>Votes: a long list of the agent's questions on one page.</li>
+      <li>Subtasks: the agent splits a big task into child sessions.</li>
+      <li>Phone: the board as an application and pushes when you are away from the computer.</li>
+      <li>Shortcuts: the key <kbd>?</kbd> shows the list for the current page.</li>
+    </ul>
+  </div>
+  <div>
+    <h3>Start</h3>
+    <p style="margin-top:0.8rem">Open the repository in Claude Code and run the install.</p>
+    <div class="cmd"><span id="cmd-text">/install</span><button type="button" id="cmd-copy">Copy</button></div>
+    <p class="fine" style="margin-top:0.8rem">The service opens at http://127.0.0.1:7788. The data is stored locally in <code>~/.agents-control</code>. All details are in the <a href="../README.md">README</a>.</p>
+  </div>
+</footer>
+
+</div>
+
+<nav class="pager" aria-label="Step navigation">
+  <button type="button" id="pg-prev" aria-label="Previous step">‹</button>
+  <output id="pg-n">start</output>
+  <button type="button" id="pg-next" aria-label="Next step">›</button>
+</nav>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+
+  /* Step 9: the board that grows */
+  var STATES = [
+    { b: false, c: false, ask: false, bl: false, cap: '<b>One task.</b> The agent works, nothing is needed from you.' },
+    { b: true, c: false, ask: false, bl: false, cap: '<b>A second task in the same project.</b> The new session form has the checkbox "in a new worktree" set. The second agent has its own folder and its own branch, so the agents do not disturb each other.' },
+    { b: true, c: true, ask: false, bl: false, cap: '<b>A third task in another project.</b> It has its own column. All three stripes are green and there is no counter: nobody waits for you.' },
+    { b: true, c: true, ask: true, bl: false, cap: '<b>One agent asked a question.</b> Its card turned orange, and the counter 1 appeared on "Inbox". The two other agents work on.' },
+    { b: true, c: true, ask: false, bl: false, cap: '<b>You answered in "Inbox".</b> The agent went on, the counter is gone. It all took a minute, and you opened no terminal.' },
+    { b: true, c: true, ask: false, bl: true, cap: '<b>The WEB-214 agent noticed a bug in the pagination.</b> It did not leave its task and put the finding into "Backlog". The counter there is gray: it is not urgent, launch it later.' }
+  ];
+  var cur = 0;
+  var simBtns = document.querySelectorAll('#sim .sim-ctl button[data-s]');
+  function render(i) {
+    cur = Math.max(0, Math.min(STATES.length - 1, i));
+    var s = STATES[cur], tb = $('t-b');
+    tb.hidden = !s.b;
+    $('col-api').hidden = !s.c;
+    $('sim-n1').textContent = s.b ? '2' : '1';
+    tb.classList.toggle('attn', s.ask);
+    tb.classList.toggle('run', !s.ask);
+    tb.querySelector('.kc-now').hidden = s.ask;
+    tb.querySelector('.kc-why').hidden = !s.ask;
+    $('sim-badge').hidden = !s.ask;
+    $('sim-bl').hidden = !s.bl;
+    $('t-a-now').textContent = s.bl ? 'put the finding into the backlog, fixes a test' : 'runs the tests';
+    $('sim-cap').innerHTML = s.cap;
+    simBtns.forEach(function (b) { b.setAttribute('aria-pressed', String(+b.dataset.s === cur)); });
+    $('sim-next').textContent = cur === STATES.length - 1 ? 'Start over ↺' : 'Next →';
+  }
+  simBtns.forEach(function (b) { b.addEventListener('click', function () { render(+b.dataset.s); }); });
+  $('sim-next').addEventListener('click', function () { render(cur === STATES.length - 1 ? 0 : cur + 1); });
+
+  /* Step navigation */
+  var steps = Array.prototype.slice.call(document.querySelectorAll('.step'));
+  var idx = -1;
+  function locate() {
+    var line = window.innerHeight * 0.4, found = -1;
+    steps.forEach(function (el, i) { if (el.getBoundingClientRect().top <= line) found = i; });
+    idx = found;
+    $('pg-n').textContent = idx < 0 ? 'start' : (idx + 1) + ' / ' + steps.length;
+    $('pg-prev').disabled = idx < 0;
+    $('pg-next').disabled = idx >= steps.length - 1;
+  }
+  function go(i) {
+    if (i < 0) { window.scrollTo({ top: 0 }); return; }
+    if (i < steps.length) steps[i].scrollIntoView({ block: 'start' });
+  }
+  var tick = false;
+  window.addEventListener('scroll', function () {
+    if (tick) return;
+    tick = true;
+    requestAnimationFrame(function () { tick = false; locate(); });
+  }, { passive: true });
+  $('pg-prev').addEventListener('click', function () { go(idx - 1); });
+  $('pg-next').addEventListener('click', function () { go(idx + 1); });
+  document.addEventListener('keydown', function (e) {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    var fwd = e.key === 'ArrowRight', back = e.key === 'ArrowLeft';
+    if (!fwd && !back) return;
+    e.preventDefault();
+    if (document.activeElement && document.activeElement.closest('#sim')) render(cur + (fwd ? 1 : -1));
+    else go(idx + (fwd ? 1 : -1));
+  });
+  locate();
+
+  /* Copy the command */
+  $('cmd-copy').addEventListener('click', function () {
+    var btn = this, text = $('cmd-text');
+    function done(label) { btn.textContent = label; setTimeout(function () { btn.textContent = 'Copy'; }, 1600); }
+    function select() {
+      var r = document.createRange();
+      r.selectNodeContents(text);
+      var sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(r);
+      done('Selected');
+    }
+    try { navigator.clipboard.writeText(text.textContent).then(function () { done('Copied'); }, select); }
+    catch (err) { select(); }
+  });
+})();
+</script>

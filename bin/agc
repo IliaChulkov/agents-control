@@ -1,0 +1,717 @@
+#!/usr/bin/env node
+import { readFileSync, existsSync, realpathSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { spawnSync } from 'node:child_process'
+import { cmdImg } from './img.mjs'
+import { cmdRemote, REMOTE_HELP, readConfig, writeConfig } from './remote.mjs'
+import { cmdService } from './service.mjs'
+import { agcHome, parseArgs } from './cli.mjs'
+import { isLang, readLang, setLang, t } from './i18n.mjs'
+
+const EXIT_OFFLINE = 10
+const PROMPT_MAX = 12000
+
+const HELP = t(
+  `agc - CLI agents-control
+
+Использование:
+  agc health
+  agc open [path]
+  agc vote create <file.vote.json> [--open]
+  agc vote update <id> <file.vote.json>
+  agc vote delete <id>
+  agc vote wait <id> [--timeout 1800]
+  agc vote get <id>
+  agc vote list
+  agc vote tasks <id> [--decision approve]
+  agc card [--title ..] [--issue PROJ-123|none] [--summary ..] [--emoji ..] [--stage planning|working|testing|review|done|auto]
+  agc tasks push <status.json>
+  agc task set <extId> [--title ..] [--state ..] [--branch ..] [--browser true|false|n/a|<text>]
+               [--browser-note ..] [--ag-review ..] [--review-note ..] [--agent ..] [--note ..]
+  agc launch [--cwd <папка>] [--prompt <текст> | --prompt-file <file|->] [--name ..] [--agent claude|codex|kilo]
+             [--model ..] [--effort ..] [--no-wait]
+  agc backlog add --title .. [--prompt <текст> | --prompt-file <file|->] [--cwd <папка>]
+  agc backlog list
+  agc shot add <file.png> --before|--after [--label <экран>] [--task <S1>]
+  agc artifact add <file|url> [--title ..]
+  agc sessions
+  agc child-register
+  agc ask-parent "<вопрос>" [--option "<вариант>"]...
+  agc child reply <S1> "<ответ>"
+  agc child escalate <S1> [--note "<почему>"]
+  agc review reply <номер|qN> "<текст>" [--round <n>]
+  agc img mark <shot.png> [--rect x,y,w,h[:подпись]]... [--arrow x1,y1,x2,y2[:подпись]]... [--text x,y:текст]...
+               [--crop x,y,w,h] [--frame ШxВ] [--color #e5252a] [-o out.svg]
+  agc img size <file>
+  {remote}
+  agc push test
+  agc lang [ru|en]
+  agc service start|stop|restart|status [--open]
+  agc --help
+
+card без флагов печатает текущую карточку, с флагами меняет название, саммари или стадию (auto возвращает автостадию).
+--issue привязывает карточку к задаче YouTrack: она появится на доске YouTrack, номер встанет в начало названия. --issue none отвязывает.
+vote update меняет пункты еще не отвеченного голосования на месте: id и ссылка те же, открытая страница обновится сама. vote delete удаляет голосование.
+vote tasks превращает пункты ответа в подзадачи карточки (по умолчанию группа approve).
+tasks push и task set пишут подзадачи в карточку текущей сессии (у дочернего агента - в карточку родителя).
+img mark рисует рамки, стрелки и подписи поверх скриншота и пишет svg с картинкой внутри, печатает путь и ![](путь) для ответа или голосования. Координаты в пикселях картинки (img size), а с --frame - в системе координат скриншота ШxВ, например от Claude in Chrome. Работает без сервиса.
+launch запускает новую сессию в отдельной вкладке agterm, как форма "Новая сессия": на доске появится отдельная карточка, не дочерняя. Папка по умолчанию текущая, агент, модель и effort из настроек формы. Задача до 12000 символов, длинную положи в файл и дай агенту путь к нему. Ждет карточку до 45 с и печатает ссылку, --no-wait не ждет.
+backlog add откладывает задачу на потом, ничего не запуская: она появится во вкладке "Бэклог", и пользователь сам решит, запускать ли ее. Так заводи работу, которую заметил по ходу, но она не про твою задачу. Папка по умолчанию - репо текущей сессии. backlog list печатает открытые задачи.
+shot add прикрепляет скриншот к карточке для блока "До / после": --before до правки UI, --after после, с одинаковым --label для одного экрана. Файл копируется, временную папку можно чистить. У дочернего агента --task по умолчанию из AGC_TASK.
+artifact add показывает файл или ссылку в карточке, в списке "Артефакты". Документы (md, html, pdf, pptx, docx, xlsx, csv), которые агент пишет инструментом Write, и страницы Artifact попадают туда сами. Команда нужна для файла, который сделал скрипт, и для внешней ссылки. Файл не копируется.
+remote setup открывает этот мак с телефона: на сервере ставит Caddy с HTTPS и allowlist по IP, на маке поднимает launchd-туннель ssh -R на отдельный вход сервиса, где нужен пароль. У каждой машины свой домен и своя PWA. Сервер: Debian или Ubuntu с apt-get и systemd, вход по ssh под root.
+push test шлет пробный пуш в ntfy, тап по нему открывает входящие.
+lang без аргумента печатает язык (ru или en). С аргументом переключает язык интерфейса, CLI, скиллов и правил. Работает и без сервиса.
+service управляет сервисом без Claude: start запускает launchd-сервис и ждет health, stop останавливает, restart перезапускает, status печатает состояние launchd и health (код 0 - отвечает, 10 - нет). start и restart с --open открывают UI.
+ask-parent из подзадачи: вопрос печатается во вкладку родителя, после команды закончи ход и жди ответ новым сообщением. Родитель отвечает child reply или отдает вопрос пользователю child escalate. Без ответа 15 минут вопрос сам уходит пользователю.
+review reply отвечает в тред замечания из диффа: номер - номер замечания в последнем раунде ревью ("1.", "2." в сообщении), --round - раунд постарше. qN - номер вопроса к куску, его пишет сообщение с вопросом. Ответ виден пользователю в диффе под замечанием. Карточка - сессия этой вкладки.
+child-register помечает текущую вкладку agterm служебной (AGC_PARENT_SESSION, AGC_ROLE, AGC_TASK), нужно для агентов без хуков Claude, например codex.
+
+Env: AGC_PORT, AGC_HOME, AGC_LANG, CLAUDE_CODE_SESSION_ID, AGTERM_SESSION_ID, AGTERM_PANE
+Коды выхода: 0 ок, 1 ошибка, 2 таймаут ожидания, 3 нет ответа, 10 сервис недоступен`,
+  { remote: REMOTE_HELP },
+)
+
+class Offline extends Error {}
+
+class HttpError extends Error {
+  constructor(status, message) {
+    super(`${status} ${message}`)
+    this.status = status
+    this.serverMessage = message
+  }
+}
+
+function port() {
+  if (process.env.AGC_PORT) return Number(process.env.AGC_PORT)
+  try {
+    const cfg = JSON.parse(readFileSync(join(agcHome(), 'config.json'), 'utf8'))
+    if (cfg && Number.isInteger(cfg.port)) return cfg.port
+  } catch {}
+  return 7788
+}
+
+const base = () => `http://127.0.0.1:${port()}`
+
+async function request(method, path, body, timeoutMs) {
+  let res
+  try {
+    res = await fetch(base() + path, {
+      method,
+      headers: method === 'GET' || method === 'HEAD' ? {} : { 'content-type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: timeoutMs ? AbortSignal.timeout(timeoutMs) : undefined,
+    })
+  } catch (e) {
+    if (e && (e.name === 'TimeoutError' || e.name === 'AbortError')) throw e
+    throw new Offline(e?.cause?.code || e?.message || 'fetch failed')
+  }
+  if (res.status === 204) return { status: 204, data: null }
+  const text = await res.text()
+  let data = null
+  try {
+    data = text ? JSON.parse(text) : null
+  } catch {
+    data = text
+  }
+  if (!res.ok) {
+    const msg = data && typeof data === 'object' && data.error ? data.error : text || res.statusText
+    throw new HttpError(res.status, msg)
+  }
+  return { status: res.status, data }
+}
+
+function agtermContext() {
+  const ctx = { cwd: process.cwd() }
+  if (process.env.CLAUDE_CODE_SESSION_ID) ctx.claudeSessionId = process.env.CLAUDE_CODE_SESSION_ID
+  if (process.env.AGTERM_SESSION_ID) ctx.agtermSessionId = process.env.AGTERM_SESSION_ID
+  if (process.env.AGTERM_PANE) ctx.agtermPane = process.env.AGTERM_PANE
+  return ctx
+}
+
+function readJsonFile(file) {
+  const p = resolve(file)
+  if (!existsSync(p)) throw new Error(t('нет файла {path}', { path: p }))
+  try {
+    return JSON.parse(readFileSync(p, 'utf8'))
+  } catch (e) {
+    throw new Error(t('невалидный JSON в {path}: {error}', { path: p, error: e.message }))
+  }
+}
+
+function openUrl(url) {
+  const cmd = process.platform === 'darwin' ? 'open' : 'xdg-open'
+  spawnSync(cmd, [url], { stdio: 'ignore' })
+}
+
+function pad(s, n) {
+  s = String(s ?? '')
+  return s.length >= n ? s.slice(0, n - 1) + ' ' : s + ' '.repeat(n - s.length)
+}
+
+function ago(ts) {
+  if (!ts) return '-'
+  const s = Math.max(0, Math.round((Date.now() - ts) / 1000))
+  if (s < 60) return `${s}s`
+  if (s < 3600) return `${Math.round(s / 60)}m`
+  if (s < 86400) return `${Math.round(s / 3600)}h`
+  return `${Math.round(s / 86400)}d`
+}
+
+async function cmdHealth() {
+  const { data } = await request('GET', '/api/health', undefined, 3000)
+  console.log(JSON.stringify(data))
+  return data && data.ok ? 0 : 1
+}
+
+async function serviceHealth() {
+  try {
+    const { data } = await request('GET', '/api/health', undefined, 3000)
+    return { ok: !!(data && data.ok), text: JSON.stringify(data) }
+  } catch (e) {
+    return { ok: false, text: e?.message || String(e) }
+  }
+}
+
+async function cmdOpen(args) {
+  const path = args[0] || '/'
+  const url = base() + (path.startsWith('/') ? path : '/' + path)
+  await request('GET', '/api/health', undefined, 3000)
+  console.log(url)
+  openUrl(url)
+  return 0
+}
+
+async function voteCreate(args) {
+  const { positional, flags } = parseArgs(args, { open: 'bool' })
+  if (!positional[0]) throw new Error(t('укажи файл: agc vote create <file.vote.json>'))
+  const config = readJsonFile(positional[0])
+  const { data } = await request('POST', '/api/votes', { config, ...agtermContext() })
+  console.log(`id: ${data.id}`)
+  console.log(`url: ${data.url}`)
+  if (flags.open) openUrl(data.url)
+  return 0
+}
+
+async function voteUpdate(args) {
+  const { positional } = parseArgs(args)
+  const [id, file] = positional
+  if (!id || !file) throw new Error(t('укажи id и файл: agc vote update <id> <file.vote.json>'))
+  const config = readJsonFile(file)
+  const { data } = await request('PUT', `/api/votes/${encodeURIComponent(id)}`, { config }).catch((e) => {
+    if (e && e.status === 409) throw new Error(t('vote update: {error}. На отвеченное голосование сделай новое: agc vote create', { error: e.serverMessage }))
+    throw e
+  })
+  console.log(`id: ${data.id}`)
+  console.log(`url: ${base()}/votes/${data.id}`)
+  console.log(t('пунктов: {count}', { count: data.items }))
+  return 0
+}
+
+async function voteDelete(args) {
+  const id = args[0]
+  if (!id) throw new Error(t('укажи id: agc vote delete <id>'))
+  await request('DELETE', `/api/votes/${encodeURIComponent(id)}`, undefined, 10000)
+  console.log(t('удалено: {id}', { id }))
+  return 0
+}
+
+async function voteWait(args) {
+  const { positional, flags } = parseArgs(args)
+  const id = positional[0]
+  if (!id) throw new Error(t('укажи id: agc vote wait <id>'))
+  const total = Number(flags.timeout ?? 1800)
+  if (!Number.isFinite(total) || total <= 0) throw new Error(t('--timeout должен быть положительным числом секунд'))
+  const deadline = Date.now() + total * 1000
+  while (true) {
+    const left = Math.ceil((deadline - Date.now()) / 1000)
+    if (left <= 0) {
+      console.error(t('таймаут ожидания ответа'))
+      return 2
+    }
+    const chunk = Math.min(600, left)
+    const { status, data } = await request(
+      'GET',
+      `/api/votes/${encodeURIComponent(id)}/wait?timeout=${chunk}`,
+      undefined,
+      (chunk + 30) * 1000,
+    ).catch((e) => {
+      if (e && (e.name === 'TimeoutError' || e.name === 'AbortError')) return { status: 204, data: null }
+      throw e
+    })
+    if (status === 200 && data) {
+      console.log(JSON.stringify(data.answer, null, 2))
+      return 0
+    }
+  }
+}
+
+async function voteGet(args) {
+  const id = args[0]
+  if (!id) throw new Error(t('укажи id: agc vote get <id>'))
+  const { data } = await request('GET', `/api/votes/${encodeURIComponent(id)}`, undefined, 10000)
+  if (data.answer) {
+    console.log(JSON.stringify(data.answer, null, 2))
+    return 0
+  }
+  console.log(t('статус: {status}, ответа пока нет', { status: data.status }))
+  return 3
+}
+
+async function voteList() {
+  const { data } = await request('GET', '/api/votes', undefined, 10000)
+  if (!data.length) {
+    console.log(t('голосований нет'))
+    return 0
+  }
+  for (const v of data) {
+    console.log(`${pad(v.id, 12)}${pad(v.status, 10)}${pad(v.title, 50)}${ago(v.createdAt)}`)
+  }
+  return 0
+}
+
+async function tasksPush(args) {
+  if (!args[0]) throw new Error(t('укажи файл: agc tasks push <status.json>'))
+  const status = readJsonFile(args[0])
+  const ctx = agtermContext()
+  const { data } = await request('PUT', '/api/tasks/import', {
+    status,
+    cwd: ctx.cwd,
+    ...(ctx.claudeSessionId ? { claudeSessionId: ctx.claudeSessionId } : {}),
+    ...(ctx.agtermSessionId ? { agtermSessionId: ctx.agtermSessionId } : {}),
+    ...(ctx.agtermPane ? { agtermPane: ctx.agtermPane } : {}),
+  }).catch((e) => {
+    throw conflictHint(e, 'tasks push')
+  })
+  console.log(data.url)
+  return 0
+}
+
+function conflictHint(e, what) {
+  if (e instanceof HttpError && e.status === 409) {
+    return new Error(
+      t('{what}: {error}. Сервис не нашел карточку для этой сессии (нет хуков или сессия не из agterm). Проверь, что сессия видна на доске: agc card', {
+        what,
+        error: e.serverMessage,
+      }),
+    )
+  }
+  return e
+}
+
+function parseBrowser(v) {
+  if (v === 'true') return true
+  if (v === 'false') return false
+  if (v === 'null') return null
+  return v
+}
+
+async function taskSet(args) {
+  const { positional, flags } = parseArgs(args)
+  const extId = positional[0]
+  if (!extId) throw new Error(t('укажи id задачи: agc task set <extId> [--state ..]'))
+  const known = ['title', 'state', 'branch', 'browser', 'browser-note', 'ag-review', 'review-note', 'agent', 'note']
+  for (const k of Object.keys(flags)) if (!known.includes(k)) throw new Error(t('неизвестный флаг --{flag}', { flag: k }))
+  const ctx = agtermContext()
+  const body = { cwd: ctx.cwd, extId }
+  if (ctx.claudeSessionId) body.claudeSessionId = ctx.claudeSessionId
+  if (ctx.agtermSessionId) body.agtermSessionId = ctx.agtermSessionId
+  if (ctx.agtermPane) body.agtermPane = ctx.agtermPane
+  if ('title' in flags) body.title = flags.title
+  if ('state' in flags) body.state = flags.state
+  if ('branch' in flags) body.branch = flags.branch
+  if ('browser' in flags) body.browser = parseBrowser(flags.browser)
+  if ('browser-note' in flags) body.browserNote = flags['browser-note']
+  if ('ag-review' in flags) body.agReview = parseBrowser(flags['ag-review'])
+  if ('review-note' in flags) body.reviewNote = flags['review-note']
+  if ('agent' in flags) body.agent = flags.agent
+  if ('note' in flags) body.note = flags.note
+  const { data } = await request('PATCH', '/api/tasks', body).catch((e) => {
+    throw conflictHint(e, 'task set')
+  })
+  console.log(`${data.extId ?? extId} ${data.state ?? ''} ${data.title ?? ''}`.trim())
+  return 0
+}
+
+const STAGES = ['planning', 'working', 'testing', 'review', 'done', 'auto']
+
+function printCard(card) {
+  const line = [card.stage, card.activity, card.attention].filter(Boolean).join(' / ')
+  console.log(`${card.id} ${line}`)
+  console.log(`title: ${card.emoji ? `${card.emoji} ` : ''}${card.title || '-'}`)
+  if (card.issueId) console.log(`issue: ${card.issueId}`)
+  if (card.summary) console.log(`summary: ${card.summary}`)
+  if (card.tasks && card.tasks.total) console.log(`subtasks: ${card.tasks.done}/${card.tasks.total}`)
+  console.log(`url: ${base()}/cards/${card.id}`)
+}
+
+async function cmdCard(args) {
+  const { flags, positional } = parseArgs(args)
+  if (positional.length) throw new Error(t('card: лишний аргумент {arg}', { arg: positional[0] }))
+  for (const k of Object.keys(flags)) if (!['title', 'issue', 'summary', 'emoji', 'stage'].includes(k)) throw new Error(t('неизвестный флаг --{flag}', { flag: k }))
+  if ('stage' in flags && !STAGES.includes(flags.stage)) throw new Error(`--stage: ${STAGES.join(' | ')}`)
+  const body = { ...agtermContext() }
+  if ('title' in flags) body.title = flags.title
+  if ('issue' in flags) body.issue = flags.issue === 'none' ? '' : flags.issue
+  if ('summary' in flags) body.summary = flags.summary
+  if ('emoji' in flags) body.emoji = flags.emoji
+  if ('stage' in flags) body.stage = flags.stage
+  const { data } = await request('PATCH', '/api/cards/self', body, 10000).catch((e) => {
+    if (e instanceof HttpError && (e.status === 404 || e.status === 409)) {
+      throw new Error(t('карточка не найдена: {error}. Сессия должна быть видна на доске (хуки agents-control или вкладка agterm)', { error: e.serverMessage }))
+    }
+    throw e
+  })
+  printCard(data)
+  return 0
+}
+
+async function voteTasks(args) {
+  const { positional, flags } = parseArgs(args)
+  const id = positional[0]
+  if (!id) throw new Error(t('укажи id: agc vote tasks <id> [--decision approve]'))
+  for (const k of Object.keys(flags)) if (k !== 'decision') throw new Error(t('неизвестный флаг --{flag}', { flag: k }))
+  const body = flags.decision ? { decision: flags.decision } : {}
+  const { data } = await request('POST', `/api/votes/${encodeURIComponent(id)}/tasks`, body, 15000).catch((e) => {
+    if (e instanceof HttpError && e.status === 409) {
+      throw new Error(t('vote tasks: {error}. Голосование должно быть отвечено и привязано к карточке', { error: e.serverMessage }))
+    }
+    throw e
+  })
+  if (!data || !data.length) {
+    console.log(t('задач не создано: в группе нет пунктов'))
+    return 0
+  }
+  for (const task of data) console.log(`${pad(task.extId, 12)}${pad(task.state, 13)}${task.title}`)
+  return 0
+}
+
+async function cmdSessions() {
+  const { data } = await request('GET', '/api/sessions', undefined, 10000)
+  if (!data.length) {
+    console.log(t('сессий нет'))
+    return 0
+  }
+  console.log(`${pad('ID', 12)}${pad('STATUS', 9)}${pad('UNREAD', 7)}${pad('AGENT', 10)}${pad('TITLE', 44)}AGE`)
+  for (const s of data) {
+    const title = s.title || s.agtermTabName || s.cwd || ''
+    console.log(
+      `${pad(String(s.id).slice(0, 10), 12)}${pad(s.status, 9)}${pad(s.unread, 7)}${pad(s.agent || s.kind, 10)}${pad(title, 44)}${ago(s.lastEventAt)}`,
+    )
+  }
+  return 0
+}
+
+async function cmdLaunch(args) {
+  const { positional, flags } = parseArgs(args, { 'no-wait': 'bool' })
+  if (positional.length) throw new Error(t('launch: лишние аргументы {args}, текст задачи передай через --prompt или --prompt-file', { args: positional.join(' ') }))
+  const prompt = readPrompt('launch', flags)
+  if (flags.agent && !['claude', 'codex', 'kilo'].includes(flags.agent)) throw new Error(t('launch: --agent только claude, codex или kilo'))
+  const { data: options } = await request('GET', '/api/launch/options', undefined, 10000)
+  const agent = flags.agent || options.defaults.agent
+  // No --model and none in config.json: claude and codex start with the defaults of their own CLI. Kilo needs a model.
+  const model = flags.model || options.agents[agent]?.model || undefined
+  if (!model && !options.agents[agent]?.cliDefault) throw new Error(t('launch: у {agent} нет модели по умолчанию, передай --model', { agent }))
+  const rawCwd = flags.cwd || process.cwd()
+  const body = {
+    cwd: absDir(rawCwd),
+    agent,
+    model,
+    effort: options.agents[agent]?.efforts?.length === 0 ? undefined : flags.effort || (model ? options.agents[agent]?.effort || 'high' : undefined),
+    name: flags.name,
+    prompt,
+  }
+  const { data } = await request('POST', '/api/launch', body, 30000).catch((e) => {
+    if (e && (e.name === 'TimeoutError' || e.name === 'AbortError')) {
+      throw new Error(t('launch: сервис не ответил за 30 с. Сессия могла запуститься, проверь доску и вкладки agterm, не запускай повторно вслепую'))
+    }
+    throw e
+  })
+  console.log(
+    t('запущено: вкладка "{name}" ({id}), {agent}, {cwd}', {
+      name: data.name,
+      id: data.agtermSessionId,
+      agent: [data.agent, data.model, data.effort].filter(Boolean).join(' '),
+      cwd: data.cwd,
+    }),
+  )
+  if (flags['no-wait']) return 0
+  const deadline = Date.now() + 45000
+  while (Date.now() < deadline) {
+    const { data: cards } = await request('GET', '/api/cards?all=1', undefined, 10000)
+    const card = cards.find((c) => c.agtermSessionId === data.agtermSessionId && (data.agent !== 'claude' || !c.id.startsWith('agterm:')))
+    if (card) {
+      console.log(t('карточка: {url}', { url: `${base()}/cards/${encodeURIComponent(card.id)}` }))
+      return 0
+    }
+    await new Promise((r) => setTimeout(r, 1000))
+  }
+  console.log(t('карточка пока не появилась, сессия еще стартует. Она появится на доске сама'))
+  return 0
+}
+
+function readPrompt(cmd, flags) {
+  if (flags.prompt && flags['prompt-file']) throw new Error(t('{cmd}: нужен один из --prompt и --prompt-file', { cmd }))
+  let prompt = flags.prompt
+  if (flags['prompt-file']) {
+    const file = flags['prompt-file']
+    if (file !== '-' && !existsSync(resolve(file))) throw new Error(t('нет файла {path}', { path: resolve(file) }))
+    prompt = readFileSync(file === '-' ? 0 : resolve(file), 'utf8')
+  }
+  prompt = prompt?.trim() || undefined
+  if (prompt && prompt.length > PROMPT_MAX) throw new Error(t('{cmd}: задача длиннее {max} символов ({length}). Сократи ее или положи подробности в файл и дай путь к нему', { cmd, max: PROMPT_MAX, length: prompt.length }))
+  return prompt
+}
+
+function absDir(raw) {
+  return raw === '~' || raw.startsWith('~/') ? join(homedir(), raw.slice(1)) : resolve(raw)
+}
+
+async function backlogAdd(args) {
+  const { positional, flags } = parseArgs(args, {})
+  if (positional.length) throw new Error(t('backlog add: лишние аргументы {args}, название передай через --title', { args: positional.join(' ') }))
+  if (!flags.title) throw new Error(t('backlog add: нужен --title'))
+  const body = { title: flags.title, prompt: readPrompt('backlog add', flags), ...callerFields() }
+  if (flags.cwd) body.cwd = absDir(flags.cwd)
+  const { data } = await request('POST', '/api/backlog', body, 10000)
+  console.log(t('отложено в бэклог: "{title}" ({cwd}), {url}', { title: data.title, cwd: data.cwd, url: `${base()}/backlog` }))
+  return 0
+}
+
+async function backlogList() {
+  const { data } = await request('GET', '/api/backlog', undefined, 10000)
+  const open = data.filter((i) => i.state === 'open')
+  if (!open.length) console.log(t('бэклог пуст'))
+  for (const i of open) console.log(`${i.id}  ${i.title}  (${i.cwd})`)
+  return 0
+}
+
+async function shotAdd(args) {
+  const { positional, flags } = parseArgs(args, { before: 'bool', after: 'bool' })
+  if (positional.length !== 1) throw new Error(t('shot add: нужен один файл картинки'))
+  if (flags.before === flags.after) throw new Error(t('shot add: нужен один из --before и --after'))
+  const body = {
+    path: absDir(positional[0]),
+    phase: flags.before ? 'before' : 'after',
+    label: flags.label,
+    task: flags.task || process.env.AGC_TASK || undefined,
+    ...callerFields(),
+  }
+  const { data } = await request('POST', '/api/shots', body, 15000)
+  console.log(
+    t('скриншот "{label}" ({phase}{task}) прикреплен к карточке', {
+      label: data.label,
+      phase: data.phase === 'before' ? t('до') : t('после'),
+      task: data.taskExtId ? `, ${data.taskExtId}` : '',
+    }),
+  )
+  return 0
+}
+
+async function artifactAdd(args) {
+  const { positional, flags } = parseArgs(args, {})
+  if (positional.length !== 1) throw new Error(t('artifact add: нужен один файл или ссылка'))
+  const raw = positional[0]
+  const body = { path: /^https?:\/\//i.test(raw) ? raw : absDir(raw), title: flags.title, ...callerFields() }
+  const { data } = await request('POST', '/api/artifacts', body, 10000)
+  console.log(t('артефакт "{name}" в карточке', { name: data.name }))
+  return 0
+}
+
+function callerFields() {
+  const ctx = agtermContext()
+  return { claudeSessionId: ctx.claudeSessionId, agtermSessionId: ctx.agtermSessionId, agtermPane: ctx.agtermPane, callerCwd: ctx.cwd }
+}
+
+async function cmdAskParent(args) {
+  const options = []
+  const rest = []
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--option') {
+      if (args[i + 1] === undefined) throw new Error(t('флагу --{key} нужно значение', { key: 'option' }))
+      options.push(args[++i])
+    } else rest.push(args[i])
+  }
+  const text = rest.join(' ').trim()
+  if (!text) throw new Error(t('ask-parent: нужен текст вопроса'))
+  const { data } = await request('POST', '/api/child-questions', { text, options, ...callerFields() }, 15000)
+  console.log(
+    data.state === 'escalated'
+      ? t('родитель недоступен, вопрос ушел пользователю. Закончи ход и жди: ответ придет новым сообщением.')
+      : t('вопрос ушел родителю. Закончи ход и жди: ответ придет новым сообщением.'),
+  )
+  return 0
+}
+
+async function cmdChild(sub, args) {
+  if (sub === 'reply') {
+    const [task, ...words] = args
+    const answer = words.join(' ').trim()
+    if (!task || !answer) throw new Error(t('child reply <S1> "<ответ>"'))
+    await request('POST', '/api/child-questions/reply', { task, answer, ...callerFields() }, 15000)
+    console.log(t('ответ ушел подзадаче {task}', { task }))
+    return 0
+  }
+  if (sub === 'escalate') {
+    const { positional, flags } = parseArgs(args)
+    if (positional.length !== 1) throw new Error(t('child escalate <S1> [--note "<почему>"]'))
+    await request('POST', '/api/child-questions/escalate', { task: positional[0], note: flags.note, ...callerFields() }, 15000)
+    console.log(t('вопрос {task} ушел пользователю, карточка в "Ждет тебя". Ответ пользователя придет подзадаче напрямую.', { task: positional[0] }))
+    return 0
+  }
+  throw new Error(t('child: reply <S1> "<ответ>" | escalate <S1> [--note ..]'))
+}
+
+async function cmdReview(sub, args) {
+  const usage = t('review reply <номер|qN> "<текст>" [--round <n>]')
+  if (sub !== 'reply') throw new Error(`review: ${usage}`)
+  const { positional, flags } = parseArgs(args)
+  const [ref, ...words] = positional
+  const text = words.join(' ').trim()
+  if (!ref || !text) throw new Error(usage)
+  const body = { ref, text, ...callerFields() }
+  if (flags.round !== undefined) {
+    const round = Number(flags.round)
+    if (!Number.isInteger(round) || round < 1) throw new Error(t('--round: нужен номер раунда, например 2'))
+    body.round = round
+  }
+  const { data } = await request('POST', '/api/review/reply', body, 15000)
+  console.log(
+    data.kind === 'question'
+      ? t('ответ лег в тред вопроса {ref}', { ref: data.ref })
+      : t('ответ лег в тред замечания {ref} (раунд {round})', { ref: data.ref, round: data.round }),
+  )
+  return 0
+}
+
+async function cmdChildRegister() {
+  const agtermSessionId = process.env.AGTERM_SESSION_ID
+  const parentSessionId = process.env.AGC_PARENT_SESSION
+  if (!agtermSessionId || !parentSessionId) return 0
+  await request(
+    'POST',
+    '/api/agterm-children',
+    {
+      agtermSessionId,
+      agtermPane: process.env.AGTERM_PANE || 'left',
+      parentSessionId,
+      role: process.env.AGC_ROLE || null,
+      taskExtId: process.env.AGC_TASK || null,
+    },
+    3000,
+  )
+  return 0
+}
+
+function repoRoot() {
+  return resolve(dirname(realpathSync(fileURLToPath(import.meta.url))), '..')
+}
+
+async function cmdLang(args) {
+  if (!args.length) {
+    console.log(readLang(agcHome()))
+    return 0
+  }
+  const next = args[0]
+  if (args.length > 1 || !isLang(next)) throw new Error(t('lang: укажи ru или en'))
+  try {
+    await request('PUT', '/api/lang', { lang: next }, 30000)
+    setLang(next)
+    console.log(t('язык: {lang}', { lang: next }))
+    return 0
+  } catch (e) {
+    if (!(e instanceof Offline)) throw e
+  }
+  writeConfig({ ...readConfig(), lang: next })
+  setLang(next)
+  const file = join(agcHome(), 'config.json')
+  const env = { ...process.env, AGC_HOME: agcHome() }
+  delete env.AGC_LANG
+  const r = spawnSync(process.execPath, [join(repoRoot(), 'install', 'install.mjs'), '--links-only'], { encoding: 'utf8', env })
+  if (r.error || r.status !== 0) {
+    const error = r.error ? r.error.message : (r.stderr || r.stdout || '').trim().split('\n').slice(-8).join('\n') || `exit ${r.status}`
+    console.error(t('язык {lang} записан в {file}, но скиллы и правила не переключены: {error}', { lang: next, file, error }))
+    return 1
+  }
+  console.log(t('язык: {lang} (сервис не запущен, записано в {file})', { lang: next, file }))
+  return 0
+}
+
+async function main(argv) {
+  const [cmd, sub, ...rest] = argv
+  if (!cmd || cmd === '--help' || cmd === '-h' || cmd === 'help') {
+    console.log(HELP)
+    return 0
+  }
+  switch (cmd) {
+    case 'health':
+      return cmdHealth()
+    case 'open':
+      return cmdOpen(sub ? [sub, ...rest] : [])
+    case 'sessions':
+      return cmdSessions()
+    case 'launch':
+      return cmdLaunch(sub === undefined ? [] : [sub, ...rest])
+    case 'card':
+      return cmdCard(sub === undefined ? [] : [sub, ...rest])
+    case 'child-register':
+      return cmdChildRegister()
+    case 'ask-parent':
+      return cmdAskParent(sub === undefined ? [] : [sub, ...rest])
+    case 'child':
+      return cmdChild(sub, rest)
+    case 'review':
+      return cmdReview(sub, rest)
+    case 'img':
+      return cmdImg(sub, rest)
+    case 'remote':
+      return cmdRemote(sub, rest)
+    case 'lang':
+      return cmdLang(sub === undefined ? [] : [sub, ...rest])
+    case 'service':
+      return cmdService(sub, rest, serviceHealth)
+    case 'push':
+      if (sub !== 'test') throw new Error('push: test')
+      await request('POST', '/api/push/test', {}, 10000)
+      console.log(t('тестовый пуш отправлен'))
+      return 0
+    case 'vote': {
+      const fn = { create: voteCreate, update: voteUpdate, delete: voteDelete, wait: voteWait, get: voteGet, list: voteList, tasks: voteTasks }[sub]
+      if (!fn) throw new Error('vote: create | update | delete | wait | get | list | tasks')
+      return fn(rest)
+    }
+    case 'shot':
+      if (sub !== 'add') throw new Error('shot: add <file> --before|--after [--label ..] [--task ..]')
+      return shotAdd(rest)
+    case 'artifact':
+      if (sub !== 'add') throw new Error('artifact: add <file|url> [--title ..]')
+      return artifactAdd(rest)
+    case 'backlog': {
+      const fn = { add: backlogAdd, list: backlogList }[sub]
+      if (!fn) throw new Error('backlog: add | list')
+      return fn(rest)
+    }
+    case 'tasks':
+      if (sub !== 'push') throw new Error('tasks: push <status.json>')
+      return tasksPush(rest)
+    case 'task':
+      if (sub !== 'set') throw new Error(t('task: set <extId> [флаги]'))
+      return taskSet(rest)
+    default:
+      throw new Error(`${t('неизвестная команда: {cmd}', { cmd })}\n\n${HELP}`)
+  }
+}
+
+main(process.argv.slice(2)).then(
+  (code) => process.exit(code ?? 0),
+  (e) => {
+    if (e instanceof Offline) {
+      console.error(t('agents-control недоступен на 127.0.0.1:{port} ({error}). Запусти сервис: /agents-start или agc service start', { port: port(), error: e.message }))
+      process.exit(EXIT_OFFLINE)
+    }
+    console.error(e && e.message ? e.message : String(e))
+    process.exit(1)
+  },
+)

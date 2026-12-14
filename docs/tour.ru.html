@@ -1,0 +1,871 @@
+<!doctype html>
+<html lang="ru">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8">
+<title>Тур по agents-control</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: a vertical story. A step = short text on the left, a simplified product screen in the product colors on the right. */
+:root {
+  --paper: #fffdf8;
+  --bg: #f3eee4;
+  --panel: #fffdf8;
+  --sunk: #ebe4d7;
+  --fg: #2a241e;
+  --mut: #6a6056;
+  --faint: #978c7f;
+  --line: #e2d9c9;
+  --accent: #1d6b70;
+  --accent-fg: #ffffff;
+  --accent-soft: #dcebe8;
+  --code: #efe8db;
+  --active: #2e7d46;
+  --ok-bg: #e2eedb;
+  --ok-word: #b9dcae;
+  --attn: #c4560f;
+  --attn-on: #ffffff;
+  --attn-bg: #fbe7d4;
+  --attn-fg: #9a420b;
+  --warn: #875d00;
+  --warn-bg: #f6eaca;
+  --bad: #a8352a;
+  --bad-bg: #f7e0d9;
+  --term-bg: #2a241e;
+  --term-fg: #f3eee4;
+  --term-mut: #b3a898;
+  --term-ok: #8fd1a0;
+  --text: 'Onest', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --ui: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --paper: #0b0e13; --bg: #0f1218; --panel: #171b23; --sunk: #1e232d; --fg: #e8eaf0; --mut: #98a1b1; --faint: #6d7585;
+    --line: #2a303c; --accent: #8ea0ff; --accent-fg: #0f1218; --accent-soft: #232a4a; --code: #232834;
+    --active: #4cd08a; --ok-bg: #163324; --ok-word: #23633f; --attn: #ff8a3d; --attn-on: #0f1218; --attn-bg: #3a2414; --attn-fg: #ffa869;
+    --warn: #f0b65a; --warn-bg: #382c12; --bad: #ff8a80; --bad-bg: #3d1a17;
+    --term-bg: #171b23; --term-fg: #e8eaf0; --term-mut: #98a1b1; --term-ok: #5fd09a;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #0b0e13; --bg: #0f1218; --panel: #171b23; --sunk: #1e232d; --fg: #e8eaf0; --mut: #98a1b1; --faint: #6d7585;
+  --line: #2a303c; --accent: #8ea0ff; --accent-fg: #0f1218; --accent-soft: #232a4a; --code: #232834;
+  --active: #4cd08a; --ok-bg: #163324; --ok-word: #23633f; --attn: #ff8a3d; --attn-on: #0f1218; --attn-bg: #3a2414; --attn-fg: #ffa869;
+  --warn: #f0b65a; --warn-bg: #382c12; --bad: #ff8a80; --bad-bg: #3d1a17;
+  --term-bg: #171b23; --term-fg: #e8eaf0; --term-mut: #98a1b1; --term-ok: #5fd09a;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--paper); color: var(--fg); font: 400 17px/1.55 var(--text); }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+.wrap { max-width: 1160px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-bottom: 6rem; }
+h1, h2, h3, p, ol, ul, figure, pre, dl, dd { margin: 0; }
+h1, h2, h3 { text-wrap: balance; line-height: 1.15; letter-spacing: -0.01em; }
+h1 { font-size: clamp(2rem, 5.2vw, 3.25rem); font-weight: 700; max-width: 18ch; }
+h2 { font-size: clamp(1.4rem, 3vw, 1.75rem); font-weight: 650; }
+h3 { font-size: 1.05rem; font-weight: 650; }
+a { color: var(--accent); }
+code, kbd { font-family: var(--mono); font-size: 0.86em; background: var(--code); padding: 1px 5px; border-radius: 4px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.kicker { font: 600 12px/1.3 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
+
+/* hero */
+.hero { padding-block: clamp(2.5rem, 7vw, 4.5rem) clamp(2rem, 5vw, 3rem); display: flex; flex-direction: column; gap: 1.25rem; }
+.lead { font-size: 1.15rem; color: var(--mut); max-width: 60ch; }
+.versus { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 2.5rem; max-width: 52rem; border-top: 1px solid var(--line); padding-top: 1.1rem; }
+.versus dt { font: 600 12px/1.3 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--faint); margin-bottom: 0.3rem; }
+.versus div:last-child dt { color: var(--accent); }
+.versus dd { font-size: 1rem; }
+.route { display: flex; flex-direction: column; gap: 0.6rem; }
+.route-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.route-row b { font: 600 12px/1.3 var(--mono); color: var(--mut); min-width: 9.5rem; }
+.route a { font-size: 0.875rem; text-decoration: none; color: var(--fg); border: 1px solid var(--line); border-radius: 999px; padding: 3px 11px; background: var(--panel); }
+.route a:hover { border-color: var(--accent); color: var(--accent); }
+.fine { font-size: 0.875rem; color: var(--faint); max-width: 65ch; }
+
+/* part divider */
+.part { border-top: 2px solid var(--fg); padding-block: clamp(2rem, 5vw, 3.25rem) 0.5rem; display: flex; flex-direction: column; gap: 0.6rem; }
+.part p { color: var(--mut); max-width: 60ch; }
+
+/* step */
+.step { display: grid; grid-template-columns: minmax(0, 20rem) minmax(0, 1fr); gap: clamp(1.25rem, 3.5vw, 3rem); align-items: start; padding-block: clamp(2.25rem, 5.5vw, 4rem); border-top: 1px solid var(--line); scroll-margin-top: 0.5rem; }
+.part + .step { border-top: 0; }
+.say { display: flex; flex-direction: column; gap: 0.8rem; min-width: 0; }
+.say p { max-width: 42ch; }
+.gain { margin-top: 0.4rem; padding-top: 0.75rem; border-top: 1px solid var(--line); font-size: 0.95rem; }
+.gain b { display: block; font: 600 12px/1.3 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); margin-bottom: 0.25rem; }
+.show { display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 0.3rem 1.25rem; font-size: 0.875rem; color: var(--mut); list-style: none; padding: 0; }
+.legend i { display: inline-block; width: 4px; height: 0.9em; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.sw-run { background: var(--active); }
+.sw-attn { background: var(--attn); }
+details { font-size: 0.9rem; color: var(--mut); }
+summary { cursor: pointer; color: var(--accent); }
+details pre { margin-top: 0.5rem; }
+pre.cfg { font: 12.5px/1.5 var(--mono); background: var(--code); color: var(--fg); padding: 10px 12px; border-radius: 6px; overflow-x: auto; }
+
+/* product screen mock */
+.screen { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; font: 13px/1.4 var(--ui); color: var(--fg); }
+.bar { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; padding: 6px 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.logo { font-weight: 700; margin-right: 8px; }
+.tab { padding: 3px 9px; border-radius: 6px; color: var(--mut); white-space: nowrap; }
+.tab.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.badge { display: inline-block; min-width: 16px; padding: 0 5px; margin-left: 4px; border-radius: 999px; background: var(--attn); color: var(--attn-on); font-size: 11px; line-height: 16px; text-align: center; font-weight: 700; }
+.badge.n { background: var(--sunk); color: var(--mut); }
+.bar .btn.pri { margin-left: auto; }
+.grow { flex: 1; }
+.pane { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.cols { display: flex; gap: 10px; overflow-x: auto; align-items: flex-start; }
+.col { flex: 1 1 0; min-width: 168px; max-width: 320px; background: color-mix(in srgb, var(--sunk) 65%, transparent); border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.col-h { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 650; color: var(--mut); }
+.col-h span { font-weight: 400; color: var(--faint); font-variant-numeric: tabular-nums; }
+.kc { display: flex; flex-direction: column; gap: 3px; padding: 7px 10px 8px 9px; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--line); border-radius: 6px; min-width: 0; }
+.kc.run { border-left-color: var(--active); }
+.kc.attn { border-left-color: var(--attn); }
+.kc.pick { outline: 2px solid var(--accent); outline-offset: 1px; }
+.kc-top { display: flex; gap: 6px; font-size: 11.5px; color: var(--mut); min-width: 0; }
+.kc-where { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kc-where b { font-weight: 600; }
+.kc-where span { color: var(--faint); }
+.kc-time { color: var(--faint); font-variant-numeric: tabular-nums; }
+.kc-now { font-size: 12px; color: var(--mut); }
+.kc-now::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--active); margin-right: 6px; vertical-align: 1px; }
+.kc-why { font-size: 12px; font-weight: 650; color: var(--attn-fg); }
+.kc-title { font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.tk { color: var(--accent); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent); text-underline-offset: 2px; }
+.kc-sum { font-size: 12px; color: var(--mut); line-height: 1.35; }
+.kc-foot { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 2px; }
+.spill { display: inline-block; padding: 0 7px; border: 1px solid var(--line); border-radius: 999px; color: var(--mut); font-size: 11px; line-height: 16px; white-space: nowrap; }
+.spill.ok { border-color: transparent; background: var(--ok-bg); color: var(--active); }
+.spill.warn { border-color: transparent; background: var(--warn-bg); color: var(--warn); }
+.spill.high { border-color: transparent; background: var(--attn-bg); color: var(--attn-fg); font-weight: 700; }
+.btn { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--fg); font: 12.5px/1.5 var(--ui); white-space: nowrap; }
+.btn.pri { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); font-weight: 600; }
+.btn.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; font-size: 12px; background: var(--panel); }
+.seg span { padding: 2px 10px; color: var(--mut); white-space: nowrap; }
+.seg span.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.page-t { font-size: 15px; font-weight: 650; line-height: 1.3; }
+.sub { font-size: 12px; color: var(--mut); }
+.lk { color: var(--accent); }
+.box { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.opt { display: block; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+.opt.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.opt small { display: block; font-weight: 400; color: var(--mut); font-size: 11.5px; }
+.field { border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; color: var(--faint); background: var(--panel); }
+.split { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; }
+.queue { flex: 1 1 170px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.q { padding: 6px 9px; border: 1px solid var(--line); border-left: 3px solid var(--attn); border-radius: 6px; background: var(--panel); }
+.q.on { outline: 2px solid var(--accent); outline-offset: 1px; }
+.q small { display: block; color: var(--attn-fg); font-weight: 650; font-size: 11.5px; }
+.split .box { flex: 2 1 260px; }
+
+/* terminal */
+.term { background: var(--term-bg); color: var(--term-fg); border-radius: 10px; padding: 14px 16px; font: 13px/1.7 var(--mono); overflow-x: auto; white-space: pre; }
+.term .p { color: var(--term-mut); }
+.term .ok { color: var(--term-ok); }
+
+/* diff screen */
+.dv { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; }
+.tree { flex: 1 1 170px; max-width: 240px; display: flex; flex-direction: column; gap: 2px; font-size: 12px; min-width: 0; }
+.tree-h { color: var(--mut); padding-bottom: 4px; }
+.tree-d { color: var(--mut); font-weight: 600; padding: 2px 4px; }
+.tf { display: flex; align-items: center; gap: 5px; padding: 2px 6px 2px 16px; border-radius: 5px; white-space: nowrap; }
+.tf.on { background: var(--accent-soft); }
+.tf.seen { color: var(--faint); }
+.tf s { text-decoration: none; font: 600 10.5px/1 var(--mono); color: var(--warn); width: 1em; }
+.tf s.a { color: var(--active); }
+.tf span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tf em { font-style: normal; color: var(--active); font-weight: 700; }
+.tf .badge { margin: 0; }
+.tf u { text-decoration: none; font: 11px/1 var(--mono); color: var(--active); }
+.tf u + u { color: var(--bad); }
+.noise { font-size: 10.5px; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; color: var(--faint); }
+.dv-main { flex: 3 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.diff { font: 12px/1.65 var(--mono); border: 1px solid var(--line); border-radius: 8px; background: var(--panel); overflow-x: auto; }
+.diff-f { display: flex; align-items: center; gap: 8px; padding: 5px 10px; border-bottom: 1px solid var(--line); color: var(--mut); font: 600 12px/1.5 var(--ui); white-space: nowrap; }
+.diff-f .sub { font-weight: 400; }
+.dl { display: flex; white-space: pre; min-width: max-content; }
+.dl u { text-decoration: none; flex: none; width: 2.6em; text-align: right; padding-right: 8px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.dl.add { background: var(--ok-bg); }
+.dl.del { background: var(--bad-bg); }
+.dl mark { background: var(--ok-word); color: inherit; border-radius: 2px; }
+.gap { padding: 1px 10px; font: 11.5px/1.6 var(--ui); color: var(--accent); background: var(--sunk); }
+.note { margin: 6px 10px 8px 3.2em; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); font: 12.5px/1.45 var(--ui); white-space: normal; display: flex; flex-direction: column; gap: 4px; max-width: 34rem; }
+.note.mine { border-color: var(--accent); }
+.note-h { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11px; color: var(--mut); }
+.note-h .grow { min-width: 0; }
+.note pre { font: 11.5px/1.5 var(--mono); background: var(--ok-bg); padding: 4px 8px; border-radius: 4px; overflow-x: auto; }
+.reply { padding-top: 5px; border-top: 1px solid var(--line); }
+.reply b { color: var(--accent); font-weight: 650; margin-right: 6px; }
+.rounds { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.fchip { border: 1px solid var(--accent); color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 1px 9px; font-size: 12px; font-weight: 600; }
+
+/* before / after */
+.ba { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.shot { border: 1px solid var(--line); border-radius: 6px; background: var(--bg); padding: 8px; display: flex; flex-direction: column; gap: 5px; }
+.shot b { font-size: 11px; color: var(--mut); font-weight: 600; }
+.shot i { display: block; height: 7px; border-radius: 3px; background: var(--sunk); }
+.shot i.f { width: 46%; height: 13px; background: var(--accent-soft); border: 1px solid var(--accent); }
+.shot i.s { width: 70%; }
+
+/* menus */
+.pop { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 3px; box-shadow: 0 6px 18px color-mix(in srgb, var(--fg) 12%, transparent); width: min(100%, 19rem); }
+.pop-t { font-size: 11px; font-weight: 650; color: var(--faint); text-transform: uppercase; letter-spacing: 0.05em; padding-top: 4px; }
+.ck { display: flex; align-items: center; gap: 7px; padding: 1px 0; }
+.ck i { flex: none; width: 13px; height: 13px; border: 1.5px solid var(--faint); border-radius: 3px; font-style: normal; font-size: 10px; line-height: 10px; text-align: center; color: var(--accent-fg); }
+.ck.on i { background: var(--accent); border-color: var(--accent); }
+.ck span { flex: 1; }
+.ck kbd { font-size: 10.5px; color: var(--mut); }
+.ck.off { color: var(--mut); }
+
+/* backlog rows */
+.vrow { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 10px; padding: 8px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+.vrow-main { flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.vrow-t { font-weight: 600; }
+.vrow-sub { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 12px; color: var(--mut); }
+.bl-prompt { margin-top: 4px; padding: 6px 9px; background: var(--code); border-radius: 5px; font-size: 12px; line-height: 1.45; }
+.vrow .kc-time { font-size: 12px; padding-top: 2px; }
+.vrow.done { background: transparent; }
+.vrow.done .vrow-t { color: var(--mut); font-weight: 500; }
+
+/* interactive board */
+.sim-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.sim-ctl button { font: 500 0.875rem/1.4 var(--text); padding: 5px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--fg); cursor: pointer; }
+.sim-ctl button:hover { border-color: var(--accent); }
+.sim-ctl button[aria-pressed="true"] { background: var(--fg); border-color: var(--fg); color: var(--paper); }
+.sim-ctl .next { margin-left: auto; background: var(--accent); border-color: var(--accent); color: var(--accent-fg); font-weight: 600; }
+.sim-cap { min-height: 4.6em; font-size: 1rem; max-width: 62ch; }
+.sim-cap b { color: var(--accent); }
+.rule { font-size: 1.05rem; font-weight: 600; padding: 0.7rem 0 0; border-top: 1px solid var(--line); }
+.rule span { color: var(--attn-fg); }
+
+/* ending */
+.end { border-top: 2px solid var(--fg); padding-block: clamp(2rem, 5vw, 3.25rem); display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 2rem clamp(1.5rem, 4vw, 3.5rem); }
+.end ol, .end ul { padding-left: 1.2rem; display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.8rem; }
+.end ul { color: var(--mut); font-size: 0.95rem; }
+.cmd { display: flex; align-items: center; gap: 8px; margin-top: 0.8rem; background: var(--term-bg); color: var(--term-fg); border-radius: 8px; padding: 8px 8px 8px 14px; font: 13px/1.5 var(--mono); }
+.cmd span { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; }
+.cmd button { flex: none; font: 600 12px/1.4 var(--text); padding: 4px 10px; border-radius: 6px; border: 1px solid var(--term-mut); background: transparent; color: var(--term-fg); cursor: pointer; }
+
+/* pager */
+.pager { position: fixed; right: calc(14px + env(safe-area-inset-right, 0px)); bottom: calc(14px + env(safe-area-inset-bottom, 0px)); display: flex; align-items: center; gap: 2px; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; box-shadow: 0 4px 16px color-mix(in srgb, var(--fg) 14%, transparent); font: 600 12px/1 var(--mono); z-index: 5; }
+.pager button { width: 30px; height: 30px; border: 0; border-radius: 50%; background: transparent; color: var(--fg); font: 600 15px/1 var(--ui); cursor: pointer; }
+.pager button:hover:not(:disabled) { background: var(--sunk); }
+.pager button:disabled { color: var(--faint); cursor: default; }
+.pager output { min-width: 4.4em; text-align: center; color: var(--mut); font-variant-numeric: tabular-nums; }
+
+@media (max-width: 860px) {
+  .step { grid-template-columns: minmax(0, 1fr); }
+  .versus { grid-template-columns: minmax(0, 1fr); gap: 0.9rem; }
+  .route-row b { min-width: 100%; }
+  .sim-cap { min-height: 6.5em; }
+  .tree { max-width: none; }
+  .note { margin-left: 10px; }
+}
+</style>
+
+<div class="wrap">
+
+<header class="hero">
+  <p class="fine"><a href="tour.html">English</a> · Русский</p>
+  <span class="kicker">agents-control · тур для нового пользователя</span>
+  <h1>От задачи до коммита</h1>
+  <p class="lead">Ты поставил agents-control, и тебе назначили задачу. Тур ведет одну задачу по всему пути. Потом показывает, как вести три задачи сразу и не потеряться. В примере задача приходит из YouTrack. YouTrack необязателен: любой трекер работает через ссылки <code>tickets</code>, а сессии трекер не нужен совсем.</p>
+  <dl class="versus">
+    <div><dt>Без доски</dt><dd>Вкладки терминала. Ты обходишь их по кругу и проверяешь, кто закончил и кто ждет ответа.</dd></div>
+    <div><dt>С доской</dt><dd>Одно окно. Оно показывает, что делает каждый агент и кто ждет тебя.</dd></div>
+  </dl>
+  <nav class="route" aria-label="Шаги тура">
+    <div class="route-row"><b>Одна задача</b>
+      <a href="#install">1 Установка</a><a href="#ticket">2 Задача</a><a href="#card">3 Карточка</a><a href="#question">4 Вопрос</a><a href="#diff">5 Дифф</a><a href="#round">6 Раунд ревью</a><a href="#test">7 Тест</a><a href="#approve">8 Одобрение</a>
+    </div>
+    <div class="route-row"><b>Три задачи сразу</b>
+      <a href="#board">9 Доска</a><a href="#queue">10 Очередь</a><a href="#backlog">11 Бэклог</a><a href="#journal">12 Итог дня</a>
+    </div>
+  </nav>
+  <p class="fine">Экраны упрощены: на каждом шаге видно только то, что нужно сейчас. Проект web-shop и задачи WEB-214, WEB-209, API-77 придуманы для примера. Листать шаги можно клавишами <kbd>←</kbd> <kbd>→</kbd>.</p>
+</header>
+
+<section class="step" id="install">
+  <div class="say">
+    <span class="kicker">Шаг 1 · Установка</span>
+    <h2>Одна команда, дальше все само</h2>
+    <p>Открой репозиторий в Claude Code и набери <code>/install</code>. Скилл проверит окружение, соберет проект и запустит сервис.</p>
+    <p>После этого любая сессия Claude Code сама появляется на доске. Регистрировать ее не нужно.</p>
+    <p class="gain"><b>Что это дает</b>Ты работаешь с агентом как раньше. Доска просто начинает его видеть.</p>
+    <details><summary>Что нужно на машине</summary><p>macOS, agterm, Claude Code, Node.js 22.12 или новее, git. Сессии запускай во вкладках agterm: так доска может ими управлять. Шаги с чистого мака есть в <a href="../README.ru.md">README</a>.</p></details>
+  </div>
+  <div class="show">
+<pre class="term" role="img" aria-label="Терминал: git clone, claude, команда /install, четыре успешные проверки"><span class="p">$</span> git clone https://github.com/IliaChulkov/agents-control.git
+<span class="p">$</span> cd agents-control
+<span class="p">$</span> claude
+<span class="p">&gt;</span> /install
+<span class="ok">✓</span> окружение проверено
+<span class="ok">✓</span> проект собран, тесты прошли
+<span class="ok">✓</span> скиллы, правила и хуки Claude Code на месте
+<span class="ok">✓</span> сервис запущен: http://127.0.0.1:7788</pre>
+  </div>
+</section>
+
+<section class="step" id="ticket">
+  <div class="say">
+    <span class="kicker">Шаг 2 · Задача</span>
+    <h2>Запусти агента прямо из задачи</h2>
+    <p>Открой вкладку «YouTrack доска». Там твои задачи, колонки как на agile-доске. Без YouTrack нажми <kbd>N</kbd> и напиши задачу в форме новой сессии: дальше тур такой же.</p>
+    <p>Нажми на задачу, потом «+ Новая сессия по задаче». Агент стартует в папке проекта и сразу получает описание задачи.</p>
+    <p class="gain"><b>Что это дает</b>Ты не копируешь текст тикета в терминал. Сессия сразу привязана к задаче.</p>
+    <details><summary>Настройка один раз</summary>
+<pre class="cfg">// ~/.agents-control/config.json
+"youtrack": {
+  "query": "for: me #Unresolved",
+  "agile": "123-45",
+  "cwd": "~/projects/web-shop"
+}</pre>
+      <p>Токен и адрес лежат в файле <code>~/.agents-control/youtrack.env</code>: строки <code>YOUTRACK_TOKEN=...</code> и <code>YOUTRACK_URL=https://youtrack.example.com</code>.</p>
+    </details>
+  </div>
+  <div class="show">
+    <figure class="screen" role="img" aria-label="YouTrack доска: три задачи, выбрана WEB-214. Ниже страница задачи с кнопкой Новая сессия по задаче">
+      <div class="bar"><span class="logo">agents</span><span class="tab">Проекты</span><span class="tab on">YouTrack доска</span><span class="tab">Входящие</span></div>
+      <div class="pane">
+        <div class="cols">
+          <div class="col"><div class="col-h">Open <span>2</span></div>
+            <div class="kc pick"><div class="kc-top"><span class="kc-where tk">WEB-214</span><span class="spill">Major</span></div><div class="kc-title">Фильтр по дате в списке заказов</div></div>
+            <div class="kc"><div class="kc-top"><span class="kc-where tk">WEB-209</span><span class="spill">Normal</span></div><div class="kc-title">Экспорт заказов в CSV</div></div>
+          </div>
+          <div class="col"><div class="col-h">In Progress <span>1</span></div>
+            <div class="kc"><div class="kc-top"><span class="kc-where tk">API-77</span><span class="spill">Normal</span></div><div class="kc-title">Лимит запросов на /orders</div></div>
+          </div>
+          <div class="col"><div class="col-h">Fixed <span>0</span></div></div>
+        </div>
+        <div class="box">
+          <div class="page-t"><span class="tk">WEB-214</span> Фильтр по дате в списке заказов</div>
+          <div class="row"><span class="spill">Open</span><span class="spill">Major</span></div>
+          <div class="row"><span class="sub grow">Сессии агентов: пока нет</span><span class="btn pri">+ Новая сессия по задаче</span></div>
+        </div>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<section class="step" id="card">
+  <div class="say">
+    <span class="kicker">Шаг 3 · Карточка</span>
+    <h2>Карточка появилась и ведет себя сама</h2>
+    <p>На доске «Проекты» теперь есть карточка задачи. Название начинается с номера тикета. Краткое описание и стадию сервис заполняет по ходу работы.</p>
+    <p>Верхняя строка показывает, что агент делает прямо сейчас.</p>
+    <p class="gain"><b>Что это дает</b>Чтобы узнать, как дела, не нужно открывать терминал и читать лог. Хватает одного взгляда на карточку.</p>
+  </div>
+  <div class="show">
+    <figure class="screen" role="img" aria-label="Доска проектов: колонка web-shop с одной карточкой WEB-214, агент правит OrdersList.tsx">
+      <div class="bar"><span class="logo">agents</span><span class="tab on">Проекты</span><span class="tab">YouTrack доска</span><span class="tab">Входящие</span></div>
+      <div class="pane"><div class="cols">
+        <div class="col"><div class="col-h">web-shop <span>1</span></div>
+          <div class="kc run">
+            <div class="kc-top"><span class="kc-where"><b>web-shop</b> <span>/ WEB-214-date-filter</span></span><span class="kc-time">2 мин</span></div>
+            <div class="kc-now">правит OrdersList.tsx</div>
+            <div class="kc-title"><span class="tk">WEB-214</span> Фильтр по дате в списке заказов</div>
+            <div class="kc-sum">Добавляет выбор периода и передает даты в запрос к API</div>
+          </div>
+        </div>
+      </div></div>
+    </figure>
+    <ul class="legend">
+      <li><i class="sw-run"></i>зеленая полоса: агент работает</li>
+      <li><i class="sw-attn"></i>оранжевая полоса: агент ждет тебя</li>
+      <li>номер тикета открывает задачу в YouTrack</li>
+    </ul>
+  </div>
+</section>
+
+<section class="step" id="question">
+  <div class="say">
+    <span class="kicker">Шаг 4 · Вопрос</span>
+    <h2>Агент зовет тебя, когда ты нужен</h2>
+    <p>Агент дошел до развилки и задал вопрос. Карточка стала оранжевой, на вкладке «Входящие» появился счетчик.</p>
+    <p>Открой «Входящие» и ответь кликом по варианту. Можно написать свой ответ в поле ниже.</p>
+    <p class="gain"><b>Что это дает</b>Ты не сторожишь терминал. Пока счетчика нет, можно заниматься своим делом. Пуш на телефон настраивается отдельно.</p>
+  </div>
+  <div class="show">
+    <figure class="screen" role="img" aria-label="Входящие: вопрос агента по WEB-214 с тремя вариантами ответа и полем Написать агенту">
+      <div class="bar"><span class="logo">agents</span><span class="tab">Проекты</span><span class="tab">YouTrack доска</span><span class="tab on">Входящие<span class="badge">1</span></span></div>
+      <div class="pane">
+        <div class="box">
+          <div class="sub"><span class="tk">WEB-214</span> Фильтр по дате в списке заказов</div>
+          <div class="page-t">Какой период показывать по умолчанию?</div>
+          <span class="opt on">Последние 7 дней</span>
+          <span class="opt">Последние 30 дней</span>
+          <span class="opt">Без фильтра, как сейчас</span>
+          <div class="field">Написать агенту</div>
+        </div>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<section class="step" id="diff">
+  <div class="say">
+    <span class="kicker">Шаг 5 · Дифф</span>
+    <h2>Проверь работу как pull request</h2>
+    <p>Агент закончил. Нажми «Дифф» в карточке. Слева дерево файлов, справа изменения с подсветкой.</p>
+    <p>Кликни по строке и напиши замечание. Можно сразу предложить правку: агент получит точную замену.</p>
+    <p>«Позвать ревьюера» запускает отдельного агента. Его замечания приходят черновиками. Каждый черновик прими, поправь или выкинь.</p>
+    <p>«Отправить агенту» шлет все замечания одним сообщением.</p>
+    <p class="gain"><b>Что это дает</b>Ревью идет до коммита и в одном окне. Ты не копируешь строки в чат и не объясняешь, где они.</p>
+  </div>
+  <div class="show">
+    <figure class="screen" role="img" aria-label="Экран диффа: дерево из трех файлов, один просмотрен. В файле OrdersList.tsx замечание с предложенной правкой и черновик ревьюера уровня HIGH">
+      <div class="bar">
+        <span class="tab">← карточка</span>
+        <span class="seg"><span class="on">Вся ветка</span><span>Не закоммичено</span></span>
+        <span class="btn">Позвать ревьюера</span><span class="spill high">1 черновик</span>
+        <span class="grow"></span>
+        <span class="btn pri">Отправить агенту: 1 замечание</span>
+      </div>
+      <div class="pane"><div class="dv">
+        <div class="tree">
+          <div class="tree-h">3 файла · 1 из 3 просмотрено</div>
+          <div class="tree-d">src/orders</div>
+          <div class="tf seen"><s class="a">A</s><span>lastDays.ts</span><em>✓</em><u>+12</u></div>
+          <div class="tf on"><s>M</s><span>OrdersList.tsx</span><b class="badge">1</b><u>+3</u><u>−1</u></div>
+          <div class="tf"><s class="a">A</s><span>DateRangeFilter.tsx</span><u>+41</u></div>
+          <div class="tf seen"><s>M</s><span>package-lock.json</span><i class="noise">шум</i></div>
+        </div>
+        <div class="dv-main">
+          <div class="diff">
+            <div class="diff-f">src/orders/OrdersList.tsx <span class="sub">изменен</span><span class="grow"></span><span class="sub">☐ просмотрено</span></div>
+            <div class="gap">↑ еще 20 строк</div>
+            <div class="dl"><u>41</u>  const [page, setPage] = useState(1);</div>
+            <div class="dl add"><u>42</u>+ const [range, setRange] = useState(lastDays(7));</div>
+            <div class="note mine">
+              <div class="note-h"><span>Замечание к строке 42</span></div>
+              <div>вынеси в константу</div>
+              <div class="sub">Предлагаю заменить на</div>
+              <pre>useState(lastDays(DEFAULT_RANGE_DAYS))</pre>
+            </div>
+            <div class="dl del"><u>43</u>- const orders = useOrders({ page });</div>
+            <div class="dl add"><u>43</u>+ const orders = useOrders({ page<mark>, range</mark> });</div>
+            <div class="note">
+              <div class="note-h"><span class="spill high">HIGH</span><span class="grow">ревьюер · строка 43</span><span class="lk">принять</span><span class="lk">изменить</span><span class="lk">выкинуть</span></div>
+              <div>При смене периода страница остается прежней. Сбрось page на 1.</div>
+            </div>
+            <div class="dl"><u>44</u>  return (</div>
+            <div class="dl add"><u>45</u>+   &lt;DateRangeFilter value={range} onChange={setRange} /&gt;</div>
+          </div>
+        </div>
+      </div></div>
+    </figure>
+    <ul class="legend">
+      <li>клик по строке: замечание</li>
+      <li><kbd>Shift</kbd>-клик: замечание к диапазону строк</li>
+      <li><kbd>⌘</kbd>-клик: открыть строку в редакторе</li>
+    </ul>
+  </div>
+</section>
+
+<section class="step" id="round">
+  <div class="say">
+    <span class="kicker">Шаг 6 · Раунд ревью</span>
+    <h2>Увидь, что агент исправил</h2>
+    <p>Агент прошел по замечаниям. Дифф сам отмечает каждое: строка изменилась, не тронута или ее больше нет.</p>
+    <p>На спорный пункт агент отвечает прямо в треде. Ответь ему там же.</p>
+    <p>Кнопка «что поменялось с прошлого ревью» показывает только новые правки агента.</p>
+    <p class="gain"><b>Что это дает</b>Второй круг занимает минуту. Ты не перечитываешь весь дифф и видишь, что закрыто, а что еще спорно.</p>
+  </div>
+  <div class="show">
+    <figure class="screen" role="img" aria-label="Дифф после правок агента: раунд 1, три замечания, два исправлены, одно не тронуто. В треде ответ агента и поле для твоего ответа">
+      <div class="bar">
+        <span class="tab">← карточка</span>
+        <span class="seg"><span class="on">Вся ветка</span><span>Не закоммичено</span></span>
+        <span class="grow"></span>
+        <span class="btn">Одобрить ▾</span><span class="btn pri">Отправить агенту</span>
+      </div>
+      <div class="pane">
+        <div class="rounds"><span class="grow">раунд 1: 3 замечания, 2 исправлены, 1 не тронуто</span><span class="fchip">что поменялось с прошлого ревью</span><span class="lk">закрыть раунд</span></div>
+        <div class="diff">
+          <div class="diff-f">src/orders/OrdersList.tsx <span class="sub">изменен</span></div>
+          <div class="dl add"><u>42</u>+ const [range, setRange] = useState(lastDays(<mark>DEFAULT_RANGE_DAYS</mark>));</div>
+          <div class="note">
+            <div class="note-h"><span>раунд 1, №1</span><span class="spill ok">строка изменилась</span><span class="grow"></span><span class="lk">закрыть</span></div>
+            <div>вынеси в константу</div>
+            <div class="sub">с предложенной правкой</div>
+          </div>
+        </div>
+        <div class="diff">
+          <div class="diff-f">src/orders/DateRangeFilter.tsx <span class="sub">новый</span></div>
+          <div class="dl add"><u>18</u>+   &lt;Calendar range value={value} onSelect={onChange} /&gt;</div>
+          <div class="note">
+            <div class="note-h"><span>раунд 1, №3</span><span class="spill warn">не тронута</span><span class="grow"></span><span class="lk">закрыть</span></div>
+            <div>почему так? В ui-kit уже есть DatePicker</div>
+            <div class="reply"><b>агент</b>DatePicker из ui-kit не умеет диапазон. Могу собрать фильтр из двух DatePicker, если так лучше.</div>
+            <div class="field">Ответ уйдет агенту сообщением</div>
+          </div>
+        </div>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<section class="step" id="test">
+  <div class="say">
+    <span class="kicker">Шаг 7 · Тест</span>
+    <h2>Проверь в браузере одной кнопкой</h2>
+    <p>В карточке по умолчанию четыре кнопки. Остальные включаются галочками в меню «Кнопки». Скрытые кнопки работают по шорткатам.</p>
+    <p>Включи «На тест». Отдельный агент-тестировщик проверит изменения в браузере. Он работает в своей вкладке и не занимает место на доске.</p>
+    <p>Если агент менял интерфейс, в карточке появятся снимки «до» и «после».</p>
+    <p class="gain"><b>Что это дает</b>Проверку в браузере ты получаешь без новых карточек. А карточка показывает только те кнопки, которыми ты пользуешься.</p>
+  </div>
+  <div class="show">
+    <figure class="screen" role="img" aria-label="Карточка WEB-214: кнопки В чат, Дифф, На ревью, Коммит, На тест. Открыто меню Кнопки с галочками. Тест прошел, есть снимки до и после">
+      <div class="bar"><span class="logo">agents</span><span class="tab on">WEB-214 · Карточка</span></div>
+      <div class="pane">
+        <div class="page-t"><span class="tk">WEB-214</span> Фильтр по дате в списке заказов</div>
+        <div class="row"><span class="btn">В чат</span><span class="btn">Дифф</span><span class="btn">На ревью</span><span class="btn">Коммит</span><span class="btn">На тест</span><span class="btn on">Кнопки</span></div>
+        <div class="split">
+          <div class="pop">
+            <div class="sub">Показывать в карточке</div>
+            <div class="pop-t">Агенту</div>
+            <div class="ck on"><i>✓</i><span>На ревью</span><kbd>R R</kbd></div>
+            <div class="ck on"><i>✓</i><span>На тест</span><kbd>T</kbd></div>
+            <div class="ck on"><i>✓</i><span>Коммит</span><kbd>C C</kbd></div>
+            <div class="ck off"><i></i><span>Релиз-ноут</span><kbd>R N</kbd></div>
+            <div class="pop-t">Открыть</div>
+            <div class="ck on"><i>✓</i><span>В чат</span><kbd>O</kbd></div>
+            <div class="ck on"><i>✓</i><span>Дифф</span><kbd>I</kbd></div>
+            <div class="ck off"><i></i><span>Редактор</span><kbd>V</kbd></div>
+            <div class="sub">Скрытые кнопки работают по шорткатам, список по ?</div>
+          </div>
+          <div class="box">
+            <div class="row"><span class="spill ok">тест ✓</span><span class="sub">тестировщик проверил 6 сценариев</span></div>
+            <div class="sub">До / после · Список заказов</div>
+            <div class="ba">
+              <div class="shot"><b>до</b><i></i><i class="s"></i><i></i><i class="s"></i></div>
+              <div class="shot"><b>после</b><i class="f"></i><i></i><i class="s"></i><i></i></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<section class="step" id="approve">
+  <div class="say">
+    <span class="kicker">Шаг 8 · Одобрение</span>
+    <h2>Одобри и закрой задачу</h2>
+    <p>Замечаний не осталось. В диффе нажми «Одобрить» и выбери, что сделать агенту: закоммитить или закоммитить и запушить.</p>
+    <p>Вернись на «YouTrack доску» и перетащи задачу в нужную колонку. State задачи в YouTrack поменяется.</p>
+    <p class="gain"><b>Что это дает</b>Задача прошла весь путь в одном окне: тикет, работа, ревью, тест, коммит, статус.</p>
+  </div>
+  <div class="show">
+    <figure class="screen" role="img" aria-label="Меню Одобрить с пунктами ок, коммить и ок, коммить и пушь. Ниже YouTrack доска, задача WEB-214 в колонке Fixed">
+      <div class="bar"><span class="tab">← карточка</span><span class="grow"></span><span class="btn on">Одобрить ▾</span><span class="btn pri">Отправить агенту</span></div>
+      <div class="pane">
+        <div class="row"><span class="grow"></span>
+          <div class="pop">
+            <span class="opt on">ок, коммить<small>Агент коммитит правки</small></span>
+            <span class="opt">ок, коммить и пушь<small>Агент коммитит и пушит ветку</small></span>
+          </div>
+        </div>
+        <div class="sub">Потом на вкладке «YouTrack доска»:</div>
+        <div class="cols">
+          <div class="col"><div class="col-h">Open <span>1</span></div>
+            <div class="kc"><div class="kc-top"><span class="kc-where tk">WEB-209</span><span class="spill">Normal</span></div><div class="kc-title">Экспорт заказов в CSV</div></div>
+          </div>
+          <div class="col"><div class="col-h">In Progress <span>1</span></div>
+            <div class="kc"><div class="kc-top"><span class="kc-where tk">API-77</span><span class="spill">Normal</span></div><div class="kc-title">Лимит запросов на /orders</div></div>
+          </div>
+          <div class="col"><div class="col-h">Fixed <span>1</span></div>
+            <div class="kc pick"><div class="kc-top"><span class="kc-where tk">WEB-214</span><span class="spill">Major</span></div><div class="kc-title">Фильтр по дате в списке заказов</div><div class="kc-foot"><span class="spill">Fixed</span><span class="spill">1 сессия</span></div></div>
+          </div>
+        </div>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<div class="part">
+  <span class="kicker">Часть 2</span>
+  <h2>Теперь три задачи сразу</h2>
+  <p>Агент работает минуты. Все это время ты свободен. Возьми следующую задачу тем же способом, что и первую. Новых экранов учить почти не нужно.</p>
+</div>
+
+<section class="step" id="board">
+  <div class="say">
+    <span class="kicker">Шаг 9 · Доска</span>
+    <h2>Добавляй задачи по одной</h2>
+    <p>Нажимай «Дальше» и смотри, как меняется доска. С каждой новой задачей на ней появляется одна карточка, и больше ничего.</p>
+    <p class="gain"><b>Что это дает</b>Три агента работают параллельно, а твое внимание нужно только одному из них и только на минуту.</p>
+  </div>
+  <div class="show" id="sim">
+    <div class="sim-ctl" role="group" aria-label="Состояние доски">
+      <button type="button" data-s="0" aria-pressed="true">1 задача</button>
+      <button type="button" data-s="1" aria-pressed="false">2 задачи</button>
+      <button type="button" data-s="2" aria-pressed="false">3 задачи</button>
+      <button type="button" data-s="3" aria-pressed="false">Вопрос</button>
+      <button type="button" data-s="4" aria-pressed="false">Ответил</button>
+      <button type="button" data-s="5" aria-pressed="false">Находка</button>
+      <button type="button" class="next" id="sim-next">Дальше →</button>
+    </div>
+    <div class="screen">
+      <div class="bar"><span class="logo">agents</span><span class="tab on">Проекты</span><span class="tab">YouTrack доска</span><span class="tab">Входящие<span class="badge" id="sim-badge" hidden>1</span></span><span class="tab">Бэклог<span class="badge n" id="sim-bl" hidden>1</span></span></div>
+      <div class="pane"><div class="cols">
+        <div class="col"><div class="col-h">web-shop <span id="sim-n1">1</span></div>
+          <div class="kc run" id="t-a">
+            <div class="kc-top"><span class="kc-where"><b>web-shop</b> <span>/ WEB-214-date-filter</span></span></div>
+            <div class="kc-now" id="t-a-now">запускает тесты</div>
+            <div class="kc-title"><span class="tk">WEB-214</span> Фильтр по дате в списке заказов</div>
+          </div>
+          <div class="kc run" id="t-b" hidden>
+            <div class="kc-top"><span class="kc-where"><b>web-shop</b> <span>/ WEB-209-csv-export · worktree</span></span></div>
+            <div class="kc-now">пишет exportOrders.ts</div>
+            <div class="kc-why" hidden>Вопрос: какой разделитель в CSV?</div>
+            <div class="kc-title"><span class="tk">WEB-209</span> Экспорт заказов в CSV</div>
+          </div>
+        </div>
+        <div class="col" id="col-api" hidden><div class="col-h">api <span>1</span></div>
+          <div class="kc run" id="t-c">
+            <div class="kc-top"><span class="kc-where"><b>api</b> <span>/ API-77-rate-limit</span></span></div>
+            <div class="kc-now">читает middleware/limits.go</div>
+            <div class="kc-title"><span class="tk">API-77</span> Лимит запросов на /orders</div>
+          </div>
+        </div>
+      </div></div>
+    </div>
+    <p class="sim-cap" id="sim-cap" aria-live="polite"><b>Одна задача.</b> Агент работает, от тебя ничего не нужно.</p>
+    <p class="rule">Правило одно: <span>смотри на оранжевое</span>. Все остальное работает без тебя.</p>
+  </div>
+</section>
+
+<section class="step" id="queue">
+  <div class="say">
+    <span class="kicker">Шаг 10 · Очередь</span>
+    <h2>Отвечай всем из одного места</h2>
+    <p>Когда задач много, не открывай карточки по одной. «Входящие» собирают в одну очередь все, что ждет тебя.</p>
+    <p>Сверху разрешения, вопросы и планы, ниже готовые ответы. Ты ответил, и сразу открылась следующая карточка.</p>
+    <p class="gain"><b>Что это дает</b>Пять агентов для тебя выглядят как одна очередь, а не как пять терминалов.</p>
+  </div>
+  <div class="show">
+    <figure class="screen" role="img" aria-label="Входящие: слева очередь из двух карточек, справа вопрос по WEB-209 с вариантами ответа">
+      <div class="bar"><span class="logo">agents</span><span class="tab">Проекты</span><span class="tab">YouTrack доска</span><span class="tab on">Входящие<span class="badge">2</span></span></div>
+      <div class="pane">
+        <div class="sub"><b>2</b> ждут тебя</div>
+        <div class="split">
+          <div class="queue">
+            <div class="q on"><small>вопрос</small><span class="tk">WEB-209</span> Какой разделитель в CSV?</div>
+            <div class="q"><small>ответ готов</small><span class="tk">WEB-214</span> Фильтр работает, тесты прошли</div>
+          </div>
+          <div class="box">
+            <div class="sub"><span class="tk">WEB-209</span> Экспорт заказов в CSV</div>
+            <div class="page-t">Какой разделитель в CSV?</div>
+            <span class="opt">Запятая</span>
+            <span class="opt on">Точка с запятой, как в старом отчете</span>
+            <div class="field">Написать агенту</div>
+          </div>
+        </div>
+      </div>
+    </figure>
+    <ul class="legend"><li><kbd>j</kbd> <kbd>k</kbd> листают очередь</li><li><kbd>Enter</kbd> открывает карточку</li><li><kbd>i</kbd> открывает дифф</li></ul>
+  </div>
+</section>
+
+<section class="step" id="backlog">
+  <div class="say">
+    <span class="kicker">Шаг 11 · Бэклог</span>
+    <h2>Не теряй то, что агент заметил по ходу</h2>
+    <p>Агент нашел баг рядом со своей задачей. Он не бросает работу и не чинит чужое. Он кладет задачу в «Бэклог» с готовым описанием.</p>
+    <p>Ничего не запускается само. Когда есть время, нажми «Запустить»: откроется форма новой сессии, папка и задача уже заполнены.</p>
+    <p>Свою задачу на потом добавь кнопкой «+ Задача».</p>
+    <p class="gain"><b>Что это дает</b>Побочные находки не раздувают текущую задачу и не пропадают. Бэклог становится списком следующих задач для агентов.</p>
+  </div>
+  <div class="show">
+    <figure class="screen" role="img" aria-label="Бэклог: в группе web-shop две отложенные задачи с кнопками Запустить, Править, Удалить. Ниже раздел Запущено за неделю">
+      <div class="bar"><span class="logo">agents</span><span class="tab">Проекты</span><span class="tab">Входящие</span><span class="tab on">Бэклог<span class="badge n">2</span></span></div>
+      <div class="pane">
+        <div class="row"><span class="page-t">Бэклог</span><span class="btn">+ Задача</span></div>
+        <div class="col-h">web-shop <span>2</span></div>
+        <div class="vrow">
+          <div class="vrow-main">
+            <div class="vrow-t">Падает пагинация на пустом списке заказов</div>
+            <div class="vrow-sub"><span>~/projects/web-shop</span><span>из <span class="lk">WEB-214 Фильтр по дате в списке заказов</span></span><span class="lk">скрыть задачу</span></div>
+            <div class="bl-prompt">При пустом фильтре <code>total = 0</code>, и Pagination получает <code>pages = 0</code>. Компонент падает. Воспроизведи на пустом периоде, добавь тест и поправь.</div>
+          </div>
+          <span class="kc-time">12 мин</span>
+          <span class="row"><span class="btn pri">Запустить</span><span class="btn">Править</span><span class="btn">Удалить</span></span>
+        </div>
+        <div class="vrow">
+          <div class="vrow-main">
+            <div class="vrow-t">Вынести lastDays в общий модуль дат</div>
+            <div class="vrow-sub"><span>~/projects/web-shop</span><span>из <span class="lk">WEB-209 Экспорт заказов в CSV</span></span><span class="lk">задача</span></div>
+          </div>
+          <span class="kc-time">1 ч</span>
+          <span class="row"><span class="btn pri">Запустить</span><span class="btn">Править</span><span class="btn">Удалить</span></span>
+        </div>
+        <div class="col-h">Запущено за неделю</div>
+        <div class="vrow done">
+          <div class="vrow-main">
+            <div class="vrow-t">Логировать отказы лимитера</div>
+            <div class="vrow-sub"><span>~/projects/api</span><span>запущена: <span class="lk">карточка</span></span></div>
+          </div>
+          <span class="kc-time">вчера</span>
+        </div>
+      </div>
+    </figure>
+    <ul class="legend"><li>агент добавляет задачу командой <code>agc backlog add</code></li><li><kbd>Enter</kbd> запускает</li><li><kbd>e</kbd> правит</li></ul>
+  </div>
+</section>
+
+<section class="step" id="journal">
+  <div class="say">
+    <span class="kicker">Шаг 12 · Итог дня</span>
+    <h2>Вечером не вспоминай, что сделал</h2>
+    <p>Вкладка «Журнал» показывает день по проектам: сессии, твои коммиты, готовые подзадачи.</p>
+    <p>Клавиша <kbd>c</kbd> копирует день как markdown. Вставь его в стендап или релиз-ноут.</p>
+    <p class="gain"><b>Что это дает</b>После дня с тремя задачами у тебя есть готовый список сделанного.</p>
+  </div>
+  <div class="show">
+    <figure class="screen" role="img" aria-label="Журнал за сегодня: проект web-shop с двумя сессиями и коммитом, проект api с одной сессией">
+      <div class="bar"><span class="logo">agents</span><span class="tab">Проекты</span><span class="tab">Входящие</span><span class="tab on">Журнал</span><span class="grow"></span><span class="btn">Копировать день</span></div>
+      <div class="pane">
+        <div class="page-t">Сегодня</div>
+        <div class="box">
+          <div class="col-h">web-shop</div>
+          <div><span class="tk">WEB-214</span> Фильтр по дате в списке заказов <span class="sub">· 6 запросов</span></div>
+          <div class="sub">коммит a3f9c1e · WEB-214 date range filter for orders list</div>
+          <div><span class="tk">WEB-209</span> Экспорт заказов в CSV <span class="sub">· 4 запроса</span></div>
+        </div>
+        <div class="box">
+          <div class="col-h">api</div>
+          <div><span class="tk">API-77</span> Лимит запросов на /orders <span class="sub">· 3 запроса</span></div>
+        </div>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<footer class="end">
+  <div>
+    <h3>Что запомнить</h3>
+    <ol>
+      <li>Бери задачу на «YouTrack доске» или в «Бэклоге».</li>
+      <li>Смотри на оранжевое: счетчик на «Входящих» говорит, сколько агентов ждут тебя.</li>
+      <li>Проверяй в диффе: замечания, раунд ревью, «Одобрить».</li>
+    </ol>
+  </div>
+  <div>
+    <h3>Когда освоишься</h3>
+    <ul>
+      <li>Автопроверка колонки: доска сама запускает ревью и тест, когда агент закончил.</li>
+      <li>Голосования: длинный список вопросов агента одной страницей.</li>
+      <li>Подзадачи: агент делит большую задачу на дочерние сессии.</li>
+      <li>Телефон: доска как приложение и пуши, когда ты не за компьютером.</li>
+      <li>Шорткаты: клавиша <kbd>?</kbd> показывает список для текущей страницы.</li>
+    </ul>
+  </div>
+  <div>
+    <h3>Начать</h3>
+    <p style="margin-top:0.8rem">Открой репозиторий в Claude Code и запусти установку.</p>
+    <div class="cmd"><span id="cmd-text">/install</span><button type="button" id="cmd-copy">Копировать</button></div>
+    <p class="fine" style="margin-top:0.8rem">Сервис откроется на http://127.0.0.1:7788. Данные лежат локально в <code>~/.agents-control</code>. Все подробности в <a href="../README.ru.md">README</a>.</p>
+  </div>
+</footer>
+
+</div>
+
+<nav class="pager" aria-label="Переход по шагам">
+  <button type="button" id="pg-prev" aria-label="Предыдущий шаг">‹</button>
+  <output id="pg-n">начало</output>
+  <button type="button" id="pg-next" aria-label="Следующий шаг">›</button>
+</nav>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+
+  /* Step 9: the board that grows */
+  var STATES = [
+    { b: false, c: false, ask: false, bl: false, cap: '<b>Одна задача.</b> Агент работает, от тебя ничего не нужно.' },
+    { b: true, c: false, ask: false, bl: false, cap: '<b>Вторая задача в том же проекте.</b> В форме новой сессии стоит галка «в новом worktree». У второго агента своя папка и своя ветка, поэтому агенты не мешают друг другу.' },
+    { b: true, c: true, ask: false, bl: false, cap: '<b>Третья задача в другом проекте.</b> У нее своя колонка. Все три полосы зеленые, счетчика нет: никто тебя не ждет.' },
+    { b: true, c: true, ask: true, bl: false, cap: '<b>Один агент задал вопрос.</b> Его карточка стала оранжевой, на «Входящих» появился счетчик 1. Два других агента работают дальше.' },
+    { b: true, c: true, ask: false, bl: false, cap: '<b>Ты ответил во «Входящих».</b> Агент продолжил, счетчик исчез. На все ушла минута, и ты не открывал ни одного терминала.' },
+    { b: true, c: true, ask: false, bl: true, cap: '<b>Агент WEB-214 заметил баг в пагинации.</b> Он не отвлекся от своей задачи и отложил находку в «Бэклог». Счетчик там серый: это не срочно, запустишь потом.' }
+  ];
+  var cur = 0;
+  var simBtns = document.querySelectorAll('#sim .sim-ctl button[data-s]');
+  function render(i) {
+    cur = Math.max(0, Math.min(STATES.length - 1, i));
+    var s = STATES[cur], tb = $('t-b');
+    tb.hidden = !s.b;
+    $('col-api').hidden = !s.c;
+    $('sim-n1').textContent = s.b ? '2' : '1';
+    tb.classList.toggle('attn', s.ask);
+    tb.classList.toggle('run', !s.ask);
+    tb.querySelector('.kc-now').hidden = s.ask;
+    tb.querySelector('.kc-why').hidden = !s.ask;
+    $('sim-badge').hidden = !s.ask;
+    $('sim-bl').hidden = !s.bl;
+    $('t-a-now').textContent = s.bl ? 'отложил находку в бэклог, чинит тест' : 'запускает тесты';
+    $('sim-cap').innerHTML = s.cap;
+    simBtns.forEach(function (b) { b.setAttribute('aria-pressed', String(+b.dataset.s === cur)); });
+    $('sim-next').textContent = cur === STATES.length - 1 ? 'Сначала ↺' : 'Дальше →';
+  }
+  simBtns.forEach(function (b) { b.addEventListener('click', function () { render(+b.dataset.s); }); });
+  $('sim-next').addEventListener('click', function () { render(cur === STATES.length - 1 ? 0 : cur + 1); });
+
+  /* Step navigation */
+  var steps = Array.prototype.slice.call(document.querySelectorAll('.step'));
+  var idx = -1;
+  function locate() {
+    var line = window.innerHeight * 0.4, found = -1;
+    steps.forEach(function (el, i) { if (el.getBoundingClientRect().top <= line) found = i; });
+    idx = found;
+    $('pg-n').textContent = idx < 0 ? 'начало' : (idx + 1) + ' / ' + steps.length;
+    $('pg-prev').disabled = idx < 0;
+    $('pg-next').disabled = idx >= steps.length - 1;
+  }
+  function go(i) {
+    if (i < 0) { window.scrollTo({ top: 0 }); return; }
+    if (i < steps.length) steps[i].scrollIntoView({ block: 'start' });
+  }
+  var tick = false;
+  window.addEventListener('scroll', function () {
+    if (tick) return;
+    tick = true;
+    requestAnimationFrame(function () { tick = false; locate(); });
+  }, { passive: true });
+  $('pg-prev').addEventListener('click', function () { go(idx - 1); });
+  $('pg-next').addEventListener('click', function () { go(idx + 1); });
+  document.addEventListener('keydown', function (e) {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    var fwd = e.key === 'ArrowRight', back = e.key === 'ArrowLeft';
+    if (!fwd && !back) return;
+    e.preventDefault();
+    if (document.activeElement && document.activeElement.closest('#sim')) render(cur + (fwd ? 1 : -1));
+    else go(idx + (fwd ? 1 : -1));
+  });
+  locate();
+
+  /* Copy the command */
+  $('cmd-copy').addEventListener('click', function () {
+    var btn = this, text = $('cmd-text');
+    function done(label) { btn.textContent = label; setTimeout(function () { btn.textContent = 'Копировать'; }, 1600); }
+    function select() {
+      var r = document.createRange();
+      r.selectNodeContents(text);
+      var sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(r);
+      done('Выделено');
+    }
+    try { navigator.clipboard.writeText(text.textContent).then(function () { done('Скопировано'); }, select); }
+    catch (err) { select(); }
+  });
+})();
+</script>

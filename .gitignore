@@ -1,0 +1,11 @@
+node_modules/
+dist/
+*.db
+*.db-*
+.DS_Store
+*.log
+.agc-work/
+__pycache__/
+*.pyc
+.idea/
+.claude/votes/

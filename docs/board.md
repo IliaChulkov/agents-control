@@ -1,0 +1,162 @@
+[← README](../README.md)
+
+# Board, cards and review
+
+Contents: [Board](#board) · [Projects board](#projects-board) · [Inbox](#inbox) · [Session diff](#session-diff) · [Review rounds](#review-rounds) · [Column auto-check](#column-auto-check) · [Worktrees and launch templates](#worktrees-and-launch-templates) · [Subtasks](#subtasks) · [Before / after](#before--after) · [Artifacts](#artifacts) · [Backlog](#backlog) · [Signals and journal](#signals-and-journal) · [Votes](#votes) · [YouTrack board](#youtrack-board)
+
+Other pages: [settings](config.md) · [shortcuts](shortcuts.md) · [the `agc` command](cli.md) · [phone](phone.md) · [security](../SECURITY.md)
+
+The examples write `agc` for `~/.agents-control/bin/agc`.
+
+## Board
+
+A card is a top-level session: repo and branch, title, summary, stage, and what happens now. Columns: Waiting for you, Planning, In progress, Testing, Review, Done. The stage, the title and the summary are set automatically. The summarizer does this through your own `claude` or `codex` command, see [summarizer](config.md#summarizer). The first auto summary sets the title once. After that only the agent (`agc card --title`) or you (`e`) change it.
+
+- Ticket number. If the task has a ticket number (`ABC-12`, `#123`), the title starts with it. The number is clickable and opens the issue in the tracker if `config.json` has a link for its prefix: `"tickets": { "ABC": "https://jira.example.com/browse/{id}", "#": "https://github.com/org/repo/issues/{n}" }`. `{id}` is the whole number, `{n}` is the digits only. Each machine has its own links. This works with any tracker, see [tickets](config.md#tickets).
+- Branch behind. If the branch in the card folder is behind its base (`origin/HEAD`, else `origin/main`, else `origin/master`), the card says "The branch is N commits behind origin/main", and a live idle agent gets the "Ask to update" button. The service runs `git fetch` for the card repo in the background when you open the card, at most once in 15 minutes.
+- Big tasks. Open a card to see subtasks with statuses, votes and git. Subtasks usually come from a vote: `agc vote tasks <id>`. Built-in Claude subagents (the Agent tool) are also shown as subtasks `A1`, `A2`..: in progress while the subagent runs, and done with the first line of its report.
+- Service agents (reviewers, testers, workers) are not on the board. Their tabs start with `AGC_PARENT_SESSION`, `AGC_ROLE`, `AGC_TASK`. The hook passes them as `X-Agc-*` headers, and the service attaches such sessions to the parent card.
+- Messages go only to a running agent. The board types your message into the agterm tab only when the foreground program of the tab is a known agent (`claude`, `codex`, `kilo` and a few others, also `node <agent>`). If the agent quit and a shell is at the prompt, the card offers "Resume" and refuses the message. An agent started inside tmux, ssh or a wrapper that does not `exec` it cannot get messages from the board.
+- Remote control. The "Remote" button (`r c`) types `/remote-control` into the session. It works only if Claude Code is logged in with a claude.ai account.
+- Hide and delete. You can hide (`h`) only a closed session. Resuming it puts it back on the board. Delete a card completely with the "Delete" button (press twice): the agterm tab closes, and the subtasks, child sessions and votes of the card are deleted. Transcripts stay.
+- Votes. Delete a vote the same way on its page or with `agc vote delete <id>`. The agent changes the items of a vote that is not answered yet in place: `agc vote update <id> <file.vote.json>`. The link stays the same.
+- Wrong auto status. The agent corrects the card itself: `agc card --title .. --summary .. --stage planning|working|testing|review|done|auto`.
+- What is not shown. The hook ignores service calls with `AGC_INTERNAL=1`. `claude -p` without `AGC_PARENT_SESSION` (scripts, batch runs) is not on the board either.
+- Empty sessions. An empty Claude session, with no prompt, no answer and no transcript, is deleted when it closes: you closed it at once, or the tab switched to another session through `/resume`. There is nothing to read or restore in it. An empty session outside agterm (an IDE warm-up without `SessionEnd`) is deleted after 10 minutes without hooks.
+- Terminal dialogs. The service reads Claude dialogs in the terminal (trust folder before the first hooks, permission for computer use and other tools) from the tab screen. The card moves to "Waiting for you" and shows the text and the options. A click picks the option in the tab.
+- Prompt suggestion. Claude draws a suggestion for the next prompt in gray in the input field. The service shows it as a bubble to the left of the "Send" button: a click or `⌥Enter` sends it to the agent. The service tells a suggestion from typed text by the cursor: with a suggestion the cursor is at the start of the line.
+- Slash menu. `/` in the chat input and in the "Task" field of the new session form opens the menu of commands and skills: your own, those of the folder and its repo, those of plugins, and the built-in ones. The form needs no session: the service reads the list from files for the chosen folder.
+- Screenshots in the new session form are added the same way as in the chat: `⌘V`, drag and drop, or the "Attach an image" button. The agent gets their paths in the first message.
+
+Buttons in the card header are chosen in the "Buttons" menu at the end of the row. A checked button is shown. An unchecked button is hidden, but its shortcut works. At first you see "Chat", "Diff", "Review" and "Commit". "Stop" for a working agent and "Resume" for a closed session are always shown. The choice is stored in the browser, so the phone and the Mac each have their own.
+
+A Codex card with a conversation is kept when the agterm tab closes. Closed cards stay on the board for 24 hours after the last activity. Older ones are found through "all". When the same Codex conversation is opened again, the original card comes back. For the auto summary and the "Suggest a title" button the service runs `codex exec` with the model `gpt-6-luna` (`summarizer.codexModel`), read-only and without saving a session. While there is no summary, or the auto summary is off, the current step, the last answer or the request is shown under the title.
+
+## Projects board
+
+The "Projects" tab is the main one, at `/`. The "All sessions" column has all cards, the most recent on top. Project columns are to the right. A card can be in one project column and is always in "All sessions".
+
+- Attach a card: drag the tile from "All sessions" into a column, or pick the column in the tile menu "Move to column...". Between project columns the tile moves. Without an attachment the card goes to a column by folder: to the one whose folder, or one of its extra folders, is exactly the card repo (worktrees count as their repo), or the launch folder if it is not a repo. A folder like `~/git/*` takes all repos inside. An exact match wins over such a mask. Everything that matched nothing goes to the column with the checkbox "Everything that fits no other column goes here" (only one column has it). A manual attachment wins. "By folder" in the tile menu returns the automatic choice.
+- Column order: drag a column by its header.
+- The "+" button in a column header starts a new session in the column folder. The card goes to the column by itself.
+- The pencil in the header: name, folder, the "everything else" checkbox, auto-check with review and test (see below), delete the column. "+" after the last column adds a new one.
+- The eye in the header hides the column. Hidden columns are shown as chips "hidden:" in the top panel, with the name and the number of cards. A click on a chip returns the column.
+- Columns, attachments and hiding are stored on the server (`/api/home`). A second browser tab updates by itself.
+
+The `home` block of `config.json` sets the start page, the tab name and the starting columns, see [home](config.md#home).
+
+The "Update KB" button (`b`) exists only when `config.json` has `kb.prompt`: it sends this text to the agent. In the columns listed in `home.kbColumns`, closing the tab (`x`) asks for confirmation first if nobody pressed "Update KB" for this card. See [kb](config.md#kb).
+
+## Inbox
+
+The "Inbox" tab (`/inbox`, `g i`) lets you clear the queue without opening cards. On the left are all cards that wait for you: first permissions, questions and plans, then votes and answers. Inside a group older ones are higher. On the right is the current card: the agent's question with options, the terminal dialog, the plan or the last answer, and the "Write to the agent" field. When you answer, the card leaves the queue and the next one opens. `j k` move through the queue, `v` marks the answer as seen, `Enter` opens the card, `i` opens its diff. The "Waiting for you" counter in the header sits on this tab.
+
+A tile on the board shows in its main line what the agent needs from you: the text of the question or the plan, or the first line of the answer. The card title goes under it. A working card shows the current step ("edits cards.ts").
+
+## Session diff
+
+The "Diff" button on a card (`i`) opens `/cards/:id/diff`: the changes in the session folder.
+
+- "Whole branch" shows the branch commits and the working folder against the base. The base is the base branch of the task board, else `origin/HEAD`, else `main`, else `master`. For a subtask in its own branch the base is the target branch of the board.
+- "Uncommitted" shows only the working folder against `HEAD`.
+- New files that are not in git are shown too.
+- A click on a line opens a comment field. "comment on the file" in the file header applies to the whole file.
+- The "Send to the agent" button (`⌘Enter`) sends all comments in one message: path, line number, the line itself and the text.
+- The draft of the comments is stored in the browser until you send it.
+- A big diff is cut: 1500 lines per file, 15000 lines and 300 files in total.
+
+## Review rounds
+
+The diff keeps the review as rounds, like a pull request.
+
+- A round. Each "Send to the agent" with comments becomes round 1, 2 and so on. The message to the agent starts with `Diff review comments, N in total.` and numbers the comments "1.", "2.". The service keeps the last 10 rounds of a card.
+- Marks. After the agent's turn each comment of a round gets a mark by itself: "line changed", "untouched" or "line is gone". The line of a round reads like "round 1: 3 comments, 2 fixed, 1 untouched".
+- "what changed since the last review" shows only the changes that the agent made after the round was sent.
+- Threads. The agent answers a disputed comment with `agc review reply <number> "<text>"` (`--round <n>` for an older round). The answer appears in the diff under the comment. "reply" sends your answer to the agent as a message. "close" hides a thread, "close the round" hides all comments of the round. An answer of the agent opens a closed thread again.
+- A question about a hunk. You can ask the agent about a hunk without a round, the default text is "Why this change?". The question gets the number `q1`, `q2`.., and the agent answers with `agc review reply q1 "<text>"`.
+- A suggested change. In a comment you can insert the code of the line and edit it: the agent gets the exact replacement.
+- Reviewer drafts. "Call a reviewer" starts a separate read-only agent in its own agterm tab (the same reviewer as `/ag-review --claude`; what it may run: [SECURITY.md](../SECURITY.md#reviewer-and-tester)). The button shows "Reviewer is working…" while it runs. Its comments appear as drafts next to the lines, with the level HIGH, MEDIUM or LOW. For each draft choose "accept", "edit" or "discard", or use "Accept all" and "Discard all". An accepted draft becomes your ordinary comment and goes to the agent with "Send to the agent". A new run replaces the drafts you have not handled.
+- The "Approve ▾" menu works when you have no unsent comments. "ok, commit": the agent commits the changes. "ok, commit and push": the agent commits and pushes the branch. The item is sent to the agent as a message.
+
+## Column auto-check
+
+The settings of a project column (the pencil) have the checkboxes "review" and "testing". When an agent in such a column changed files and finished its turn, the board itself types `/ag-review` into its session, and `/ag-test` after its answer. During this the card stays "in progress" and calls you only after the last check. The tile shows the steps: `review ✓`, `testing ✗`.
+
+- The board takes the result of a step from the last line of the answer. It asks the agent to end the answer with the line `Check result: ok` or `Check result: problems found` (with the Russian interface: `Итог проверки: ок` or `Итог проверки: есть проблемы`; the board accepts both forms). After "problems found" the next steps do not run.
+- `/ag-review` and `/ag-test` wait for reviewers in the background and end the turn at once with the word "started". The board understands this: the step runs while reviewers and testers work, or while the background wait task of the skill runs. Other background tasks, for example a dev server, and ordinary subtasks do not hold the step. A step without a result line ends with no verdict when none of them is left.
+- If you started `/ag-review` or `/ag-test` yourself (the "Review" and "Test" buttons), the auto-check does not start after them: the edits of that turn count as fixes for the check.
+- The check does not start if the agent did not change files (Edit, Write), works in plan mode, the card has an open vote, or service agents are working.
+- Your message to the session or the "Stop" button cancels the check. A cancelled check does not restart by itself until the agent changes files again. A service restart also cancels running checks. A check with no events from the session for 60 minutes cancels itself.
+- It works only for Claude Code sessions with an open agterm tab. Change the commands in `config.json`: `"pipeline": { "review": "/ag-review --claude --raw", "test": "/ag-test --claude" }`.
+
+## Worktrees and launch templates
+
+The new session form has the checkbox "in a new worktree". The service runs `git worktree add` next to the repo: the folder is `<repo>-<branch>`, the branch is new from `HEAD` of the chosen folder or an existing one. Without a name the branch is called `agc/<month-day>-<time>`. The agent starts in the same subfolder of the new worktree. This way two agents in one repo do not disturb each other. The card goes to the column of its repo as before. The service does not delete the worktree: use `git worktree remove <folder>`.
+
+"Save as template" stores the task, the agent, the model, the effort and the worktree checkbox under a name. A template is common, or only for the column from which the form was opened. A template chip in the form fills all fields. "delete template" removes the chosen one.
+
+## Subtasks
+
+A card can hand out parts of its task. The "Subtask" button (`s`) opens a form: the task, the agent, the model. The service starts a worker in a new agterm tab. The worker is a child session of the card, not a new card. The card shows a table of subtasks with status, branch, review and browser check. An agent creates subtasks itself: from a vote with `agc vote tasks <id>`, or with `agc task set <id> --title ..`. Open the table with `l`, move with `j k`.
+
+### Subtask questions go to the parent first
+
+A subtask asks its parent, not you: `agc ask-parent "<question>" [--option "<option>"]...`. The service types the question into the parent tab. The subtask ends its turn and waits.
+
+- The parent answers itself with `agc child reply S1 "<answer>"` if the answer is in the task context. The answer comes to the subtask as a new message.
+- If the decision is yours, the parent runs `agc child escalate S1 --note "<why>"`.
+- The question also goes to you by itself if the parent did not answer in 15 minutes or its tab is closed.
+- Then the card moves to "Waiting for you" with the text of the subtask question (in the push too). The inbox and the card show an answer form with the options. Your answer goes straight to the subtask tab.
+- Permission requests and AskUserQuestion of a subtask still go straight to you.
+- When a subtask closes, its open questions are dropped.
+
+## Before / after
+
+An agent that edits the UI takes a screenshot before and after the edit and attaches both to the card: `agc shot add <png> --before|--after --label "<screen>" [--task S1]`. The service copies the file to `~/.agents-control/shots/<card>/`, so you can clean the temporary folder with the original. The card has a "Before / after" section: pairs by `--label`, "before" on the left, "after" on the right. A click opens the full screenshot. If subtasks have screenshots, a filter by subtask is on top, and the subtask table shows the number of screenshots. Delete a screenshot with a double press. Deleting a card deletes its screenshots too. Formats: png, jpeg, gif, webp, svg, up to 10 MB.
+
+Agents take these screenshots by themselves only with the optional style rules, see [Optional style rules](../README.md#optional-style-rules). With them the installer also adds a rule about screenshots to the global `AGENTS.md` for Codex (`~/.codex/AGENTS.md` or `$CODEX_HOME/AGENTS.md`), and the service asks workers of subtasks for the same. After an install restart Codex so that it reads the rule. In Chrome DevTools MCP save the PNG through `take_screenshot` with an absolute `filePath`.
+
+## Artifacts
+
+Files that the agents of a card made for you are shown in the card header. One file is a chip link with its name. Several files are a button "N artifacts" with a list, the newest on top.
+
+- Added automatically: documents that the agent or its child session writes with the `Write` tool (md, html, pdf, pptx, docx, xlsx, csv, key, pages, numbers and the like), and pages published with the `Artifact` tool, with their claude.ai link. An `Edit` of such a file moves it to the top. Code, `node_modules`, `.git` and Claude files in `.claude/` (except `plans/`) do not count. A task file that the agent passed to `agc launch` or `agc backlog add --prompt-file` leaves the list.
+- A file made by a script (python built a pptx) or an external link is added by the agent: `agc artifact add <file|url> [--title ..]`.
+- Click: md opens on the board page `/cards/:id/artifacts/:aid` with mermaid and images. html, pdf and csv open in a new tab. pptx, docx, xlsx and the like open in the Mac application (on the phone they are downloaded). An html page runs in a sandbox and sees its css, scripts and images from the same folder.
+- Put a page with assets into its own folder. Only an html artifact serves files next to it, only asset types (css, js, json, images, fonts, video, html), never dot-files and never files outside its folder. A page that lies right in the home folder or above gets no neighbour files at all. Office documents open in their Mac application. Any other file is shown in Finder and never run. Details: [SECURITY.md](../SECURITY.md#artifacts-and-images).
+- The list also has "Show in Finder", the claude.ai link and "Remove from the list" (press twice): the file stays on disk. A deleted file is shown struck through. Files are not copied. Deleting a card clears only the list.
+
+## Backlog
+
+The "Backlog" tab (`/backlog`, `g l`) holds tasks for later. An agent puts there work that it noticed on the way but that is not part of its task: `agc backlog add --title .. [--prompt-file ..] [--cwd ..]`. The default folder is the repo of its session. You can add a task yourself with the "+ Task" button. Tasks are grouped by the columns of the projects board. Nothing starts by itself: "Launch" (`Enter`) opens the new session form with the folder, the title and the task. After the launch the task moves to "Launched this week" with a link to the card. "Edit" (`e`) and "Delete" (press twice) are there too.
+
+## Signals and journal
+
+Warnings appear on the tile and in the card:
+
+- "looping ×5": in one turn the agent ran the same Bash command 5 times or more. A file edit resets the counter, so the usual cycle "edit, run the test" does not count.
+- "silent for 12 min": the agent is working, but there are no events from it for 10 minutes or longer. It is a long command or a hang.
+
+The "Journal" tab (`/journal`, `g j`) shows a day by projects: the sessions you worked with and the number of prompts, your commits in local branches of these repos (by the repo `user.email`), finished subtasks and answered votes. `h l` move through days, `t` returns to today, `c` copies the day as markdown for a standup or a release note. Sessions are shown for 7 days: hook events live that long.
+
+## Votes
+
+A vote is a page with a list of items. An agent makes it when it has many questions for you, or when it needs a decision on a long list: review findings, a plan, ideas. The `/vote-page` skill builds it.
+
+- Each item has decision buttons (by default Do it, Skip it, Discuss, Later) and a comment field. An item can have its own options, also as cards with code, a diff, a mermaid diagram or an image.
+- The "Votes" tab (`/votes`, `g v`) lists all votes. A card with an open vote moves to "Waiting for you".
+- On the vote page: `j k` move through the items, `1-9` pick a decision, `c` opens the comment, `/` searches, `⌘Enter` sends the answer to the agent.
+- The agent gets a message that the answer is ready and reads it with `agc vote get <id>`. `agc vote tasks <id>` turns the approved items into subtasks of the card.
+- The agent changes the items of a vote that has no answer yet in place: `agc vote update <id> <file.vote.json>`. The link stays the same. Delete a vote on its page (press "Delete" twice) or with `agc vote delete <id>`.
+- Without the service `/vote-page` builds a self-contained HTML file. You export the answer as JSON and paste it into the chat. This mode needs `python3`.
+
+## YouTrack board
+
+YouTrack is optional. The tab, the `g y` shortcut and its help group appear only when `config.json` has `youtrack.query` and `youtrack.agile`, see [youtrack](config.md#youtrack). For any other tracker use [tickets](config.md#tickets).
+
+The "YouTrack board" tab in the header (`g y`) shows your YouTrack issues by a query, with columns as on the agile board.
+
+- A click on an issue opens a page with its sessions and the "+ New session for the issue" button. The agent starts in `cwd` with the issue description.
+- A session is attached to an issue by itself if the branch name has the issue number. When YouTrack is configured, a card in a projects board column whose name contains "YouTrack" is also attached by the issue number in its title. An agent can attach its card explicitly: `agc card --issue ABC-12`. `--issue none` detaches it.
+- Dragging a card to another column changes the issue State in YouTrack to the first State of the column. Empty columns are shown only while you drag.
+

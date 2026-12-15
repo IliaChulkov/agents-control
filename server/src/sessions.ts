@@ -1168,10 +1168,10 @@ export class Sessions {
     }
   }
 
-  async screen(row: SessionRow): Promise<string | null> {
+  async screen(row: SessionRow, lines?: number): Promise<string | null> {
     if (!this.agterm.screen || !row.agterm_session_id) return null;
     try {
-      return await this.agterm.screen(row.agterm_session_id, row.agterm_pane);
+      return await this.agterm.screen(row.agterm_session_id, row.agterm_pane, lines);
     } catch {
       return null;
     }

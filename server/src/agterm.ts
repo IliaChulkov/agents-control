@@ -59,7 +59,8 @@ export interface Agterm {
   send(agtermSessionId: string, pane: string | null, text: string, options?: SendOptions): Promise<void>;
   interrupt(agtermSessionId: string, pane: string | null): Promise<void>;
   keys?(agtermSessionId: string, pane: string | null, steps: string[]): Promise<void>;
-  screen?(agtermSessionId: string, pane: string | null): Promise<string>;
+  /** The visible screen, or with `lines` the last lines of the buffer whatever the tab is scrolled to. */
+  screen?(agtermSessionId: string, pane: string | null, lines?: number): Promise<string>;
   cursor?(agtermSessionId: string, pane: string | null): Promise<number>;
   createSession?(input: { cwd: string; command?: string; name: string; after?: string | null }): Promise<string>;
   closeSession?(agtermSessionId: string): Promise<void>;
@@ -377,10 +378,11 @@ export class AgtermWatcher implements Agterm {
     });
   }
 
-  async screen(agtermSessionId: string, pane: string | null): Promise<string> {
+  async screen(agtermSessionId: string, pane: string | null, lines?: number): Promise<string> {
     const bin = this.opts.bin;
     if (!bin) throw new Error('agtermctl not found');
-    const res = await run(bin, ['session', 'text', '--target', agtermSessionId, '--pane', normalizePane(pane) ?? 'left'], undefined, 10_000);
+    const tail = lines ? ['--lines', String(lines)] : [];
+    const res = await run(bin, ['session', 'text', '--target', agtermSessionId, '--pane', normalizePane(pane) ?? 'left', ...tail], undefined, 10_000);
     if (res.code !== 0) throw new Error(res.stderr.trim() || res.stdout.trim() || `agtermctl exited with ${res.code}`);
     return res.stdout;
   }
@@ -571,9 +573,11 @@ export class FakeAgterm implements Agterm {
 
   keyed: { target: string; pane: string | null; steps: string[] }[] = [];
   screens = new Map<string, string>();
+  /** Buffer tails, for a tab scrolled away from its bottom. Without one the tail is the screen. */
+  tails = new Map<string, string>();
 
-  async screen(target: string): Promise<string> {
-    const text = this.screens.get(target);
+  async screen(target: string, _pane?: string | null, lines?: number): Promise<string> {
+    const text = (lines ? this.tails.get(target) : undefined) ?? this.screens.get(target);
     if (text == null) throw new Error('no screen');
     return text;
   }

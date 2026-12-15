@@ -52,10 +52,17 @@ const ESC = '\x1b';
 export const QUESTION_CLOSE_MS = 3000;
 const QUESTION_POLL_MS = 150;
 
+// The question is read from the buffer tail, not the visible screen: a tab scrolled up or a dialog taller than the tab hides it.
+export const QUESTION_TAIL_LINES = 80;
+// The footer closes the dialog. Only the last lines count, so a footer of a closed dialog in the scrollback does not.
+const FOOTER_LINES = 3;
+
 const flat = (s: string) => s.replace(/[\s│]+/g, ' ').trim();
 
 function questionOpen(screen: string | null, questions: AgentQuestion[]): boolean {
-  return screen != null && DIALOG_MARK.test(screen) && flat(screen).includes(flat(questions[0].question).slice(0, 25));
+  if (screen == null) return false;
+  const bottom = screen.split('\n').filter((l) => l.trim()).slice(-FOOTER_LINES).join('\n');
+  return DIALOG_MARK.test(bottom) && flat(screen).includes(flat(questions[0].question).slice(0, 25));
 }
 const ASK_MAX = 180;
 const ACTIONS: Record<string, string> = { review: 'ag-review', test: 'ag-test' };
@@ -788,13 +795,13 @@ export class Cards {
    */
   private async closeQuestion(row: SessionRow): Promise<void> {
     const questions = row.status === 'waiting' && row.waiting_reason === 'question' ? questionsOf(row) : null;
-    if (!questions || !questionOpen(await this.sessions.screen(row), questions)) return;
+    if (!questions || !questionOpen(await this.sessions.screen(row, QUESTION_TAIL_LINES), questions)) return;
     if (this.answering.has(row.id)) throw conflict('answer is already being sent');
     this.answering.add(row.id);
     try {
       await this.sessions.press(row, [ESC]);
       const until = Date.now() + QUESTION_CLOSE_MS;
-      while (questionOpen(await this.sessions.screen(row), questions)) {
+      while (questionOpen(await this.sessions.screen(row, QUESTION_TAIL_LINES), questions)) {
         if (Date.now() >= until) throw conflict('question dialog did not close in the agterm tab');
         await new Promise((r) => setTimeout(r, QUESTION_POLL_MS));
       }
@@ -811,7 +818,7 @@ export class Cards {
     const questions = row.status === 'waiting' && row.waiting_reason === 'question' ? questionsOf(row) : null;
     if (!questions || (body.at ?? null) !== (row.last_message_at ?? null)) throw conflict('agent is no longer waiting for this question');
     const answers = parseAnswers(questions, body.answers);
-    const screen = await this.sessions.screen(row);
+    const screen = await this.sessions.screen(row, QUESTION_TAIL_LINES);
     if (!questionOpen(screen, questions)) throw conflict('question dialog is not open in the agterm tab');
     if (this.answering.has(id)) throw conflict('answer is already being sent');
     this.answering.add(id);

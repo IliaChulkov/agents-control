@@ -111,6 +111,28 @@ describe('question answers', () => {
     expect(t.agterm.keyed).toEqual([{ target: 'TAB-N', pane: 'left', steps: ['1'] }]);
   });
 
+  it('finds the question dialog in a tab scrolled up, but not a closed one left in the scrollback', async () => {
+    const t = setup();
+    const tab = { 'X-Agterm-Session': 'TAB-S', 'X-Agterm-Pane': 'left' };
+    const hook = (event: string, extra: Record<string, unknown> = {}) =>
+      t.req('POST', `/api/hooks/${event}`, { session_id: 's1', cwd: '/work/repo', transcript_path: '/nonexistent/s1.jsonl', hook_event_name: event, ...extra }, tab);
+    t.agterm.tabs.set('TAB-S', 'tab');
+    await hook('SessionStart');
+    await hook('PreToolUse', { tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: 'Писать самому или спрашивать?', header: 'Запись', options: [{ label: 'Самому' }, { label: 'Спрашивать' }] }] } });
+    await hook('Notification', { notification_type: 'permission_prompt', message: 'Claude needs your permission' });
+    const at = (await t.json<CardDetail>('GET', '/api/cards/s1')).body.lastMessage?.at ?? null;
+    const dialog = '  Ask · Запись\n\n  │ Писать самому или спрашивать?\n  ❯ 1. Самому\n    2. Спрашивать\n    3. Type something else\n\n  ↑/↓ to navigate · enter to select · esc to cancel\n';
+
+    t.agterm.screens.set('TAB-S', '⏺ Bash(ls)\n  ⎿  done\n');
+    t.agterm.tails.set('TAB-S', `${dialog}\n⏺ Ок, пишу сам.\n\n────────\n❯ \n────────\n  ? for shortcuts\n`);
+    expect((await t.json('POST', '/api/cards/s1/answer', { at, answers: [{ picks: [0] }] })).status).toBe(409);
+
+    t.agterm.tails.set('TAB-S', `⏺ Bash(ls)\n  ⎿  done\n\n${dialog}\n`);
+    const r = await t.json<SentMessage>('POST', '/api/cards/s1/answer', { at, answers: [{ picks: [0] }] });
+    expect(r.status).toBe(200);
+    expect(t.agterm.keyed).toEqual([{ target: 'TAB-S', pane: 'left', steps: ['1'] }]);
+  });
+
   it('closes the open question with Esc before a plain chat message', async () => {
     const t = setup();
     const tab = { 'X-Agterm-Session': 'TAB-C', 'X-Agterm-Pane': 'left' };

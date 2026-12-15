@@ -132,11 +132,14 @@ describe('cards from hooks', () => {
     for (const id of ['a', 'old']) t.services.sessions.update(id, { title: id });
     await hook(t, 'SessionEnd', 'old', {}, {});
     t.db.prepare('UPDATE sessions SET last_event_at = ? WHERE id = ?').run(Date.now() - 25 * 3600 * 1000, 'old');
-    await hook(t, 'SessionStart', 'stale-done', {}, {});
+    await hook(t, 'SessionStart', 'stale-done', {}, { ...PARENT_TAB, 'X-Agterm-Session': 'TAB-STALE' });
     await t.json('PATCH', '/api/cards/self', { claudeSessionId: 'stale-done', stage: 'done' });
     t.db.prepare('UPDATE sessions SET last_event_at = ? WHERE id = ?').run(Date.now() - 25 * 3600 * 1000, 'stale-done');
 
     expect((await cards(t)).map((c) => c.id)).toEqual(['c', 'b', 'a']);
+    t.agterm.tabs.set('TAB-STALE', 'open tab');
+    expect((await cards(t)).map((c) => c.id)).toEqual(['c', 'b', 'a', 'stale-done']);
+    t.agterm.tabs.delete('TAB-STALE');
     expect((await t.json('POST', '/api/cards/a/hide', { hidden: true })).status).toBe(409);
     await hook(t, 'SessionEnd', 'a', {}, {});
     const hidden = await t.json<Card>('POST', '/api/cards/a/hide', { hidden: true });

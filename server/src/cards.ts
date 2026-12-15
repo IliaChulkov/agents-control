@@ -29,12 +29,12 @@ import { titleIssue } from '../../shared/issue.js';
 import type { Tasks } from './tasks.js';
 import type { VoteRow, Votes } from './votes.js';
 import { t } from '../../shared/i18n.js';
+import { onDefaultBoard } from '../../shared/board.js';
 
 const SCREEN_LINES = 30;
 const COMPACT_STALE_MS = 15 * 60_000;
 
 export const CARD_DEBOUNCE_MS = 200;
-export const RECENT_CARD_MS = 24 * 3600 * 1000;
 const BRANCH_CACHE_MS = 30_000;
 const ACTIVE_TASK_STATES = new Set(['in_progress', 'review', 'fixing', 'testing']);
 const TITLE_MAX = 200;
@@ -531,9 +531,7 @@ export class Cards {
     const rows = this.db.prepare(`${CARD_SELECT} WHERE s.parent_session_id IS NULL`).all() as CardRow[];
     await this.syncBranches(rows);
     const cards = rows.map((r) => this.serialize(r, now));
-    const visible = all
-      ? cards
-      : cards.filter((c) => !c.hidden && (c.pinnedAt != null || (c.activity !== 'ended' && c.stage !== 'done') || c.lastEventAt >= now - RECENT_CARD_MS));
+    const visible = all ? cards : cards.filter((c) => onDefaultBoard(c, now));
     const rank = (c: Card) => (c.activity === 'attention' ? 0 : c.activity === 'running' ? 1 : 2);
     return visible.sort((a, b) => rank(a) - rank(b) || b.lastEventAt - a.lastEventAt || a.id.localeCompare(b.id));
   }

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import type { Activity, Card } from '../../shared/types.ts';
-import { onDefaultBoard } from './format.ts';
+import { onDefaultBoard } from '../../shared/board.ts';
 import { OPEN_ACTION_MENU, clickByTestId, useHotkeys } from './hotkeys.ts';
 import { api } from './api.ts';
 import { setAllMode, storeAll, storedAll, upsertCard, useAppState } from './store.ts';

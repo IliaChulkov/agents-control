@@ -2,7 +2,7 @@ import { t } from '../i18n.ts';
 import { useEffect } from 'react';
 import { CARD_BUTTON_GROUPS, isDefaultCardButtons, resetCardButtons, showAllCardButtons, toggleCardButton, useCardButtons } from '../cardButtons.ts';
 import { usePopover } from '../popover.ts';
-import { isTouch } from '../viewport.ts';
+import { isMobile, isTouch } from '../viewport.ts';
 import { Icon } from './Icon.tsx';
 import { useAppState } from '../store.ts';
 import { useEditor } from './OpenDirButtons.tsx';
@@ -18,7 +18,8 @@ export function CardButtonsMenu() {
   const shown = useCardButtons();
   const editor = useEditor();
   const { home } = useAppState();
-  const { open, setOpen, pos, btnRef, popRef } = usePopover(280, 560);
+  // Changing the checklist can shift the horizontally scrollable action bar.
+  const { open, setOpen, pos, btnRef, popRef } = usePopover(280, 560, { ignoreTriggerParentScroll: isMobile() });
   const touch = isTouch();
   // The knowledge base button is offered only with `kb.prompt` in config.json.
   const offered = (i: { id: string; desktop?: boolean }) => !(touch && i.desktop) && (i.id !== 'kb' || !!home?.kbPrompt);

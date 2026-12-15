@@ -29,7 +29,11 @@ function swallowClick(pointerId: number): void {
   document.addEventListener('pointercancel', cancel, true);
 }
 
-export function usePopover(maxWidth: number, guessHeight: number) {
+export function usePopover(
+  maxWidth: number,
+  guessHeight: number,
+  { ignoreTriggerParentScroll = false }: { ignoreTriggerParentScroll?: boolean } = {},
+) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<CSSProperties>({});
   const btnRef = useRef<HTMLButtonElement>(null);
@@ -64,6 +68,7 @@ export function usePopover(maxWidth: number, guessHeight: number) {
     };
     const onScroll = (e: Event) => {
       if (popRef.current?.contains(e.target as Node)) return;
+      if (ignoreTriggerParentScroll && e.target === btnRef.current?.parentElement) return;
       setOpen(false);
     };
     const width = window.innerWidth;
@@ -78,7 +83,7 @@ export function usePopover(maxWidth: number, guessHeight: number) {
       window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', onResize);
     };
-  }, [open]);
+  }, [open, ignoreTriggerParentScroll]);
 
   return { open, setOpen, pos, btnRef, popRef };
 }

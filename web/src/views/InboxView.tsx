@@ -57,7 +57,7 @@ function Reply({ card, onDone }: { card: Card; onDone: () => void }) {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const voice = useVoiceInput({ inputRef, onChange: setText, onError: setError });
   const dialog = (card.attention === 'question' && !card.childAsk) || card.attention === 'plan' || card.attention === 'permission';
-  const { hint, markUsed } = useSuggestionHint(card, 'inbox-message-input', (h) => void send(h));
+  const { hint, markUsed, suggestionFor } = useSuggestionHint(card, 'inbox-message-input', (h) => void send(h));
 
   const send = async (picked?: string) => {
     const value = picked ?? text.trim();
@@ -65,7 +65,7 @@ function Reply({ card, onDone }: { card: Card; onDone: () => void }) {
     setBusy(true);
     setError(null);
     try {
-      const m = await api.message(card.id, value);
+      const m = await api.message(card.id, value, [], picked ? suggestionFor : undefined);
       if (m.delivered) {
         rememberSent(value);
         if (picked) markUsed(picked);
@@ -74,7 +74,10 @@ function Reply({ card, onDone }: { card: Card; onDone: () => void }) {
         onDone();
       } else setError(m.error ? t('Не дошло: {error}', { error: m.error }) : t('Не дошло до вкладки'));
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : t('Не удалось отправить'));
+      if (picked && suggestionFor && e instanceof ApiError && e.status === 409) {
+        markUsed(picked);
+        setError(t('Подсказка устарела'));
+      } else setError(e instanceof ApiError ? e.message : t('Не удалось отправить'));
     } finally {
       setBusy(false);
     }
@@ -83,6 +86,7 @@ function Reply({ card, onDone }: { card: Card; onDone: () => void }) {
   return (
     <form
       className="inbox-reply"
+      data-agent={card.agent}
       onSubmit={(e) => {
         e.preventDefault();
         void send();

@@ -80,7 +80,7 @@ npm ci && npm run build && node install/install.mjs
 ## Что установка меняет на маке
 
 - `~/.claude/settings.json`: хуки Claude Code, которые сообщают сервису события сессий. Прежний файл сохраняется в папку бэкапов.
-- `~/.claude/skills`: ссылки на скиллы `ag-review`, `ag-test`, `vote-page`, `status-page`, `release-note`, `agents-start`, `agents-stop`, `agents-remote`. Если в `~/.agents/skills` (Codex) нет `ag-review`, `ag-test` или `release-note`, эти три ставятся и туда. Скиллы следуют языку: для русского установщик делает папку ссылок, где `SKILL.md` указывает на `SKILL.ru.md`.
+- `~/.claude/skills`: ссылки на скиллы `ag-review`, `ag-test`, `vote-page`, `status-page`, `release-note`, `agents-start`, `agents-stop`, `agents-remote`. Если в `~/.agents/skills` (Codex) нет `ag-review`, `ag-test` или `release-note`, эти три ставятся и туда. Для русского языка установщик копирует `SKILL.ru.md` в обычный файл `SKILL.md` у этих трех скиллов Codex, в том числе в общих с Claude папках. Codex пропускает символические ссылки на сам файл. После обновления репозитория запусти `node install/install.mjs --links-only`, чтобы обновить копии.
 - `~/.claude/rules`: одно обязательное правило, `agents-control.md`. Оно только говорит агенту, как работать с доской.
 - `~/Library/LaunchAgents/com.agents-control.plist`: launchd-агент. Сервис стартует при входе в систему и перезапускается после падения.
 - `~/.agents-control`: база, `config.json`, логи, бэкапы и команда `agc`. См. [docs/ru/config.md](docs/ru/config.md#папка-данных).

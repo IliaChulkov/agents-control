@@ -131,6 +131,7 @@ const dict: Record<string, string> = {
   'контекст сжат': 'context compacted',
   'сжимаю контекст': 'compacting the context',
   'Запустить claude --resume в ее вкладке agterm или в новой (R S)': 'Run claude --resume in its agterm tab or in a new one (R S)',
+  'Запустить codex resume в новой вкладке agterm (R S)': 'Run codex resume in a new agterm tab (R S)',
   'Восстановить': 'Resume',
   'Отправить на ревью (R R)': 'Send for review (R R)',
   'Отправить на тест (T)': 'Send for testing (T)',

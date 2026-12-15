@@ -814,7 +814,7 @@ export function CardView() {
                 className="btn btn-sm btn-primary"
                 disabled={busy}
                 onClick={() => void resume()}
-                title={t('Запустить claude --resume в ее вкладке agterm или в новой (R S)')}
+                title={card.agent === 'codex' ? t('Запустить codex resume в новой вкладке agterm (R S)') : t('Запустить claude --resume в ее вкладке agterm или в новой (R S)')}
                 aria-keyshortcuts="r s"
                 data-testid="card-resume-button"
               >

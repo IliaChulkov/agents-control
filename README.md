@@ -80,7 +80,7 @@ What to know about the installer (`install/install.mjs`):
 ## What the install changes on your Mac
 
 - `~/.claude/settings.json`: hooks of Claude Code that report session events to the service. The previous file is saved to the backup folder.
-- `~/.claude/skills`: links to the skills `ag-review`, `ag-test`, `vote-page`, `status-page`, `release-note`, `agents-start`, `agents-stop`, `agents-remote`. If `~/.agents/skills` (Codex) has no `ag-review`, `ag-test` or `release-note`, these three are linked there too. Skills follow the language: for Russian the installer makes a folder of links where `SKILL.md` points to `SKILL.ru.md`.
+- `~/.claude/skills`: links to the skills `ag-review`, `ag-test`, `vote-page`, `status-page`, `release-note`, `agents-start`, `agents-stop`, `agents-remote`. If `~/.agents/skills` (Codex) has no `ag-review`, `ag-test` or `release-note`, these three are also installed there. For Russian, the installer copies `SKILL.ru.md` to a regular `SKILL.md` file for those three Codex skills, including folders shared with Claude. Codex skips symlinks to the file itself. After updating the repository, run `node install/install.mjs --links-only` to refresh the copies.
 - `~/.claude/rules`: one required rule, `agents-control.md`. It only tells an agent how to work with the board.
 - `~/Library/LaunchAgents/com.agents-control.plist`: the launchd agent. The service starts at login and restarts after a crash.
 - `~/.agents-control`: the database, `config.json`, logs, backups and the `agc` command. See [docs/config.md](docs/config.md#data-folder).

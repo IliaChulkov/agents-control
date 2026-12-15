@@ -100,16 +100,16 @@ function shellAgent(argv: string[]): string | null {
   return null;
 }
 
+export function agentArgv(argv: string[]): string[] {
+  return argv.length && HOSTS.includes(stripName(argv[0])) ? argv.slice(1) : argv;
+}
+
 export function detectAgent(argv: unknown): string | null {
   if (!Array.isArray(argv) || argv.length === 0 || typeof argv[0] !== 'string') return null;
-  const base = stripName(argv[0]);
-  if (KNOWN_AGENTS.includes(base)) return base;
-  if (SHELLS.includes(base)) return shellAgent(argv as string[]);
-  if (HOSTS.includes(base) && typeof argv[1] === 'string') {
-    const hosted = stripName(argv[1]);
-    if (KNOWN_AGENTS.includes(hosted)) return hosted;
-  }
-  return null;
+  if (SHELLS.includes(stripName(argv[0]))) return shellAgent(argv as string[]);
+  const [bin] = agentArgv(argv);
+  const name = typeof bin === 'string' ? stripName(bin) : null;
+  return name && KNOWN_AGENTS.includes(name) ? name : null;
 }
 
 /** The name `paneForeground` gives: an agent, or null for a shell at its prompt, or the name of any other program. */
@@ -312,6 +312,7 @@ export class AgtermWatcher implements Agterm {
       const originalPath = transcript?.();
       const originalLength = originalPath ? (await loadChatLog(originalPath)).items.length : 0;
       const prompt = text.replace(/\r\n?/g, '\n').trim();
+      const bareSkill = !!transcript && /^\$[\w.:-]+$/.test(prompt);
       const hasDraft = async () => {
         if (prompt.includes('\n')) return false;
         const screen = await this.screen(agtermSessionId, paneArg).catch(() => '');
@@ -321,8 +322,10 @@ export class AgtermWatcher implements Agterm {
         const result = await run(bin, [...base, '\r'], undefined, 10_000);
         if (result.code !== 0) throw new Error(result.stderr.trim() || result.stdout.trim() || `agtermctl exited with ${result.code}`);
       };
-      if (!transcript || !(await hasDraft())) {
-        const input = options?.bracketedPaste || text.includes('\n') ? `\x1b[200~${text}\x1b[201~` : text;
+      const draft = transcript && (await hasDraft());
+      if (!draft || bareSkill) {
+        const value = bareSkill ? (draft ? ' ' : prompt + ' ') : text;
+        const input = options?.bracketedPaste || value.includes('\n') ? `\x1b[200~${value}\x1b[201~` : value;
         const typed = await run(bin, [...base, '--stdin'], input, 10_000);
         if (typed.code !== 0) throw new Error(typed.stderr.trim() || typed.stdout.trim() || `agtermctl exited with ${typed.code}`);
         await delay(transcript ? CODEX_PASTE_DELAY_MS : 150);

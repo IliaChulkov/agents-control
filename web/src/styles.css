@@ -2869,6 +2869,11 @@ code.h {
   white-space: nowrap;
 }
 
+[data-agent='codex'] .hint-text {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .dside-warn {
   font-size: 12px;
   color: var(--attn-fg);

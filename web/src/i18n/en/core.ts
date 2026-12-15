@@ -155,7 +155,7 @@ const dict: Record<string, string> = {
     'Jump to the agent question in the chat, A again for the next question. Tab through options, Enter or Space to pick, ⌘Enter to answer',
   'Выбрать вариант в диалоге терминала (trust folder, разрешение), когда он виден в карточке': 'Pick an option in a terminal dialog (trust folder, permission) when the card shows it',
   'Отправить сообщение, Shift+Enter новая строка': 'Send the message, Shift+Enter for a new line',
-  'Отправить подсказку Claude из бабла у кнопки "Отправить"': 'Send the Claude suggestion from the bubble next to the "Send" button',
+  'Отправить предложенный ответ рядом с кнопкой "Отправить"': 'Send the suggested reply next to the "Send" button',
   'Голосовой ввод: начать запись, еще раз ⌥M распознать и вставить текст в поле': 'Voice input: start recording, ⌥M again to transcribe and insert the text into the field',
   'Открыть папку проекта в Finder': 'Open the project folder in Finder',
   'Открыть worktree задачи или папку проекта в редакторе': 'Open the task worktree or the project folder in the editor',

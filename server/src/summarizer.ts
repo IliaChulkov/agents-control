@@ -16,6 +16,8 @@ export const TITLE_LIMIT = 60;
 export const SUMMARY_LIMIT = 160;
 const FIRST_PROMPT_LIMIT = 3000;
 const ENTRY_LIMIT = 4000;
+const REPLY_LIMIT = 80;
+const REPLY_TIMEOUT_MS = 15_000;
 
 export interface SummaryResult {
   title: string;
@@ -28,7 +30,7 @@ export interface SummaryResult {
 export type SummaryCli = 'codex' | 'claude';
 
 export interface SummaryRunner {
-  run(prompt: string, cli: SummaryCli): Promise<string>;
+  run(prompt: string, cli: SummaryCli, signal?: AbortSignal): Promise<string>;
 }
 
 /** Models of the summarizer when config.json names none (`summarizer.claudeModel`, `summarizer.codexModel`). */
@@ -86,7 +88,7 @@ export class CliSummaryRunner implements SummaryRunner {
     private readonly models: Partial<Record<SummaryCli, string>> = {},
   ) {}
 
-  async run(prompt: string, cli: SummaryCli): Promise<string> {
+  async run(prompt: string, cli: SummaryCli, signal?: AbortSignal): Promise<string> {
     const luna = cli === 'codex';
     const model = this.models[cli] ?? SUMMARY_MODELS[cli];
     const bin = luna ? this.env.AGC_CODEX_BIN || 'codex' : await (this.claudeBin ??= findClaudeBin(this.env));
@@ -104,7 +106,7 @@ export class CliSummaryRunner implements SummaryRunner {
     delete env.CODEX_THREAD_ID;
     delete env.AGTERM_SESSION_ID;
     return new Promise((resolve, reject) => {
-      const child = execFile(bin, luna ? codexArgs(model) : claudeArgs(model), { cwd: this.cwd, env, timeout: this.timeoutMs, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
+      const child = execFile(bin, luna ? codexArgs(model) : claudeArgs(model), { cwd: this.cwd, env, signal, timeout: this.timeoutMs, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
         if (err) {
           const detail = luna ? `codex exec failed (${err.code ?? err.signal ?? 'unknown'})` : String(stderr ?? '').trim() || String(stdout ?? '').trim().slice(0, 500) || err.message;
           reject(new Error(detail));
@@ -179,6 +181,22 @@ export function buildPrompt(firstPrompt: string | null, entries: TranscriptEntry
     dialog,
     '</dialog>',
   ].join('\n');
+}
+
+function buildReplyPrompt(row: SessionRow): string {
+  return [
+    t('Предложи одно короткое следующее сообщение от пользователя агенту по последнему обмену репликами. Сохрани язык и стиль пользователя.'),
+    t('Уточни конкретный вопрос или предложи полезную проверку. Не повторяй сделанное. Не придумывай решения за пользователя, не давай разрешений на публикацию, отправку, удаление или изменение данных.'),
+    t('Верни только JSON {"reply":"текст"} до {limit} символов в одну строку без разметки и команд. Если естественного продолжения нет, верни {"reply":null}.', { limit: REPLY_LIMIT }),
+    JSON.stringify({ task: row.title, user: row.last_prompt?.slice(0, FIRST_PROMPT_LIMIT), agent: row.last_message?.slice(-ENTRY_LIMIT) }),
+  ].join('\n');
+}
+
+function parseReply(stdout: string): string | null {
+  const data = extractObject(parseTextOutput(stdout) ?? stdout);
+  if (!data || typeof data !== 'object' || !('reply' in data) || typeof data.reply !== 'string') return null;
+  const text = data.reply.trim();
+  return text && text.length <= REPLY_LIMIT && !/^[/$!]|[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(text) ? text : null;
 }
 
 export const BRIEF_LIMIT = 1500;
@@ -345,6 +363,8 @@ export interface SummarizerOptions {
 }
 
 export class Summarizer {
+  private readonly replies = new Map<string, string | null>();
+  private readonly pendingReplies = new Map<string, { controller: AbortController; readers: number; result: Promise<string | null> }>();
   private readonly queue: string[] = [];
   private readonly queued = new Set<string>();
   private readonly running = new Set<string>();
@@ -381,6 +401,50 @@ export class Summarizer {
     } catch (err) {
       this.log(`${row.id}: brief failed: ${(err as Error).message.slice(0, 300)}`);
       return null;
+    }
+  }
+
+  async suggestReply(row: SessionRow, stoppedAt: unknown, signal: AbortSignal): Promise<string | null> {
+    const { runner, sessions } = this.opts;
+    if (!this.enabled || !runner || signal.aborted || !sessions.canSuggestReply(row, stoppedAt)) return null;
+    const key = `${row.id}:${row.last_stop_at}`;
+    if (this.replies.has(key)) return this.replies.get(key) ?? null;
+    let pending = this.pendingReplies.get(key);
+    if (!pending) {
+      if (this.pendingReplies.size >= this.concurrency) return null;
+      const controller = new AbortController();
+      const stop = AbortSignal.any([controller.signal, AbortSignal.timeout(REPLY_TIMEOUT_MS)]);
+      const result = runner.run(buildReplyPrompt(row), 'codex', stop)
+        .then((stdout) => {
+          if (stop.aborted) return null;
+          const reply = parseReply(stdout);
+          this.replies.set(key, reply);
+          if (this.replies.size > 100) this.replies.delete(this.replies.keys().next().value!);
+          return reply;
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) this.log(`${row.id}: reply suggestion failed`);
+          return null;
+        })
+        .finally(() => {
+          if (this.pendingReplies.get(key)?.controller === controller) this.pendingReplies.delete(key);
+        });
+      pending = { controller, readers: 0, result };
+      this.pendingReplies.set(key, pending);
+    }
+    pending.readers++;
+    const cancel = () => {
+      if (--pending.readers === 0 && this.pendingReplies.get(key) === pending) {
+        this.pendingReplies.delete(key);
+        pending.controller.abort();
+      }
+    };
+    signal.addEventListener('abort', cancel, { once: true });
+    try {
+      const reply = await pending.result;
+      return !signal.aborted && sessions.canSuggestReply(sessions.row(row.id), stoppedAt) ? reply : null;
+    } finally {
+      signal.removeEventListener('abort', cancel);
     }
   }
 
@@ -424,6 +488,8 @@ export class Summarizer {
   }
 
   stop(): void {
+    for (const job of this.pendingReplies.values()) job.controller.abort();
+    this.pendingReplies.clear();
     if (this.ticker) clearInterval(this.ticker);
     this.ticker = null;
     for (const t of this.deferred.values()) clearTimeout(t);

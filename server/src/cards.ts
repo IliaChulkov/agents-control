@@ -745,6 +745,8 @@ export class Cards {
     return rows.map((r) => ({ id: r.id, sessionId: r.session_id, text: r.text, delivered: r.delivered === 1, error: r.error, createdAt: r.created_at, images: parseIds(r.images) }));
   }
 
+  private readonly sendingSuggestions = new Set<string>();
+
   async message(id: string, body: unknown): Promise<SentMessage> {
     const row = this.requireRow(id, true);
     const raw = isObject(body) ? body.text : undefined;
@@ -754,10 +756,20 @@ export class Cards {
     if (!text && !images.length) throw badRequest('text is required');
     if (text.length > MESSAGE_MAX) throw badRequest(`text is longer than ${MESSAGE_MAX}`);
     if (!this.sessions.canMessage(row)) throw conflict('card is not reachable in agterm');
-    await this.closeQuestion(row);
-    const sent = await this.sessions.deliver(row, text, Date.now(), images);
-    this.sessions.broadcast(id);
-    return sent;
+    let key: string | null = null;
+    if (isObject(body) && 'suggestionFor' in body) {
+      key = `${id}:${row.last_stop_at}`;
+      if (this.sendingSuggestions.has(key) || !this.sessions.canSuggestReply(row, body.suggestionFor)) throw conflict('suggestion is no longer current');
+      this.sendingSuggestions.add(key);
+    }
+    try {
+      if (!key) await this.closeQuestion(row);
+      const sent = await this.sessions.deliver(row, text, Date.now(), images);
+      this.sessions.broadcast(id);
+      return sent;
+    } finally {
+      if (key) this.sendingSuggestions.delete(key);
+    }
   }
 
   /**

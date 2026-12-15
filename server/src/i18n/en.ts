@@ -205,6 +205,12 @@ export const EN: Record<string, string> = {
   '- важные файлы, модули, команды, если они звучали': '- important files, modules and commands, if they were mentioned',
   '- договоренности и ограничения от пользователя': '- agreements and constraints from the user',
   'Только факты из диалога, без вступления, без заголовков и без markdown-разметки кроме "- ".': 'Only facts from the conversation, no introduction, no headings and no markdown other than "- ".',
+  'Предложи одно короткое следующее сообщение от пользователя агенту по последнему обмену репликами. Сохрани язык и стиль пользователя.':
+    'Suggest one short next message from the user to the agent based on their last exchange. Match the user’s language and style.',
+  'Уточни конкретный вопрос или предложи полезную проверку. Не повторяй сделанное. Не придумывай решения за пользователя, не давай разрешений на публикацию, отправку, удаление или изменение данных.':
+    'Ask a specific question or suggest a useful check. Avoid repeating finished work. Do not decide for the user or grant permission to publish, send, delete or modify data.',
+  'Верни только JSON {"reply":"текст"} до {limit} символов в одну строку без разметки и команд. Если естественного продолжения нет, верни {"reply":null}.':
+    'Return only JSON {"reply":"text"} with up to {limit} characters on one line without markup or commands. Return {"reply":null} if there is no natural follow-up.',
   'Сделай slug для названия сессии ИИ-агента, чтобы ее было легко найти в списке сессий.': 'Make a slug for the name of an AI agent session, so that it is easy to find in the list of sessions.',
   '- только латиница в нижнем регистре, цифры и дефисы между словами (kebab-case), до {limit} символов': '- only lowercase Latin letters, digits and hyphens between words (kebab-case), up to {limit} characters',
   '- русские слова переведи на английский по смыслу, не транслитом; 2-5 самых важных слов': '- translate non-English words into English by meaning, do not transliterate; 2-5 most important words',

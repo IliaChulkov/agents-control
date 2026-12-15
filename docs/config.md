@@ -104,6 +104,8 @@ The form shows the chip "CLI default" first when the model is not set. `agc laun
 
 The summarizer writes the title, the summary and the stage of each card, and the short briefs of subtasks. It runs your own `claude -p` (for Codex cards `codex exec`) with your account, so it uses the limit of your plan. The card text goes to the model through that command.
 
+Opening an idle Codex card or viewing it in Inbox can also run `codex exec` to suggest a quick reply. The model receives the task title, the latest user prompt and the agent's last answer. This uses your plan quota. The service caches the suggestion for that turn. Set `"summarizer": false` to disable both summaries and Codex quick replies.
+
 | Value | Meaning |
 | --- | --- |
 | `"summarizer": false` | Off. Under the title the card shows the current step, the last answer or the request. |
@@ -113,7 +115,7 @@ The summarizer writes the title, the summary and the stage of each card, and the
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `summarizer.claudeModel` | string | `"haiku"` | The model of `claude -p` for Claude Code cards, subtask briefs and session names. |
-| `summarizer.codexModel` | string | `"gpt-6-luna"` | The model of `codex exec` for Codex cards. |
+| `summarizer.codexModel` | string | `"gpt-6-luna"` | The model for Codex card titles, summaries and quick replies. |
 | `summarizer.renameSession` | boolean | `true` | After a card rename the service types `/rename <slug>` into the Claude session. `false` stops this. |
 
 The first automatic summary sets the title once. After that only the agent (`agc card --title`) or you change it.

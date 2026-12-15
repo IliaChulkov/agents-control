@@ -87,7 +87,7 @@ Only with YouTrack.
 | A | Jump to the agent question in the chat, A again for the next question. Tab through options, Enter or Space to pick, ⌘Enter to answer |
 | 1-9 | Pick an option in a terminal dialog (trust folder, permission) when the card shows it |
 | Enter | Send the message, Shift+Enter for a new line |
-| ⌥Enter | Send the Claude suggestion from the bubble next to the "Send" button |
+| ⌥Enter | Send the suggested reply next to the "Send" button |
 | ⌥M | Voice input: start recording, ⌥M again to transcribe and insert the text into the field |
 | O | Go to the chat (agterm tab) |
 | F | Open the project folder in Finder |
@@ -123,7 +123,7 @@ Only with YouTrack.
 | J K or ↑ ↓ | Next and previous card in the queue |
 | V | Seen: remove the agent reply from the queue |
 | M or / | Write to the agent |
-| ⌥Enter | Send the Claude suggestion from the bubble next to the "Send" button |
+| ⌥Enter | Send the suggested reply next to the "Send" button |
 | ⌥M | Voice input: start recording, ⌥M again to transcribe and insert the text into the field |
 | A | Jump to the agent question. Tab through options, Enter or Space to pick, ⌘Enter to answer |
 | 1-9 | Pick an option in a terminal dialog |

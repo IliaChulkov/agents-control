@@ -17,6 +17,7 @@ import {
   appendFileSync,
 } from 'node:fs'
 import { homedir } from 'node:os'
+import { createHash } from 'node:crypto'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
@@ -237,10 +238,18 @@ function isOurLink(p, root = REPO) {
   return !!st && st.isSymbolicLink() && inRepo(linkTarget(p), root)
 }
 
-/** A skill in the Russian shape: a real folder whose SKILL.md is a symlink into this repo. */
+function skillMarker(file) {
+  return '.agc-' + createHash('sha256').update(readFileSync(file)).digest('hex')
+}
+
+function isSkillCopy(dir) {
+  const file = join(dir, 'SKILL.md')
+  return lstatOrNull(file)?.isFile() && isOurLink(join(dir, skillMarker(file)))
+}
+
 function isOurDir(p) {
   const st = lstatOrNull(p)
-  return !!st && st.isDirectory() && isOurLink(join(p, 'SKILL.md'))
+  return !!st && st.isDirectory() && (isOurLink(join(p, 'SKILL.md')) || isSkillCopy(p))
 }
 
 function isOurs(p) {
@@ -311,10 +320,11 @@ function removeOurs(dest, backupRel, quiet = false) {
     return true
   }
   if (!isOurDir(dest)) return false
+  const copy = isSkillCopy(dest)
   let foreign = 0
   for (const n of readdirSync(dest)) {
     const p = join(dest, n)
-    if (isOurLink(p)) {
+    if (isOurLink(p) || (copy && n === 'SKILL.md')) {
       if (!DRY) unlinkSync(p)
     } else foreign++
   }
@@ -334,10 +344,6 @@ function skillEntries(src) {
   return readdirSync(src).filter((n) => !n.startsWith('.') && !SKILL_FILES.includes(n))
 }
 
-/**
- * Language `en`: `dest` is a symlink to the skill folder. Language `ru` and the skill has SKILL.ru.md:
- * `dest` is a real folder with a symlink to every entry of the skill, and SKILL.md points to SKILL.ru.md.
- */
 function ensureSkill(name, root) {
   const src = join(REPO, 'skills', name)
   const dest = join(root, name)
@@ -358,8 +364,23 @@ function ensureSkill(name, root) {
   }
   mkdir(dest)
   const want = new Map(skillEntries(src).map((n) => [n, join(src, n)]))
-  want.set('SKILL.md', ru)
+  const codexDir = join(CODEX_SKILLS, name)
+  const shared = lstatOrNull(codexDir)?.isSymbolicLink() && linkTarget(codexDir) === dest
+  const copy = BOARD_SKILLS.includes(name) && (root === CODEX_SKILLS || shared)
+  const marker = copy ? skillMarker(ru) : 'SKILL.md'
+  want.set(marker, ru)
   let changed = fresh
+  const file = join(dest, 'SKILL.md')
+  if (copy && (fresh || !isSkillCopy(dest) || !isOurLink(join(dest, marker)))) {
+    if (!DRY) {
+      if (!fresh) unlinkSync(file)
+      writeFileSync(file, readFileSync(ru), { flag: 'wx' })
+    }
+    changed = true
+  } else if (!copy && !fresh && isSkillCopy(dest)) {
+    if (!DRY) unlinkSync(file)
+    changed = true
+  }
   if (!fresh) {
     for (const n of readdirSync(dest)) {
       const p = join(dest, n)
@@ -372,7 +393,7 @@ function ensureSkill(name, root) {
   for (const [n, target] of want) {
     if (ensureLink(target, join(dest, n), join(backupRel, n), { quiet: true, fresh })) changed = true
   }
-  log(changed ? t('скилл {dest}: папка ссылок, SKILL.md -> {ru}', { dest, ru }) : t('ок {path}', { path: dest }))
+  log(changed ? t('скилл {dest} из {ru}', { dest, ru }) : t('ок {path}', { path: dest }))
 }
 
 function repoSkills() {

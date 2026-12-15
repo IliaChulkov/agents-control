@@ -36,9 +36,10 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T;
 }
 
-function post<T>(path: string, body?: unknown): Promise<T> {
+function post<T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   return req<T>(path, {
     method: 'POST',
+    signal,
     headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
@@ -75,7 +76,9 @@ export const api = {
   magicTitle: (id: string) => post<Card>(`/cards/${enc(id)}/magic-title`),
   answerQuestion: (id: string, body: QuestionAnswerRequest) => post<SentMessage>(`/cards/${enc(id)}/answer`, body),
   dialog: (id: string, body: DialogChoice) => post<{ delivered: boolean; error: string | null }>(`/cards/${enc(id)}/dialog`, body),
-  message: (id: string, text: string, images: string[] = []) => post<SentMessage>(`/cards/${enc(id)}/message`, images.length ? { text, images } : { text }),
+  suggestion: (id: string, stoppedAt: number, signal: AbortSignal) => post<{ suggestion: string | null }>(`/cards/${enc(id)}/suggestion`, { stoppedAt }, signal),
+  message: (id: string, text: string, images: string[] = [], suggestionFor?: number) =>
+    post<SentMessage>(`/cards/${enc(id)}/message`, { text, images: images.length ? images : undefined, suggestionFor }),
   upload: (file: Blob) => req<UploadResult>('/uploads', { method: 'POST', headers: { 'Content-Type': file.type || 'application/octet-stream' }, body: file }),
   action: (id: string, body: CardActionRequest) => post<SentMessage>(`/cards/${enc(id)}/action`, body),
   commit: (id: string, message: string, push: boolean) => post<SentMessage>(`/cards/${enc(id)}/commit`, message ? { message, push } : { push }),

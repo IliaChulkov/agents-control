@@ -6,6 +6,7 @@ import { setup } from '../test/helpers.js';
 import { AgtermWatcher, parseTrees } from './agterm.js';
 import { matchCodexProcesses } from './codex.js';
 import { ChatLog, loadChatLog } from './chat.js';
+import { shellCommand } from './launch.js';
 import { listCodexSkills } from './slashcommands.js';
 import { applyCommand, slashToken } from '../../shared/slash.js';
 
@@ -16,7 +17,231 @@ const snapshot = () => parseTrees([{ result: { tree: { workspaces: [{ sessions: 
 const event = (payload: object, sec = 1) => JSON.stringify({ type: 'event_msg', timestamp: new Date(sec * 1000).toISOString(), payload }) + '\n';
 const item = (item: object) => event({ type: 'item_completed', item });
 
+describe('Codex quick replies', () => {
+  const id = 'agterm:TAB-A:left';
+  const url = '/api/cards/' + encodeURIComponent(id);
+  const reply = 'проверь сортировку после перезагрузки';
+  const output = (text: string | null) => JSON.stringify({ result: JSON.stringify({ reply: text }) });
+
+  async function ready(run?: (prompt: string, cli: string, signal?: AbortSignal) => Promise<string>, concurrency = 2) {
+    const t = setup(run ? { summarizer: { runner: { run }, concurrency } } : {});
+    await t.services.sessions.syncAgterm(snapshot());
+    t.agterm.tabs.set('TAB-A', 'codex');
+    t.services.sessions.update(id, {
+      status: 'idle', last_prompt: 'почини сортировку', last_prompt_at: 1000,
+      last_message: 'Карточки отсортированы', last_message_at: 2000, last_stop_at: 2000,
+    });
+    const suggest = async (stoppedAt = 2000) => (await t.json('POST', url + '/suggestion', { stoppedAt })).body.suggestion;
+    return { ...t, suggest };
+  }
+
+  it('shares one generation for the current answer and sends only on explicit request', async () => {
+    const run = vi.fn(async () => output(reply));
+    const t = await ready(run);
+    expect(await Promise.all([t.suggest(), t.suggest()])).toEqual([reply, reply]);
+    expect(await t.suggest()).toBe(reply);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(run).toHaveBeenCalledWith(expect.stringContaining('почини сортировку'), 'codex', expect.any(AbortSignal));
+    expect(run).toHaveBeenCalledWith(expect.stringContaining('Карточки отсортированы'), 'codex', expect.any(AbortSignal));
+    expect(t.agterm.sent).toEqual([]);
+    const send = () => t.json('POST', url + '/message', { text: reply, suggestionFor: 2000 });
+    expect((await send()).body.delivered).toBe(true);
+    expect(await t.suggest()).toBeNull();
+    expect((await send()).status).toBe(409);
+    expect(t.agterm.sent).toEqual([{ target: 'TAB-A', pane: 'left', text: reply }]);
+  });
+
+  it('cancels the shared process only when the last reader leaves and bounds concurrent replies', async () => {
+    const run = vi.fn((_prompt: string, _cli: string, signal?: AbortSignal) => new Promise<string>((_, reject) => {
+      signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+    }));
+    const t = await ready(run, 1);
+    const { sessions, summarizer } = t.services;
+    const a = new AbortController();
+    const b = new AbortController();
+    const first = summarizer.suggestReply(sessions.row(id)!, 2000, a.signal);
+    const second = summarizer.suggestReply(sessions.row(id)!, 2000, b.signal);
+    const signal = run.mock.calls[0][2]!;
+    a.abort();
+    expect(signal.aborted).toBe(false);
+    sessions.update(id, { last_message_at: 3000, last_stop_at: 3000 });
+    expect(await t.suggest(3000)).toBeNull();
+    expect(run).toHaveBeenCalledOnce();
+    b.abort();
+    expect(signal.aborted).toBe(true);
+    expect(await Promise.all([first, second])).toEqual([null, null]);
+    run.mockResolvedValueOnce(output(reply));
+    expect(await t.suggest(3000)).toBe(reply);
+  });
+
+  it('blocks a second simultaneous suggestion and allows retry after failed delivery', async () => {
+    const t = await ready();
+    let fail: () => void = () => undefined;
+    const delivery = vi.spyOn(t.agterm, 'send').mockImplementationOnce(() => new Promise<void>((_, reject) => {
+      fail = () => reject(new Error('offline'));
+    }));
+    const send = () => t.json('POST', url + '/message', { text: reply, suggestionFor: 2000 });
+    const first = send();
+    await vi.waitFor(() => expect(delivery).toHaveBeenCalledOnce());
+    expect((await send()).status).toBe(409);
+    fail();
+    expect((await first).body.delivered).toBe(false);
+    expect((await send()).body.delivered).toBe(true);
+    expect(t.agterm.sent).toHaveLength(1);
+  });
+
+  it('discards late results and rejects a click from a previous turn', async () => {
+    let release: (value: string) => void = () => undefined;
+    const gate = new Promise<string>((resolve) => (release = resolve));
+    const run = vi.fn(async () => output(reply)).mockReturnValueOnce(gate);
+    const t = await ready(run);
+    const pending = t.suggest();
+    await vi.waitFor(() => expect(run).toHaveBeenCalledOnce());
+    t.services.sessions.update(id, { last_message_at: 3000, last_stop_at: 3000, last_message: 'Проверил' });
+    release(output('старый ответ'));
+    expect(await pending).toBeNull();
+    expect((await t.json('POST', url + '/message', { text: reply, suggestionFor: 2000 })).status).toBe(409);
+    expect(t.agterm.sent).toEqual([]);
+    expect(await t.suggest(3000)).toBe(reply);
+    expect(run).toHaveBeenCalledTimes(2);
+  });
+
+  it('skips disabled, busy, blocked, disconnected, closed, interrupted and non-Codex sessions', async () => {
+    expect(await (await ready()).suggest()).toBeNull();
+    const run = vi.fn(async () => output(reply));
+    const t = await ready(run);
+    for (const status of ['active', 'waiting', 'ended'] as const) {
+      t.services.sessions.update(id, { status });
+      expect(await t.suggest()).toBeNull();
+    }
+    t.services.sessions.update(id, { status: 'idle', last_message_at: 1500 });
+    expect(await t.suggest()).toBeNull();
+    t.services.sessions.update(id, { last_message_at: 2000, agent: 'claude' });
+    expect(await t.suggest()).toBeNull();
+    t.services.sessions.update(id, { agent: 'codex' });
+    t.agterm.tabs.clear();
+    expect(await t.suggest()).toBeNull();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it.each([null, ' ', '/exit', '$review', 'две\nстроки', 'x'.repeat(81)])('does not offer invalid model output %j', async (text) => {
+    const t = await ready(async () => output(text));
+    expect(await t.suggest()).toBeNull();
+  });
+
+  it('allows another attempt after a failed generation', async () => {
+    const t = await ready(vi.fn(async () => output(reply)).mockRejectedValueOnce(new Error('timeout')));
+    expect(await t.suggest()).toBeNull();
+    expect(await t.suggest()).toBe(reply);
+  });
+});
+
 describe('Codex cards', () => {
+  it('resumes a closed Codex thread once in its own directory and reattaches the same card', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'agc-codex-resume-'));
+    try {
+      const t = setup();
+      const { sessions, cards } = t.services;
+      const uuid = '01234567-89ab-cdef-0123-456789abcdef';
+      const path = join(dir, `rollout-2026-12-01T10-00-00-${uuid}.jsonl`);
+      await writeFile(path, event({ type: 'user_message', message: 'Тест' }));
+      const snap = snapshot();
+      snap.panes = [snap.panes[0]];
+      const pane = snap.panes[0];
+      pane.cwd = dir;
+      pane.thread = { path, name: 'Тест', turn: (await loadChatLog(path)).turn };
+      const id = 'agterm:TAB-A:left';
+      const url = '/api/cards/' + encodeURIComponent(id);
+      const resume = () => t.json('POST', url + '/resume');
+      await sessions.syncAgterm(snap);
+      expect((await cards.detail(id)).resumable).toBe(false);
+      expect((await resume()).status).toBe(409);
+      await sessions.syncAgterm(parseTrees([]));
+      cards.hide(id, { hidden: true });
+      sessions.update(id, { context_model: 'ignored' });
+      expect((await t.json('GET', url)).body).toMatchObject({ resumable: true, activity: 'ended' });
+      expect(await resume()).toMatchObject({ status: 200, body: { agtermSessionId: 'NEW-1', reused: false } });
+      expect((await resume()).status).toBe(409);
+      expect(t.agterm.created).toEqual([{ name: pane.tabName, cwd: dir, command: shellCommand(`codex resume '${uuid}'`), after: null }]);
+      expect(t.agterm.sent).toEqual([]);
+      pane.sessionId = 'NEW-1';
+      const thread = pane.thread;
+      delete pane.thread;
+      await sessions.syncAgterm(snap);
+      expect(await cards.list(true)).toHaveLength(1);
+      pane.thread = thread;
+      await sessions.syncAgterm(snap);
+      expect(await cards.list(true)).toHaveLength(1);
+      expect(await cards.detail(id)).toMatchObject({ id, canMessage: true, hidden: false, resumable: false, agtermSessionId: 'NEW-1' });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    ['Update available · 0.1 → 0.2\n1. Update now\n2. Skip\nenter continue · esc skip', true],
+    ['Update available · 0.1 → 0.2\n› Ask Codex to do anything', false],
+    ['Review changes\nenter continue · esc skip', false],
+  ] as const)('only skips the startup update on resume for screen %s', async (screen, skip) => {
+    const dir = await mkdtemp(join(tmpdir(), 'agc-codex-update-'));
+    try {
+      const { services: { sessions }, agterm } = setup();
+      const path = join(dir, 'rollout-01234567-89ab-cdef-0123-456789abcdef.jsonl');
+      await writeFile(path, event({ type: 'user_message', message: 'Тест' }));
+      await sessions.syncAgterm(snapshot());
+      const id = 'agterm:TAB-A:left';
+      sessions.update(id, { status: 'ended', transcript_path: path, agterm_session_id: null });
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+      const { agtermSessionId: target } = await sessions.resume(sessions.row(id)!);
+      await vi.advanceTimersByTimeAsync(3000);
+      agterm.foregrounds.set(target + ':left', 'codex');
+      await vi.advanceTimersByTimeAsync(1500);
+      agterm.screens.set(target, screen);
+      await vi.advanceTimersByTimeAsync(30000);
+      expect(vi.getTimerCount()).toBe(0);
+      expect(agterm.keyed).toEqual(skip ? [{ target, pane: 'left', steps: ['\x1b'] }] : []);
+    } finally {
+      vi.useRealTimers();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it.each(['', '/bin/node', 'bun', 'deno'])('matches only the requested resume UUID with host "%s" when the shared Codex app server holds the rollout', (host) => {
+    const panes = snapshot().panes;
+    const id = '01234567-89ab-cdef-0123-456789abcdef';
+    const path = `/codex/sessions/2026/rollout-a-${id}.jsonl`;
+    const files = `p5\nn${path}\nn${path.replace('01234567', '87654321')}`;
+    panes[0].argv = [host, '/bin/codex', 'resume', id].filter(Boolean);
+    const matches = matchCodexProcesses(panes, files, '5 5 0 /bin/codex app-server --listen unix://', '5 /bin/codex app-server --listen unix://', '/codex');
+    expect([...matches]).toEqual([[panes[0], new Set([path])]]);
+    expect(matchCodexProcesses(panes, files, '', '5 /bin/codex exec', '/codex').size).toBe(0);
+  });
+
+  it('refuses missing, empty and unrecognized Codex transcripts', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'agc-codex-missing-'));
+    try {
+      const t = setup();
+      const { sessions } = t.services;
+      await sessions.syncAgterm(snapshot());
+      const id = 'agterm:TAB-A:left';
+      const path = join(dir, 'rollout-01234567-89ab-cdef-0123-456789abcdef.jsonl');
+      const invalid = join(dir, 'rollout-wrong.jsonl');
+      await writeFile(invalid, '{}\n');
+      const check = async (transcript_path: string) => {
+        sessions.update(id, { status: 'ended', transcript_path, agterm_session_id: null });
+        expect((await t.services.cards.detail(id)).resumable).toBe(false);
+        expect((await t.req('POST', '/api/cards/' + id + '/resume')).status).toBe(409);
+      };
+      await check(invalid);
+      await check(path);
+      await writeFile(path, '');
+      await check(path);
+      expect(t.agterm.created).toEqual([]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it('keeps the transcript and preview through a missing poll, tab closure and a different thread in the same pane', async () => {
     const t = setup();
     const { sessions, cards } = t.services;
@@ -183,6 +408,43 @@ describe('Codex cards', () => {
       expect(slashToken('/ag', 3, '$')).toBeNull();
     } finally {
       await rm(home, { recursive: true, force: true });
+    }
+  });
+
+  it.each([false, true])('submits $release-note outside the Codex completion menu without duplication (draft: %s)', async (draft) => {
+    const dir = await mkdtemp(join(tmpdir(), 'agc-codex-skill-'));
+    try {
+      const bin = join(dir, 'agtermctl');
+      const log = join(dir, 'rollout.jsonl');
+      const calls = join(dir, 'calls');
+      const prompt = '$release-note';
+      const screen = draft ? 'no matches\n  enter insert · esc close\n\n› $release-note   ' : '› Ask Codex to do anything';
+      await writeFile(log, '');
+      await writeFile(bin, `#!${process.execPath}
+const { appendFileSync, readFileSync } = require('node:fs');
+const calls = ${JSON.stringify(calls)};
+if (process.argv[3] === 'text') {
+  console.log(${JSON.stringify(screen)});
+} else if (process.argv.includes('--stdin')) {
+  appendFileSync(calls, readFileSync(0));
+} else {
+  appendFileSync(calls, process.argv.at(-1));
+  appendFileSync(${JSON.stringify(log)}, JSON.stringify({
+    timestamp: new Date().toISOString(), type: 'event_msg', payload: { type: 'user_message', message: ${JSON.stringify(prompt)} },
+  }) + '\\n');
+}
+`, { mode: 0o700 });
+      const watcher = new AgtermWatcher({ bin, onSnapshot() {} });
+      const t = setup();
+      await t.services.sessions.syncAgterm(snapshot());
+      t.agterm.tabs.set('TAB-A', 'codex');
+      t.services.sessions.update('agterm:TAB-A:left', { transcript_path: log });
+      vi.spyOn(t.agterm, 'send').mockImplementation(watcher.send.bind(watcher));
+      const sent = await t.json('POST', '/api/cards/agterm:TAB-A:left/release-note');
+      expect(sent.body).toMatchObject({ delivered: true, text: prompt });
+      expect(await readFile(calls, 'utf8')).toBe(`\x1b[200~${draft ? '' : prompt} \x1b[201~\r`);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
     }
   });
 

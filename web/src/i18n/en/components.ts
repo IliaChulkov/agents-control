@@ -175,7 +175,8 @@ const dict: Record<string, string> = {
   'Отправил Escape в сессию': 'Sent Escape to the session',
   'Не получилось остановить': 'Could not stop',
   'Стоп': 'Stop',
-  'Отправить подсказку Claude: {hint}': 'Send the Claude suggestion: {hint}',
+  'Отправить подсказку: {hint}': 'Send suggestion: {hint}',
+  'Подсказка устарела': 'This suggestion is out of date',
   'Открыть {id} в трекере': 'Open {id} in the tracker',
 
   // Chat

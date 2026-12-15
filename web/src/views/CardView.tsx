@@ -21,6 +21,7 @@ import { StopButton } from '../components/StopButton.tsx';
 import { SessionSide } from '../components/SessionSide.tsx';
 import { TerminalBlock } from '../components/TerminalBlock.tsx';
 import { CardSignals } from '../components/CardSignals.tsx';
+import { ShotViewer } from '../components/ShotViewer.tsx';
 import { CardButtonsMenu } from '../components/CardButtonsMenu.tsx';
 import { ArtifactsButton } from '../components/ArtifactsButton.tsx';
 import { useCardButtons, type CardButton } from '../cardButtons.ts';
@@ -291,7 +292,7 @@ function shotPairs(shots: CardShot[]): ShotPair[] {
   return [...map.values()].sort((a, b) => b.at - a.at);
 }
 
-function ShotImage({ shot, phase }: { shot: CardShot | null; phase: 'before' | 'after' }) {
+function ShotImage({ shot, phase, onOpen }: { shot: CardShot | null; phase: CardShot['phase']; onOpen: (shot: CardShot) => void }) {
   const [armed, arm, disarm] = useArmed(4000);
   const label = phase === 'before' ? t('до') : t('после');
   if (!shot) return <div className="shot shot-missing">{t('{phase}: нет снимка', { phase: label })}</div>;
@@ -308,9 +309,9 @@ function ShotImage({ shot, phase }: { shot: CardShot | null; phase: 'before' | '
           {armed ? t('точно удалить?') : t('удалить')}
         </button>
       </figcaption>
-      <a href={shot.url} target="_blank" rel="noopener noreferrer">
+      <button type="button" className="shot-open" onClick={() => onOpen(shot)} aria-haspopup="dialog">
         <img src={shot.url} alt={`${shot.label}, ${label}`} loading="lazy" />
-      </a>
+      </button>
     </figure>
   );
 }
@@ -318,7 +319,11 @@ function ShotImage({ shot, phase }: { shot: CardShot | null; phase: 'before' | '
 function ShotsBlock({ shots }: { shots: CardShot[] }) {
   const tasks = [...new Set(shots.map((s) => s.taskExtId).filter((id): id is string => !!id))];
   const [task, setTask] = useState<string | null | undefined>(undefined);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const pairs = shotPairs(shots).filter((p) => task === undefined || p.task === task);
+  const selected = shots.find((shot) => shot.id === selectedId);
+  const selectedPair = selected && pairs.find((p) => p[selected.phase]?.id === selectedId);
+  const open = (shot: CardShot) => setSelectedId(shot.id);
   return (
     <div className="panel shots">
       {tasks.length > 0 && (
@@ -336,11 +341,14 @@ function ShotsBlock({ shots }: { shots: CardShot[] }) {
             {p.task && <code className="h">{p.task}</code>} {p.label}
           </div>
           <div className="shot-row">
-            <ShotImage shot={p.before} phase="before" />
-            <ShotImage shot={p.after} phase="after" />
+            <ShotImage shot={p.before} phase="before" onOpen={open} />
+            <ShotImage shot={p.after} phase="after" onOpen={open} />
           </div>
         </div>
       ))}
+      {selected && selectedPair && (
+        <ShotViewer shot={selected} before={selectedPair.before} after={selectedPair.after} onSelect={open} onClose={() => setSelectedId(null)} />
+      )}
     </div>
   );
 }
@@ -814,7 +822,7 @@ export function CardView() {
                 className="btn btn-sm btn-primary"
                 disabled={busy}
                 onClick={() => void resume()}
-                title={t('Запустить claude --resume в ее вкладке agterm или в новой (R S)')}
+                title={card.agent === 'codex' ? t('Запустить codex resume в новой вкладке agterm (R S)') : t('Запустить claude --resume в ее вкладке agterm или в новой (R S)')}
                 aria-keyshortcuts="r s"
                 data-testid="card-resume-button"
               >

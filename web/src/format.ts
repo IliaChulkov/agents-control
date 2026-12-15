@@ -100,15 +100,6 @@ export function columnOf(card: Card, now: number): ColumnKey {
   return now - card.lastEventAt >= BACKGROUND_AFTER_MS ? 'background' : card.stage;
 }
 
-const DAY = 24 * 60 * 60 * 1000;
-
-export function onDefaultBoard(card: Card, now: number): boolean {
-  if (card.hidden) return false;
-  if (card.pinnedAt != null) return true;
-  if (card.activity === 'ended' || card.stage === 'done') return card.lastEventAt >= now - DAY;
-  return true;
-}
-
 export const NO_REPO = t('без репо');
 
 export function fmtTokens(n: number): string {

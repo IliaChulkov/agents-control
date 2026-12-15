@@ -5,10 +5,15 @@ import { readFile, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { promisify } from 'node:util';
 import { loadChatLog, type ChatLog } from './chat.js';
-import type { AgtermPane } from './agterm.js';
+import { agentArgv, type AgtermPane } from './agterm.js';
 
 const exec = promisify(execFile);
 const UUID = /([a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12})\.jsonl$/i;
+
+export function codexThreadId(path: string): string | null {
+  const file = basename(path);
+  return file.startsWith('rollout-') ? UUID.exec(file)?.[1] ?? null : null;
+}
 
 export interface CodexThread {
   path: string;
@@ -36,7 +41,7 @@ export function matchCodexProcesses(panes: AgtermPane[], files: string, processe
   let pid = '';
   for (const line of files.split('\n')) {
     if (line.startsWith('p')) pid = line.slice(1);
-    if (!line.startsWith('n' + join(root, 'sessions') + '/') || !UUID.test(line) || !basename(line).startsWith('rollout-')) continue;
+    if (!line.startsWith('n' + join(root, 'sessions') + '/') || !codexThreadId(line)) continue;
     const set = paths.get(pid) ?? new Set<string>();
     set.add(line.slice(1));
     paths.set(pid, set);
@@ -63,6 +68,16 @@ export function matchCodexProcesses(panes: AgtermPane[], files: string, processe
     const set = matches.get(pane) ?? new Set<string>();
     for (const path of open) set.add(path);
     matches.set(pane, set);
+  }
+  for (const pane of panes) {
+    const [bin, command, id] = agentArgv(pane.argv);
+    if (matches.has(pane) || !bin || basename(bin) !== 'codex' || command !== 'resume' || !id) continue;
+    const candidates = new Set<string>();
+    for (const [pid, open] of paths) {
+      if (!argvByPid.get(pid)?.match(/(?:^|\/)codex app-server(?: |$)/)) continue;
+      for (const path of open) if (codexThreadId(path) === id) candidates.add(path);
+    }
+    if (candidates.size === 1) matches.set(pane, candidates);
   }
   return matches;
 }
@@ -112,7 +127,7 @@ export class CodexThreads {
         path = parents[0];
       }
       const log = await loadChatLog(path);
-      result.set(pane, { path, name: this.titles.get(UUID.exec(path)![1]) ?? null, turn: { ...log.turn } });
+      result.set(pane, { path, name: this.titles.get(codexThreadId(path)!) ?? null, turn: { ...log.turn } });
     }
     return result;
   }

@@ -34,7 +34,7 @@ export const EN = {
   'перенесено {from} -> {to}': 'moved {from} -> {to}',
   'симлинк {dest} -> {src}': 'symlink {dest} -> {src}',
   'удален {path}': 'removed {path}',
-  'скилл {dest}: папка ссылок, SKILL.md -> {ru}': 'skill {dest}: folder of links, SKILL.md -> {ru}',
+  'скилл {dest} из {ru}': 'skill {dest} from {ru}',
   'нет папки правил {dir}': 'no rules folder {dir}',
   '{file}: поле hooks не объект, ничего не изменено': '{file}: the hooks field is not an object, nothing changed',
   '{file}: hooks.{event} не массив, ничего не изменено': '{file}: hooks.{event} is not an array, nothing changed',

@@ -107,7 +107,7 @@ export function SessionSide({
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const att = useImageAttach();
   const clearAtt = att.clear;
-  const { hint, markUsed } = useSuggestionHint(card, 'card-message-input', (h) => void send(h));
+  const { hint, markUsed, suggestionFor } = useSuggestionHint(card, 'card-message-input', (h) => void send(h));
 
   useEffect(() => {
     setText(readDraft(card.id));
@@ -135,7 +135,7 @@ export function SessionSide({
     setBusy(true);
     setError(null);
     try {
-      const m = await api.message(card.id, value, picked ? [] : att.ids);
+      const m = await api.message(card.id, value, picked ? [] : att.ids, picked ? suggestionFor : undefined);
       if (m.delivered) {
         rememberSent(value);
         inputRef.current?.blur();
@@ -150,7 +150,10 @@ export function SessionSide({
       }
       onSent(m);
     } catch (e) {
-      setError(e instanceof ApiError && e.status === 409 ? whyNot(card) : e instanceof ApiError ? e.message : t('Не удалось отправить'));
+      if (picked && suggestionFor && e instanceof ApiError && e.status === 409) {
+        markUsed(picked);
+        setError(t('Подсказка устарела'));
+      } else setError(e instanceof ApiError && e.status === 409 ? whyNot(card) : e instanceof ApiError ? e.message : t('Не удалось отправить'));
     } finally {
       setBusy(false);
     }
@@ -285,6 +288,7 @@ export function SessionSide({
           void send();
         }}
         data-testid="card-message-form"
+        data-agent={card.agent}
       >
         <label className="dside-title" htmlFor={inputId}>
           {t('Написать в сессию')}

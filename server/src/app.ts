@@ -691,6 +691,11 @@ export function createApp(services: Services, opts: AppOptions): Hono {
   app.post('/api/cards/:id/dialog', async (c) => c.json(await dialogs.choose(cards.requireRow(c.req.param('id'), true), await body(c))));
   app.post('/api/cards/:id/answer', async (c) => c.json(await cards.answer(c.req.param('id'), await body(c))));
   app.post('/api/cards/:id/message', async (c) => c.json(await cards.message(c.req.param('id'), await body(c))));
+  app.post('/api/cards/:id/suggestion', async (c) => {
+    const { stoppedAt } = asObject(await body(c));
+    const suggestion = await services.summarizer.suggestReply(cards.requireRow(c.req.param('id'), true), stoppedAt, c.req.raw.signal);
+    return c.json({ suggestion });
+  });
   app.post('/api/cards/:id/action', async (c) => c.json(await cards.action(c.req.param('id'), await body(c))));
   app.post('/api/cards/:id/commit', async (c) => c.json(await cards.commit(c.req.param('id'), await body(c))));
   app.post('/api/cards/:id/kb', async (c) => c.json(await cards.kb(c.req.param('id'), await body(c))));

@@ -30,12 +30,12 @@ import { titleIssue } from '../../shared/issue.js';
 import type { Tasks } from './tasks.js';
 import type { VoteRow, Votes } from './votes.js';
 import { t } from '../../shared/i18n.js';
+import { onDefaultBoard } from '../../shared/board.js';
 
 const SCREEN_LINES = 30;
 const COMPACT_STALE_MS = 15 * 60_000;
 
 export const CARD_DEBOUNCE_MS = 200;
-export const RECENT_CARD_MS = 24 * 3600 * 1000;
 const BRANCH_CACHE_MS = 30_000;
 const ACTIVE_TASK_STATES = new Set(['in_progress', 'review', 'fixing', 'testing']);
 const TITLE_MAX = 200;
@@ -532,9 +532,7 @@ export class Cards {
     const rows = this.db.prepare(`${CARD_SELECT} WHERE s.parent_session_id IS NULL`).all() as CardRow[];
     await this.syncBranches(rows);
     const cards = rows.map((r) => this.serialize(r, now));
-    const visible = all
-      ? cards
-      : cards.filter((c) => !c.hidden && (c.pinnedAt != null || (c.activity !== 'ended' && c.stage !== 'done') || c.lastEventAt >= now - RECENT_CARD_MS));
+    const visible = all ? cards : cards.filter((c) => onDefaultBoard(c, now));
     const rank = (c: Card) => (c.activity === 'attention' ? 0 : c.activity === 'running' ? 1 : 2);
     return visible.sort((a, b) => rank(a) - rank(b) || b.lastEventAt - a.lastEventAt || a.id.localeCompare(b.id));
   }
@@ -757,6 +755,8 @@ export class Cards {
     }));
   }
 
+  private readonly sendingSuggestions = new Set<string>();
+
   async message(id: string, body: unknown): Promise<SentMessage> {
     const row = this.requireRow(id, true);
     const raw = isObject(body) ? body.text : undefined;
@@ -766,10 +766,20 @@ export class Cards {
     if (!text && !images.length) throw badRequest('text is required');
     if (text.length > MESSAGE_MAX) throw badRequest(`text is longer than ${MESSAGE_MAX}`);
     if (!this.sessions.canMessage(row)) throw conflict('card is not reachable in agterm');
-    await this.closeQuestion(row);
-    const sent = await this.sessions.deliver(row, text, Date.now(), images);
-    this.sessions.broadcast(id);
-    return sent;
+    let key: string | null = null;
+    if (isObject(body) && 'suggestionFor' in body) {
+      key = `${id}:${row.last_stop_at}`;
+      if (this.sendingSuggestions.has(key) || !this.sessions.canSuggestReply(row, body.suggestionFor)) throw conflict('suggestion is no longer current');
+      this.sendingSuggestions.add(key);
+    }
+    try {
+      if (!key) await this.closeQuestion(row);
+      const sent = await this.sessions.deliver(row, text, Date.now(), images);
+      this.sessions.broadcast(id);
+      return sent;
+    } finally {
+      if (key) this.sendingSuggestions.delete(key);
+    }
   }
 
   /**

@@ -27,6 +27,7 @@ import { Naming } from './naming.js';
 import { Tasks } from './tasks.js';
 import { readTranscript } from './transcript.js';
 import { readChat, readChatImage } from './chat.js';
+import { markOrigins } from './origins.js';
 import { KiloChat } from './kilochat.js';
 import { Votes } from './votes.js';
 import { Youtrack, issuePrompt, type Fetcher, type YoutrackConfig } from './youtrack.js';
@@ -382,7 +383,7 @@ export function createApp(services: Services, opts: AppOptions): Hono {
     const num = (v: string | undefined) => (v != null && /^\d+$/.test(v) ? Number(v) : undefined);
     const query = { before: num(c.req.query('before')), from: num(c.req.query('from')), limit: num(c.req.query('limit')) };
     if (row.agent === 'kilo' && services.kiloChat.enabled) return c.json(services.kiloChat.read(row, query));
-    return c.json(await readChat(row.transcript_path, query));
+    return c.json(markOrigins(services.db, row.id, await readChat(row.transcript_path, query)));
   });
   app.get('/api/sessions/:id/chat-image', async (c) => {
     if (c.req.header('sec-fetch-site') === 'cross-site') return c.json({ error: 'cross-origin request rejected' }, 403);

@@ -357,6 +357,29 @@ export const MIGRATIONS: Migration[] = [
       )
     `);
   },
+  // Who sent a message the board typed into a tab, when it was another session (a subtask question, a parent answer).
+  (db) => {
+    addColumn(db, 'messages', 'origin', 'TEXT');
+  },
+  // Subtask questions sent before the origin column get it back: a question and its message to the parent share created_at.
+  (db) => {
+    db.exec(`
+      UPDATE messages SET origin = (
+        SELECT json_object(
+          'kind', 'child',
+          'sessionId', q.child_session_id,
+          'task', q.task_ext_id,
+          'title', (SELECT t.title FROM tasks t WHERE t.session_id = q.parent_session_id AND t.ext_id = q.task_ext_id),
+          'tab', (SELECT s.agterm_tab_name FROM sessions s WHERE s.id = q.child_session_id)
+        )
+        FROM child_questions q WHERE q.parent_session_id = messages.session_id AND q.created_at = messages.created_at
+        LIMIT 1
+      )
+      WHERE origin IS NULL AND EXISTS (
+        SELECT 1 FROM child_questions q WHERE q.parent_session_id = messages.session_id AND q.created_at = messages.created_at
+      )
+    `);
+  },
 ];
 
 function createReviewTables(db: DB): void {

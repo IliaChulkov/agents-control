@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename } from 'node:path';
-import type { AgentQuestion, AgentQuestionOption, SentMessage, Session, SessionKind, SessionStatus, Stage } from '../../shared/types.js';
+import type { AgentQuestion, AgentQuestionOption, MessageOrigin, SentMessage, Session, SessionKind, SessionStatus, Stage } from '../../shared/types.js';
 import { normalizePane, type Agterm, type AgtermPane, type AgtermSnapshot } from './agterm.js';
 import type { Bus } from './bus.js';
 import type { CardFeed } from './cards.js';
@@ -982,11 +982,18 @@ export class Sessions {
     return this.deliver(row, text, now);
   }
 
-  async deliver(row: SessionRow, text: string, now = Date.now(), images: { id: string; path: string }[] = [], keys: string[] | null = null): Promise<SentMessage> {
+  async deliver(
+    row: SessionRow,
+    text: string,
+    now = Date.now(),
+    images: { id: string; path: string }[] = [],
+    keys: string[] | null = null,
+    origin: MessageOrigin | null = null,
+  ): Promise<SentMessage> {
     const ids = images.map((i) => i.id);
     const info = this.db
-      .prepare('INSERT INTO messages (session_id, text, images, delivered, created_at) VALUES (?, ?, ?, 0, ?)')
-      .run(row.id, text, ids.length ? JSON.stringify(ids) : null, now);
+      .prepare('INSERT INTO messages (session_id, text, images, delivered, created_at, origin) VALUES (?, ?, ?, 0, ?, ?)')
+      .run(row.id, text, ids.length ? JSON.stringify(ids) : null, now, origin ? JSON.stringify(origin) : null);
     const messageId = Number(info.lastInsertRowid);
     let error: string | null = null;
     try {
@@ -1007,7 +1014,7 @@ export class Sessions {
       error = (err as Error).message || 'send failed';
     }
     this.db.prepare('UPDATE messages SET delivered = ?, error = ? WHERE id = ?').run(error ? 0 : 1, error, messageId);
-    const message: SentMessage = { id: messageId, sessionId: row.id, text, delivered: !error, error, createdAt: now, images: ids };
+    const message: SentMessage = { id: messageId, sessionId: row.id, text, delivered: !error, error, createdAt: now, images: ids, origin };
     this.addEvent(row.id, 'message', { text, images: ids, delivered: !error, error }, now);
     this.bus.emit({ type: 'message.sent', message });
     return message;

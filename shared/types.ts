@@ -44,6 +44,18 @@ export interface TranscriptEntry {
   ts: string | null;
 }
 
+/**
+ * Who sent a prompt that the board typed into the tab, when it was another session of the card and not the user:
+ * a subtask asking its parent (`child`) or the parent answering its subtask (`parent`).
+ */
+export interface MessageOrigin {
+  kind: 'child' | 'parent';
+  sessionId: string;
+  task: string | null;
+  title: string | null;
+  tab: string | null;
+}
+
 export interface SentMessage {
   id: number;
   sessionId: string;
@@ -52,6 +64,7 @@ export interface SentMessage {
   error: string | null;
   createdAt: number;
   images: string[];
+  origin?: MessageOrigin | null;
 }
 
 export interface RemoteControlResult {
@@ -530,7 +543,7 @@ export interface CardLastMessage {
 export type ChatUserVia = 'answer' | 'command' | 'bash';
 
 export type ChatItem =
-  | { i: number; kind: 'user'; text: string; ts: string | null; via?: ChatUserVia; images?: number; line?: number }
+  | { i: number; kind: 'user'; text: string; ts: string | null; via?: ChatUserVia; images?: number; line?: number; from?: MessageOrigin }
   | { i: number; kind: 'assistant'; text: string; ts: string | null }
   | { i: number; kind: 'tools'; ts: string | null; tools: { name: string; count: number }[] }
   | { i: number; kind: 'question'; ts: string | null; questions: AgentQuestion[] }

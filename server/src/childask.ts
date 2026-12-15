@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import type { ChildAsk } from '../../shared/types.js';
+import type { ChildAsk, MessageOrigin } from '../../shared/types.js';
 import type { DB } from './db.js';
 import { badRequest, conflict, notFound } from './errors.js';
 import { callerInput, type SessionRow, type Sessions } from './sessions.js';
@@ -74,10 +74,16 @@ export class ChildAsks {
     return r ? this.toAsk(r) : null;
   }
 
+  private taskTitle(r: Pick<AskRow, 'task_ext_id' | 'parent_session_id'>): string | null {
+    if (!r.task_ext_id) return null;
+    const task = this.db.prepare('SELECT title FROM tasks WHERE session_id = ? AND ext_id = ?').get(r.parent_session_id, r.task_ext_id) as { title: string } | undefined;
+    return task ? oneLine(task.title) || null : null;
+  }
+
   private label(r: Pick<AskRow, 'task_ext_id' | 'parent_session_id'>): string {
     if (!r.task_ext_id) return t('подзадача');
-    const task = this.db.prepare('SELECT title FROM tasks WHERE session_id = ? AND ext_id = ?').get(r.parent_session_id, r.task_ext_id) as { title: string } | undefined;
-    return task ? t('подзадача {id} "{title}"', { id: r.task_ext_id, title: oneLine(task.title) }) : t('подзадача {id}', { id: r.task_ext_id });
+    const title = this.taskTitle(r);
+    return title ? t('подзадача {id} "{title}"', { id: r.task_ext_id, title }) : t('подзадача {id}', { id: r.task_ext_id });
   }
 
   async ask(body: unknown, now = Date.now()): Promise<ChildAsk> {
@@ -110,15 +116,18 @@ export class ChildAsks {
     const sameTask = child.task_ext_id ? (this.db.prepare(`SELECT COUNT(*) AS n FROM child_questions WHERE parent_session_id = ? AND task_ext_id = ? AND ${OPEN}`).get(parent.id, child.task_ext_id) as { n: number }).n : 0;
     const task = child.task_ext_id && sameTask === 1 ? child.task_ext_id : id;
     const opts = options.length ? t(' Варианты: {list}.', { list: options.map((o, i) => `${i + 1}) ${o}`).join(' ') }) : '';
+    const tab = child.agterm_tab_name ? oneLine(child.agterm_tab_name) : null;
+    const who = tab ? t('{label}, вкладка "{tab}"', { label: this.label(r), tab }) : this.label(r);
     const msg = t(
-      '{who} спрашивает: {text}{opts} Ответь сам, если знаешь из контекста задачи: {agc} child reply {task} "<ответ>". Решение за пользователем (вкус, риск, деньги, доступы) или не знаешь: {agc} child escalate {task}',
-      { who: this.label(r), text: oneLine(text), opts, agc: this.opts.agcBin, task },
+      '[agents-control] {who} спрашивает: {text}{opts} Ответь сам, если знаешь из контекста задачи: {agc} child reply {task} "<ответ>". Решение за пользователем (вкус, риск, деньги, доступы) или не знаешь: {agc} child escalate {task}',
+      { who, text: oneLine(text), opts, agc: this.opts.agcBin, task },
     );
+    const origin: MessageOrigin = { kind: 'child', sessionId: child.id, task: child.task_ext_id ?? null, title: this.taskTitle(r), tab };
     if (parent.status === 'waiting') {
       this.escalateRow(r, t('родитель сам ждет ответа пользователя'), now);
       return this.toAsk(this.row(id));
     }
-    const sent = this.sessions.canMessage(parent) ? await this.sessions.deliver(parent, msg, now) : null;
+    const sent = this.sessions.canMessage(parent) ? await this.sessions.deliver(parent, msg, now, [], null, origin) : null;
     if (!sent?.delivered) {
       this.opts.log?.(`child question ${id}: parent not reachable${sent?.error ? `: ${sent.error}` : ''}, escalating`);
       this.escalateRow(r, t('родитель недоступен'), now);
@@ -179,7 +188,11 @@ export class ChildAsks {
     const prev = this.claim(r.id, answer, by, now);
     const vars = { question: oneLine(r.text).slice(0, 200), answer };
     const text = by === 'parent' ? t('ответ родителя на твой вопрос "{question}": {answer}', vars) : t('ответ пользователя на твой вопрос "{question}": {answer}', vars);
-    const sent = await this.sessions.deliver(child, text, now).catch((err: Error) => ({ delivered: false, error: err.message }));
+    const parent = by === 'parent' ? this.sessions.row(r.parent_session_id) : null;
+    const origin: MessageOrigin | null = parent
+      ? { kind: 'parent', sessionId: parent.id, task: r.task_ext_id, title: parent.title ? oneLine(parent.title) || null : null, tab: parent.agterm_tab_name ? oneLine(parent.agterm_tab_name) : null }
+      : null;
+    const sent = await this.sessions.deliver(child, text, now, [], null, origin).catch((err: Error) => ({ delivered: false, error: err.message }));
     if (!sent.delivered) {
       this.db.prepare(`UPDATE child_questions SET state = ?, answer = NULL, answered_by = NULL, answered_at = NULL WHERE id = ? AND state = 'answered'`).run(prev, r.id);
       throw conflict(`answer was not delivered: ${sent.error ?? 'unknown error'}`);

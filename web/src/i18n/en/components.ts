@@ -181,6 +181,11 @@ const dict: Record<string, string> = {
   // Chat
   'еще {n}': '{n} more',
   'ответ на вопрос': 'answer to a question',
+  'от подзадачи {task}': 'from subtask {task}',
+  'от подзадачи': 'from a subtask',
+  'от родительской сессии': 'from the parent session',
+  'вкладка {tab}': 'tab {tab}',
+  'Открыть сессию, которая это прислала': 'Open the session that sent this',
   'команда в терминале': 'terminal command',
   'Не удалось загрузить диалог': 'Could not load the conversation',
   'Не открылось: {error}': 'Did not open: {error}',

@@ -21,6 +21,7 @@ import { callerInput, contextFields, seenAt, type ResolveInput, type SessionRow,
 import { contextUsage, touchedFiles, type TouchedFile } from './transcript.js';
 import { normalizeEmoji } from './emoji.js';
 import { openWith } from './openfile.js';
+import { parseOrigin } from './origins.js';
 import type { Uploads } from './uploads.js';
 import { activityOf, asRole, effectiveStage, isLiveChild, isStage } from './stage.js';
 import { ISSUE_ID, issueFromBranch, issueFromText } from './youtrack.js';
@@ -742,9 +743,18 @@ export class Cards {
 
   sentMessages(id: string, limit = SENT_LIMIT): SentMessage[] {
     const rows = this.db
-      .prepare('SELECT id, session_id, text, images, delivered, error, created_at FROM messages WHERE session_id = ? ORDER BY id DESC LIMIT ?')
-      .all(id, limit) as { id: number; session_id: string; text: string; images: string | null; delivered: number; error: string | null; created_at: number }[];
-    return rows.map((r) => ({ id: r.id, sessionId: r.session_id, text: r.text, delivered: r.delivered === 1, error: r.error, createdAt: r.created_at, images: parseIds(r.images) }));
+      .prepare('SELECT id, session_id, text, images, delivered, error, created_at, origin FROM messages WHERE session_id = ? ORDER BY id DESC LIMIT ?')
+      .all(id, limit) as { id: number; session_id: string; text: string; images: string | null; delivered: number; error: string | null; created_at: number; origin: string | null }[];
+    return rows.map((r) => ({
+      id: r.id,
+      sessionId: r.session_id,
+      text: r.text,
+      delivered: r.delivered === 1,
+      error: r.error,
+      createdAt: r.created_at,
+      images: parseIds(r.images),
+      origin: parseOrigin(r.origin),
+    }));
   }
 
   async message(id: string, body: unknown): Promise<SentMessage> {

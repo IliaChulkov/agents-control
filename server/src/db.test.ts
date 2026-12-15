@@ -7,6 +7,9 @@ import { Bus } from './bus.js';
 import { MIGRATIONS, PRERELEASE_ADOPTED_VERSION, SCHEMA_VERSION, adoptPrereleaseDb, migrate, openDb, type DB } from './db.js';
 import { Home } from './home.js';
 
+/** The step that adds issue_id and the rest that a pre-release build added on every open. Later steps are plain ones. */
+const ISSUE_STEP = MIGRATIONS.findIndex((m) => typeof m === 'function' && m.toString().includes('issue_id'));
+
 /** Migrations 13-17 of a pre-release build, as it had them. The first 12 are the same in every build. */
 const PRERELEASE: string[] = [
   `
@@ -226,7 +229,7 @@ describe('db schema', () => {
     const file = tmpFile();
     const old = new Database(file);
     old.pragma('foreign_keys = ON');
-    migrate(old, SCHEMA_VERSION - 1);
+    migrate(old, ISSUE_STEP);
     // What the pre-release build added outside MIGRATIONS on every open.
     old.exec(`
       ALTER TABLE sessions ADD COLUMN issue_id TEXT;
@@ -238,13 +241,15 @@ describe('db schema', () => {
       INSERT INTO sessions (id, kind, agent, cwd, status, started_at, last_event_at, issue_id, kb_requested_at, kb_updated_at, quiet_resume_at) VALUES ('s1', 'claude', 'claude', '/w', 'idle', 1, 1, 'ABC-1', 5, 7, 9);
       INSERT INTO agterm_dupes (agterm_session_id, pane, session_id, seen_at) VALUES ('tab', 'left', 's1', 9);
     `);
-    expect(version(old)).toBe(SCHEMA_VERSION - 1);
-    const schema = old.prepare(`SELECT type, name, sql FROM sqlite_master ORDER BY type, name`).all();
+    expect(version(old)).toBe(ISSUE_STEP);
+    const schemaOf = (d: DB) => (d.prepare(`SELECT type, name, sql FROM sqlite_master ORDER BY type, name`).all() as { name: string }[]).filter((r) => r.name !== 'messages');
+    const schema = schemaOf(old);
     old.close();
 
     const db = openDb(file);
     expect(version(db)).toBe(SCHEMA_VERSION);
-    expect(db.prepare(`SELECT type, name, sql FROM sqlite_master ORDER BY type, name`).all()).toEqual(schema);
+    expect(schemaOf(db)).toEqual(schema);
+    expect(columns(db, 'messages')).toContain('origin');
     expect(db.prepare('SELECT id, issue_id, kb_requested_at, kb_updated_at, quiet_resume_at FROM sessions').all()).toEqual([{ id: 's1', issue_id: 'ABC-1', kb_requested_at: 5, kb_updated_at: 7, quiet_resume_at: 9 }]);
     expect(db.prepare('SELECT * FROM agterm_dupes').all()).toEqual([{ agterm_session_id: 'tab', pane: 'left', session_id: 's1', seen_at: 9 }]);
     expectReopenIsNoop(db, file);
@@ -253,13 +258,13 @@ describe('db schema', () => {
   it('gives a database one step behind, without those columns, the same schema as a fresh one', () => {
     const file = tmpFile();
     const old = new Database(file);
-    migrate(old, SCHEMA_VERSION - 1);
+    migrate(old, ISSUE_STEP);
     expect(columns(old, 'sessions')).not.toContain('issue_id');
     old.close();
     const db = openDb(file);
     const fresh = openDb(':memory:');
     expect(dump(db)).toEqual(dump(fresh));
-    expect(typeof MIGRATIONS[SCHEMA_VERSION - 1]).toBe('function');
+    expect(typeof MIGRATIONS[ISSUE_STEP]).toBe('function');
   });
 
   it('just migrates a database at version 18 that is not a pre-release one', () => {

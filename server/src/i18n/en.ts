@@ -68,10 +68,11 @@ export const EN: Record<string, string> = {
   // childask.ts: questions of a subtask to its parent
   'подзадача': 'subtask',
   'подзадача {id} "{title}"': 'subtask {id} "{title}"',
+  '{label}, вкладка "{tab}"': '{label}, tab "{tab}"',
   'подзадача {id}': 'subtask {id}',
   ' Варианты: {list}.': ' Options: {list}.',
-  '{who} спрашивает: {text}{opts} Ответь сам, если знаешь из контекста задачи: {agc} child reply {task} "<ответ>". Решение за пользователем (вкус, риск, деньги, доступы) или не знаешь: {agc} child escalate {task}':
-    '{who} asks: {text}{opts} Answer it yourself if you know the answer from the task context: {agc} child reply {task} "<answer>". If the decision belongs to the user (taste, risk, money, access) or you do not know: {agc} child escalate {task}',
+  '[agents-control] {who} спрашивает: {text}{opts} Ответь сам, если знаешь из контекста задачи: {agc} child reply {task} "<ответ>". Решение за пользователем (вкус, риск, деньги, доступы) или не знаешь: {agc} child escalate {task}':
+    '[agents-control] {who} asks: {text}{opts} Answer it yourself if you know the answer from the task context: {agc} child reply {task} "<answer>". If the decision belongs to the user (taste, risk, money, access) or you do not know: {agc} child escalate {task}',
   'родитель сам ждет ответа пользователя': 'the parent is itself waiting for an answer from the user',
   'родитель недоступен': 'the parent is not reachable',
   'родитель не ответил за 15 минут': 'the parent did not answer in 15 minutes',

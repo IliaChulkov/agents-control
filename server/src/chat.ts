@@ -21,6 +21,7 @@ const SKIP_PREFIXES = [
 ];
 
 const SYSTEM_REMINDER_RE = /<system-reminder>[\s\S]*?<\/system-reminder>/g;
+const PASTED_TAG_RE = /<\/?pasted_content(?:\s[^>]*)?>/g;
 const compacted = (): string => t('Контекст сжат');
 const SAID_RE = /the user said:\s*\n([\s\S]*)$/;
 
@@ -79,7 +80,8 @@ function said(text: string): string | null {
 }
 
 function userText(raw: string, ts: string | null): Draft | null {
-  const text = raw.replace(SYSTEM_REMINDER_RE, '').trim();
+  // Claude Code wraps a paste in <pasted_content id="..">: the chat shows the pasted text itself.
+  const text = raw.replace(SYSTEM_REMINDER_RE, '').replace(PASTED_TAG_RE, '').replace(/\n{3,}/g, '\n\n').trim();
   if (!text) return null;
   if (text.startsWith('[Request interrupted by user')) return { kind: 'note', text: t('Прервано'), ts };
   const command = tag(text, 'command-name');

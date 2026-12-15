@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Card, ChildAsk } from '../../shared/types.js';
+import type { Card, ChildAsk, SentMessage } from '../../shared/types.js';
 import { setup } from '../test/helpers.js';
 
 type T = ReturnType<typeof setup>;
@@ -42,6 +42,19 @@ describe('child asks the parent first', () => {
     expect(replied.body.state).toBe('answered');
     expect(sentTo(t, 'TAB-C').at(-1)).toBe('ответ родителя на твой вопрос "какой API брать?": v2');
     expect((await t.json('POST', '/api/child-questions/reply', { task: 'S1', answer: 'v2', claudeSessionId: 'p1' })).status).toBe(404);
+  });
+
+  it('the prompt names the subtask and its tab, and the board stores who sent it', async () => {
+    const t = setup();
+    await family(t);
+    await t.json('POST', '/api/child-questions', { text: 'какой API брать?', claudeSessionId: 'c1' });
+    expect(sentTo(t, 'TAB-P').at(-1)).toMatch(/^\[agents-control\] подзадача S1, вкладка "child" спрашивает: какой API брать\?/);
+    const parentSent = (await t.json<{ sent: SentMessage[] }>('GET', '/api/cards/p1')).body.sent;
+    expect(parentSent[0].origin).toEqual({ kind: 'child', sessionId: 'c1', task: 'S1', title: null, tab: 'child' });
+
+    await t.json('POST', '/api/child-questions/reply', { task: 'S1', answer: 'v2', claudeSessionId: 'p1' });
+    const childSent = (await t.json<{ sent: SentMessage[] }>('GET', '/api/cards/c1')).body.sent;
+    expect(childSent[0].origin).toMatchObject({ kind: 'parent', sessionId: 'p1', tab: 'parent' });
   });
 
   it('an escalated question puts the card into attention and the user answers from the board', async () => {

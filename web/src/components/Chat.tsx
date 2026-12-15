@@ -1,6 +1,7 @@
 import { t } from '../i18n.ts';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import type { Card, CardLastMessage, ChatItem, SentMessage } from '../../../shared/types.ts';
+import type { Card, CardLastMessage, ChatItem, MessageOrigin, SentMessage } from '../../../shared/types.ts';
+import { Link } from 'react-router';
 import { api } from '../api.ts';
 import { ago, clock, rolesLabel } from '../format.ts';
 import { useNow } from '../hooks.ts';
@@ -42,11 +43,33 @@ function userMd(text: string): string {
   return [text.slice(0, m.index).trim(), paths.map((p) => `![](<${p}>)`).join(' ')].filter(Boolean).join('\n');
 }
 
+/** Who sent a prompt through the board when it was another session of the card, with a link to its card. */
+function FromLabel({ from }: { from: MessageOrigin }) {
+  const who =
+    from.kind === 'child'
+      ? from.task
+        ? t('от подзадачи {task}', { task: from.task })
+        : t('от подзадачи')
+      : t('от родительской сессии');
+  const parts = [from.kind === 'child' && from.title ? `«${from.title}»` : null, from.tab ? t('вкладка {tab}', { tab: from.tab }) : null].filter(Boolean);
+  return (
+    <div className="chat-from" data-testid="chat-from">
+      <span aria-hidden="true">🤖</span>{' '}
+      <Link to={`/cards/${encodeURIComponent(from.sessionId)}`} title={t('Открыть сессию, которая это прислала')}>
+        {who}
+      </Link>
+      {parts.length > 0 && <span className="chat-from-meta"> · {parts.join(' · ')}</span>}
+    </div>
+  );
+}
+
 function UserBubble({ cardId, item }: { cardId: string; item: Extract<ChatItem, { kind: 'user' }> }) {
   const label = item.via === 'answer' ? t('ответ на вопрос') : item.via === 'bash' ? t('команда в терминале') : null;
+  const cls = item.via ? `chat-user is-${item.via}` : item.from ? 'chat-user is-agent' : 'chat-user';
   return (
-    <div className={item.via ? `chat-user is-${item.via}` : 'chat-user'} title={clock(item.ts)}>
+    <div className={cls} title={clock(item.ts)}>
       {item.text && <CopyButton text={item.text} className="chat-copy" />}
+      {item.from && <FromLabel from={item.from} />}
       {label && <div className="chat-via">{label}</div>}
       {item.via === 'command' || item.via === 'bash' ? (
         <code className="chat-cmd">{item.via === 'bash' ? `! ${item.text}` : item.text}</code>
@@ -327,7 +350,8 @@ export function Chat({
           </div>
         )}
         {pending.map((m) => (
-          <div key={m.id} className={m.delivered ? 'chat-user is-pending' : 'chat-user is-err'} title={m.error ?? clock(m.createdAt)}>
+          <div key={m.id} className={m.delivered ? `chat-user is-pending${m.origin ? ' is-agent' : ''}` : 'chat-user is-err'} title={m.error ?? clock(m.createdAt)}>
+            {m.origin && <FromLabel from={m.origin} />}
             {m.text && <Md text={m.text} />}
             <SentImages ids={m.images ?? []} />
             <div className="chat-via">{m.delivered ? (card.busy ? t('в очереди, агент доделывает прошлое') : t('отправлено')) : m.error ? t('не дошло: {error}', { error: m.error }) : t('не дошло')}</div>

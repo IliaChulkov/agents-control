@@ -38,6 +38,11 @@ export interface AgtermSnapshot {
 }
 
 const KEY_GAP_MS = 350;
+/**
+ * Longer text goes as one bracketed paste. Typed text reaches Claude Code in pieces, and it takes a long piece for a paste:
+ * the prompt then breaks in the middle of a word, the first bytes stay typed and the rest is wrapped in <pasted_content>.
+ */
+export const TYPE_MAX = 400;
 const CODEX_PASTE_DELAY_MS = 350;
 const CODEX_RECEIPT_MS = 8000;
 const CODEX_RETRY_MS = 1500;
@@ -322,7 +327,7 @@ export class AgtermWatcher implements Agterm {
         if (result.code !== 0) throw new Error(result.stderr.trim() || result.stdout.trim() || `agtermctl exited with ${result.code}`);
       };
       if (!transcript || !(await hasDraft())) {
-        const input = options?.bracketedPaste || text.includes('\n') ? `\x1b[200~${text}\x1b[201~` : text;
+        const input = options?.bracketedPaste || text.includes('\n') || text.length > TYPE_MAX ? `\x1b[200~${text}\x1b[201~` : text;
         const typed = await run(bin, [...base, '--stdin'], input, 10_000);
         if (typed.code !== 0) throw new Error(typed.stderr.trim() || typed.stdout.trim() || `agtermctl exited with ${typed.code}`);
         await delay(transcript ? CODEX_PASTE_DELAY_MS : 150);

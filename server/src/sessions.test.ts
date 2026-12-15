@@ -210,6 +210,25 @@ describe('empty sessions', () => {
     await end('kept', { transcript_path: transcript });
     expect((await t.json<Session>('GET', '/api/sessions/kept')).body.status).toBe('ended');
 
+    // Only a local command ran (`/mcp`) and the user quit: Claude Code still writes a transcript, the card goes.
+    const local = join(dir, 'local.jsonl');
+    writeFileSync(
+      local,
+      [
+        { type: 'permission-mode', permissionMode: 'auto' },
+        { type: 'system', subtype: 'local_command', content: '<command-name>/mcp</command-name>' },
+        { type: 'user', isMeta: true, message: { role: 'user', content: 'Caveat: local commands' } },
+        { type: 'user', message: { role: 'user', content: '<command-name>/model</command-name>\n<command-args></command-args>' } },
+        { type: 'user', message: { role: 'user', content: [{ type: 'text', text: '<local-command-stdout>Set model</local-command-stdout>' }] } },
+        { type: 'cost-state' },
+      ]
+        .map((l) => JSON.stringify(l))
+        .join('\n') + '\n',
+    );
+    await start('local', { transcript_path: local });
+    await end('local', { transcript_path: local });
+    expect((await t.json('GET', '/api/sessions/local')).status).toBe(404);
+
     await start('pinned');
     t.services.sessions.update('pinned', { pinned_at: Date.now() });
     await end('pinned');

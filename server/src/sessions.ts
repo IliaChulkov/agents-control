@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename } from 'node:path';
 import type { AgentQuestion, AgentQuestionOption, SentMessage, Session, SessionKind, SessionStatus, Stage } from '../../shared/types.js';
@@ -24,13 +24,43 @@ const NO_AGENT = () => t('В этой вкладке агент не запущ�
 /** An empty session outside agterm (an IDE warmup that never sends SessionEnd) goes after this long without hooks. */
 export const EMPTY_GRACE_MS = 10 * 60_000;
 
+const LOCAL_COMMAND = /^\s*<(command-name|command-message|command-args|local-command-stdout|local-command-stderr|local-command-caveat)>/;
+
+/** Text of a transcript message, for telling a typed prompt from a local command like `/mcp`. */
+function entryText(content: unknown): string {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+  return content.map((p) => (p && typeof p === 'object' && typeof (p as { text?: unknown }).text === 'string' ? (p as { text: string }).text : '')).join('');
+}
+
+/**
+ * True when the transcript holds a real exchange: a user or assistant message. Claude Code also writes
+ * a transcript for a session where only a local command ran (`/mcp`, `/model`) and the user quit:
+ * mode, permission-mode, system/local_command and cost-state lines. Such a session has nothing to read or resume.
+ */
 function hasTranscript(path: string | null): boolean {
   if (!path) return false;
+  let text: string;
   try {
-    return statSync(path).size > 0;
+    text = readFileSync(path, 'utf8');
   } catch {
     return false;
   }
+  for (const line of text.split('\n')) {
+    if (!line.includes('"user"') && !line.includes('"assistant"')) continue;
+    let e: { type?: unknown; isMeta?: unknown; message?: { content?: unknown } };
+    try {
+      e = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (e.type === 'assistant') return true;
+    if (e.type !== 'user' || e.isMeta === true) continue;
+    const content = e.message?.content;
+    if (content === undefined) return true;
+    if (!LOCAL_COMMAND.test(entryText(content))) return true;
+  }
+  return false;
 }
 
 export interface SessionRow {

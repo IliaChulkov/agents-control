@@ -6482,6 +6482,7 @@ a.btn {
 
 .shot-viewer {
   width: calc(100% - 16px);
+  height: calc(100vh - 16px);
   height: calc(100dvh - 16px);
   max-width: none;
   max-height: none;
@@ -6500,12 +6501,15 @@ a.btn {
 
 .shot-viewer-body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   height: 100%;
 }
 
 .shot-viewer-head {
-  gap: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 8px;
   padding: 8px 12px;
   border-bottom: 1px solid var(--line);
 }
@@ -6527,8 +6531,9 @@ a.btn {
   white-space: nowrap;
 }
 
-.shot-viewer-actions {
-  flex-shrink: 0;
+.shot-viewer-close {
+  grid-column: 3;
+  grid-row: 1;
 }
 
 .shot-viewer-prev svg {
@@ -6539,6 +6544,10 @@ a.btn {
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   min-height: 0;
+}
+
+.shot-viewer-panes.can-swipe {
+  touch-action: pan-y pinch-zoom;
 }
 
 .shot-viewer-panes.is-comparing {
@@ -6589,9 +6598,52 @@ a.btn {
   .shot-row {
     grid-template-columns: 1fr;
   }
+}
+
+@media (max-width: 720px), (hover: none) and (pointer: coarse) {
+  .shot-viewer {
+    position: fixed;
+    inset: 0 auto auto 0;
+    width: 100vw;
+    width: 100dvw;
+    height: 100vh;
+    height: 100dvh;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .shot-viewer-body {
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+
+  .shot-viewer-head {
+    padding: 4px 8px 8px;
+  }
+
+  .shot-viewer-head button {
+    min-width: 44px;
+    min-height: 44px;
+  }
 
   .shot-viewer-panes.is-comparing {
     grid-template: repeat(2, minmax(0, 1fr)) / minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 480px) {
+  .shot-viewer-head {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 4px;
+  }
+
+  .shot-viewer-actions {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+
+  .shot-viewer-close {
+    grid-column: 2;
   }
 }
 

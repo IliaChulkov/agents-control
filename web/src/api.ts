@@ -142,8 +142,8 @@ export const api = {
   openArtifact: (id: string, reveal = false) => post<{ ok: true }>(`/artifacts/${enc(id)}/open`, { reveal }),
   deleteShot: (id: string) => req<void>(`/shots/${enc(id)}`, { method: 'DELETE' }),
   backlog: () => req<BacklogItem[]>('/backlog'),
-  backlogCreate: (body: { title: string; prompt?: string; cwd: string }) => post<BacklogItem>('/backlog', body),
-  backlogUpdate: (id: string, patch: { title?: string; prompt?: string; cwd?: string; launched?: boolean; cardId?: string }) =>
+  backlogCreate: (body: { title: string; prompt?: string; cwd: string; autoRun?: boolean }) => post<BacklogItem>('/backlog', body),
+  backlogUpdate: (id: string, patch: { title?: string; prompt?: string; cwd?: string; autoRun?: boolean; launched?: boolean; cardId?: string }) =>
     req<BacklogItem>(`/backlog/${enc(id)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) }),
   backlogDelete: (id: string) => req<void>(`/backlog/${enc(id)}`, { method: 'DELETE' }),
   homeCreate: (name: string, cwd: string | null) => post<HomeBoard>('/home/columns', { name, cwd }),

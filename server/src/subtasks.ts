@@ -3,6 +3,7 @@ import type { CardTask, SubtaskBrief, SubtaskResult } from '../../shared/types.j
 import type { Cards, CardRow } from './cards.js';
 import type { DB } from './db.js';
 import { badRequest, conflict } from './errors.js';
+import { readAutoRun } from './autoRun.js';
 import type { Launcher } from './launch.js';
 import type { Summarizer } from './summarizer.js';
 import type { Tasks } from './tasks.js';
@@ -156,7 +157,9 @@ export class Subtasks {
     if (kind === 'question' && b.autoclose === true) throw badRequest('autoclose is not available for questions');
     const autoclose = kind === 'task' && b.autoclose !== false;
     if (b.review != null && typeof b.review !== 'boolean') throw badRequest('review must be a boolean');
-    const review = b.review === true;
+    const autoRun = readAutoRun(b.autoRun);
+    if (autoRun && kind === 'question') throw badRequest('autoRun is not available for questions');
+    const review = b.review === true && !autoRun;
     if (review && kind === 'question') throw badRequest('review is not available for questions');
     if (review && b.agent !== 'claude') throw badRequest('review is only available for claude agents');
     const images = this.opts.uploads?.resolve(b.images) ?? [];
@@ -164,7 +167,7 @@ export class Subtasks {
     const parentTitle = this.opts.cards.titleOf(row).title;
     const prompt = subtaskPrompt({ parentTitle, extId, title, task, context, images: images.map((i) => i.path), review, kind, style: this.opts.styleRules?.() === true });
     const launched = await this.opts.launcher.start(
-      { cwd: row.cwd, agent: b.agent, model: b.model, effort: b.effort, name: `${extId} ${title}`.slice(0, 40), prompt },
+      { cwd: row.cwd, agent: b.agent, model: b.model, effort: b.effort, name: `${extId} ${title}`.slice(0, 40), prompt, autoRun },
       { env: { AGC_PARENT_SESSION: row.id, AGC_ROLE: 'worker', AGC_TASK: extId }, register: true, after: row.agterm_session_id },
     );
     const [created] = this.opts.tasks.upsertMany(row.id, row.project_id, [

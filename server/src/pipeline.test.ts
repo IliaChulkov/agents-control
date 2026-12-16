@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { getLang, setLang } from '../../shared/i18n.js';
 import type { Card, HomeBoard } from '../../shared/types.js';
 import { setup, tick } from '../test/helpers.js';
+import { autoRunInstructions } from './autoRun.js';
 import { pipelineConfig } from './config.js';
 import { pipelineNote, PIPELINE_STALE_MS, pipelineResult, pipelineView } from './pipeline.js';
 
@@ -32,6 +34,37 @@ async function turn(t: T, prompt: string, edit = true) {
 }
 
 describe('column pipeline', () => {
+  it.each(['ru', 'en'] as const)('recognizes %s auto-run instructions after a language change', async (lang) => {
+    const original = getLang();
+    try {
+      const t = await board();
+      setLang(lang);
+      const prompt = 'Task\n\n' + autoRunInstructions('claude');
+      setLang(lang === 'ru' ? 'en' : 'ru');
+      await turn(t, prompt);
+      await hook(t, 'Stop');
+      expect(await steps(t)).toBeNull();
+      expect(t.agterm.sent).toHaveLength(0);
+    } finally {
+      setLang(original);
+    }
+  });
+
+  it('does not duplicate the task checks on stop or background completion and resumes for the next prompt', async () => {
+    const t = await board();
+    await turn(t, 'Исправь фильтр\n\n' + autoRunInstructions('claude'));
+    await hook(t, 'Stop');
+    await hook(t, 'UserPromptSubmit', { prompt: '<task-notification>review ready</task-notification>' });
+    await hook(t, 'Stop');
+    await tick(8);
+    expect(await steps(t)).toBeNull();
+    expect(t.agterm.sent).toHaveLength(0);
+    await tick(2);
+    await turn(t, 'Другая задача');
+    await hook(t, 'Stop');
+    expect(await steps(t)).toBe('review:running test:pending');
+  });
+
   it('runs review, then test after a turn that changed files, and asks for attention only at the end', async () => {
     const t = await board();
     await turn(t, 'сделай фичу');

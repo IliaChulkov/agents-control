@@ -7,6 +7,7 @@ import type { Agterm } from './agterm.js';
 import type { DB } from './db.js';
 import { badRequest, conflict, notFound } from './errors.js';
 import type { GitRunner } from './git.js';
+import { autoRunInstructions, readAutoRun } from './autoRun.js';
 import { withImages, type Uploads } from './uploads.js';
 import { locale, t } from '../../shared/i18n.js';
 
@@ -43,6 +44,7 @@ interface TemplateRow {
   model: string | null;
   effort: string | null;
   worktree: number;
+  auto_run: number;
 }
 
 export function validBranch(name: string): boolean {
@@ -347,7 +349,7 @@ export class Launcher {
   }
 
   templates(): LaunchTemplate[] {
-    const rows = this.opts.db.prepare('SELECT id, column_id, name, prompt, agent, model, effort, worktree FROM launch_templates ORDER BY id').all() as TemplateRow[];
+    const rows = this.opts.db.prepare('SELECT id, column_id, name, prompt, agent, model, effort, worktree, auto_run FROM launch_templates ORDER BY id').all() as TemplateRow[];
     rows.sort((a, b) => Number(a.column_id != null) - Number(b.column_id != null) || a.name.localeCompare(b.name, locale(), { sensitivity: 'base' }) || a.id - b.id);
     return rows.map((r) => ({
       id: r.id,
@@ -358,6 +360,7 @@ export class Launcher {
       model: r.model,
       effort: r.effort,
       worktree: r.worktree === 1,
+      autoRun: r.auto_run === 1,
     }));
   }
 
@@ -376,6 +379,7 @@ export class Launcher {
     if (model && !SAFE_ID.test(model)) throw badRequest('bad model');
     const effort = str(b.effort);
     if (effort && !/^[a-z]+$/.test(effort)) throw badRequest('bad effort');
+    const autoRun = readAutoRun(b.autoRun);
     if (b.worktree != null && typeof b.worktree !== 'boolean') throw badRequest('worktree must be a boolean');
     const columnId = b.columnId == null ? null : b.columnId;
     if (columnId != null && (typeof columnId !== 'number' || !Number.isInteger(columnId))) throw badRequest('columnId must be a number or null');
@@ -386,7 +390,7 @@ export class Launcher {
       for (const r of same) db.prepare('DELETE FROM launch_templates WHERE id = ?').run(r.id);
       const n = (db.prepare('SELECT COUNT(*) AS n FROM launch_templates').get() as { n: number }).n;
       if (n >= TEMPLATES_MAX) throw badRequest(`more than ${TEMPLATES_MAX} templates, delete some first`);
-      db.prepare('INSERT INTO launch_templates (column_id, name, prompt, agent, model, effort, worktree, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(columnId, name, prompt, agent, model, effort, b.worktree === true ? 1 : 0, now);
+      db.prepare('INSERT INTO launch_templates (column_id, name, prompt, agent, model, effort, worktree, auto_run, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(columnId, name, prompt, agent, model, effort, b.worktree === true ? 1 : 0, Number(autoRun), now);
     })();
     return this.templates();
   }
@@ -480,7 +484,10 @@ export class Launcher {
     if (name && name.length > NAME_MAX) throw badRequest(`name is longer than ${NAME_MAX}`);
     const prompt = str(b.prompt);
     if (prompt && prompt.length > PROMPT_MAX) throw badRequest(`prompt is longer than ${PROMPT_MAX}`);
+    const autoRun = readAutoRun(b.autoRun);
     if (b.worktree != null && typeof b.worktree !== 'boolean') throw badRequest('worktree must be a boolean');
+    const task = extra.images?.length ? withImages(prompt ?? '', extra.images) : prompt;
+    if (autoRun && !task) throw badRequest('autoRun requires a prompt or images');
     const branch = str(b.branch);
     if (branch && !b.worktree) throw badRequest('branch is only for worktree');
     if (branch && !validBranch(branch)) throw badRequest('worktree: bad branch name');
@@ -489,7 +496,7 @@ export class Launcher {
     if (tree) cwd = tree.cwd;
     const preamble = Object.entries(extra.env ?? {}).map(([k, v]) => `export ${k}=${shq(v)}`);
     if (extra.register) preamble.push(`"$HOME/.agents-control/bin/agc" child-register >/dev/null 2>&1`);
-    const command = agentCommand(kind, model, effort, extra.images?.length ? withImages(prompt ?? '', extra.images) : prompt, preamble);
+    const command = agentCommand(kind, model, effort, autoRun ? `${task}\n\n${autoRunInstructions(kind)}` : task, preamble);
     const tabName = name ?? `${tabPrefix(kind)} ${basename(cwd)}`;
     let agtermSessionId: string;
     try {

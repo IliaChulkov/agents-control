@@ -380,6 +380,10 @@ export const MIGRATIONS: Migration[] = [
       )
     `);
   },
+  (db) => {
+    addColumn(db, 'launch_templates', 'auto_run', 'INTEGER NOT NULL DEFAULT 0');
+    addColumn(db, 'backlog', 'auto_run', 'INTEGER NOT NULL DEFAULT 0');
+  },
 ];
 
 function createReviewTables(db: DB): void {

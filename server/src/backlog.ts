@@ -7,6 +7,7 @@ import type { DB } from './db.js';
 import { badRequest, notFound } from './errors.js';
 import { expandHome, tildify } from './launch.js';
 import type { Projects } from './projects.js';
+import { readAutoRun } from './autoRun.js';
 import { callerInput, type Sessions } from './sessions.js';
 
 export const BACKLOG_TITLE_MAX = 120;
@@ -17,6 +18,7 @@ interface BacklogRow {
   id: string;
   title: string;
   prompt: string;
+  auto_run: number;
   cwd: string;
   project_path: string | null;
   source_session_id: string | null;
@@ -61,6 +63,7 @@ export class Backlog {
       id: r.id,
       title: r.title,
       prompt: r.prompt,
+      autoRun: r.auto_run === 1,
       cwd: r.cwd,
       projectPath: r.project_path,
       sourceId: source ? r.source_session_id : null,
@@ -113,6 +116,7 @@ export class Backlog {
     if (!isObject(body)) throw badRequest('body must be an object');
     const t = title(body.title);
     const p = prompt(body.prompt);
+    const autoRun = readAutoRun(body.autoRun);
     const resolveInput = callerInput(body);
     const hasCaller = resolveInput.claudeSessionId || resolveInput.agtermSessionId || resolveInput.cwd;
     const { sessionId } = hasCaller ? await this.sessions.resolve(resolveInput).catch(() => ({ sessionId: null })) : { sessionId: null };
@@ -123,20 +127,20 @@ export class Backlog {
     do id = randomBytes(6).toString('base64url').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8);
     while (id.length < 6 || this.db.prepare('SELECT 1 FROM backlog WHERE id = ?').get(id));
     this.db
-      .prepare(`INSERT INTO backlog (id, title, prompt, cwd, project_path, source_session_id, state, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'open', ?, ?)`)
-      .run(id, t, p, where.cwd, where.projectPath, sessionId, now, now);
+      .prepare(`INSERT INTO backlog (id, title, prompt, auto_run, cwd, project_path, source_session_id, state, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)`)
+      .run(id, t, p, Number(autoRun), where.cwd, where.projectPath, sessionId, now, now);
     this.changed();
     return this.toItem(this.row(id));
   }
 
   async update(id: string, body: unknown, now = Date.now()): Promise<BacklogItem> {
     if (!isObject(body)) throw badRequest('body must be an object');
-    const r = this.row(id);
-    const next = { ...r };
+    const where = body.cwd === undefined ? null : await this.folder(body.cwd);
+    const next = this.row(id);
     if (body.title !== undefined) next.title = title(body.title);
+    if (body.autoRun !== undefined) next.auto_run = Number(readAutoRun(body.autoRun));
     if (body.prompt !== undefined) next.prompt = prompt(body.prompt);
-    if (body.cwd !== undefined) {
-      const where = await this.folder(body.cwd);
+    if (where) {
       next.cwd = where.cwd;
       next.project_path = where.projectPath;
     }
@@ -147,8 +151,8 @@ export class Backlog {
       next.card_id = body.cardId;
     }
     this.db
-      .prepare('UPDATE backlog SET title = ?, prompt = ?, cwd = ?, project_path = ?, state = ?, card_id = ?, updated_at = ? WHERE id = ?')
-      .run(next.title, next.prompt, next.cwd, next.project_path, next.state, next.card_id, now, id);
+      .prepare('UPDATE backlog SET title = ?, prompt = ?, auto_run = ?, cwd = ?, project_path = ?, state = ?, card_id = ?, updated_at = ? WHERE id = ?')
+      .run(next.title, next.prompt, next.auto_run, next.cwd, next.project_path, next.state, next.card_id, Math.max(next.updated_at, now), id);
     this.changed();
     return this.toItem(this.row(id));
   }

@@ -157,6 +157,15 @@ describe('subtasks', () => {
     const [plain, reviewed] = t.agterm.created.map((c) => c.command);
     expect(plain).not.toContain('/ag-review');
     expect(reviewed).toContain('/ag-review');
+    const run = (data: Record<string, unknown>) => t.json<SubtaskResult>('POST', '/api/cards/p1/subtasks', { ...base, title: 'Автовыполнение', autoRun: true, ...data });
+    expect((await run({ kind: 'question' })).status).toBe(400);
+    expect((await run({ autoRun: 1 })).status).toBe(400);
+    const both = await run({ review: true });
+    expect(both.body.launch.command.match(/ag-review/g)).toHaveLength(1);
+    expect(both.body.launch.command).toContain('/ag-review --auto');
+    const codex = await run({ agent: 'codex' });
+    expect(codex.body.launch.command).toContain('$ag-review --auto');
+    expect(codex.body.launch.command).toContain('--state done');
   });
 
   it('asks for UI screenshots and the writing style only when the style rules are installed', async () => {

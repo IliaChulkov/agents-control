@@ -1,4 +1,5 @@
 import type { CardPipeline, PipelineKind, PipelineStepState } from '../../shared/types.js';
+import { isAutoRunPrompt } from './autoRun.js';
 import type { DB } from './db.js';
 import type { Home } from './home.js';
 import type { SessionRow, Sessions } from './sessions.js';
@@ -176,7 +177,7 @@ export class Pipeline {
         return;
       }
       if (!running) {
-        const manual = this.isCheck(prompt);
+        const manual = this.isCheck(prompt) || isAutoRunPrompt(prompt, row.agent);
         if (manual) this.sessions.update(id, { pipeline: JSON.stringify({ status: 'done', steps: [], startedAt: now, finishedAt: now, sentAt: null, at: now, manual: true } satisfies Stored) });
         else if (p?.manual) this.sessions.update(id, { pipeline: JSON.stringify({ ...p, manual: false } satisfies Stored) });
         return;

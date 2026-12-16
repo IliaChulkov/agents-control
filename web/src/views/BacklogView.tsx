@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router';
 import { autoColumn } from '../../../shared/home.ts';
 import type { BacklogItem, HomeColumn } from '../../../shared/types.ts';
 import { ApiError, api } from '../api.ts';
+import { AutoRunCheck } from '../components/AutoRunCheck.tsx';
 import { LaunchForm, cachedLaunchOptions, loadLaunchOptions } from '../components/LaunchForm.tsx';
 import { TicketTitle } from '../components/TicketTitle.tsx';
 import { clock, relTime } from '../format.ts';
@@ -16,6 +17,7 @@ const NO_COLUMN = t('Без колонки');
 
 function ItemForm({ item, onDone }: { item?: BacklogItem; onDone: () => void }) {
   const [title, setTitle] = useState(item?.title ?? '');
+  const [autoRun, setAutoRun] = useState(item?.autoRun ?? false);
   const [prompt, setPrompt] = useState(item?.prompt ?? '');
   const [cwd, setCwd] = useState(item?.cwd ?? cachedLaunchOptions()?.defaults.cwd ?? '');
   const [dirs, setDirs] = useState<string[]>(cachedLaunchOptions()?.dirs ?? []);
@@ -44,8 +46,9 @@ function ItemForm({ item, onDone }: { item?: BacklogItem; onDone: () => void }) 
     setBusy(true);
     setError(null);
     try {
-      if (item) await api.backlogUpdate(item.id, { title: title.trim(), prompt: prompt.trim(), cwd: cwd.trim() });
-      else await api.backlogCreate({ title: title.trim(), prompt: prompt.trim(), cwd: cwd.trim() });
+      const values = { title: title.trim(), prompt: prompt.trim(), cwd: cwd.trim(), autoRun };
+      if (item) await api.backlogUpdate(item.id, values);
+      else await api.backlogCreate(values);
       onDone();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : t('Не удалось сохранить'));
@@ -81,6 +84,7 @@ function ItemForm({ item, onDone }: { item?: BacklogItem; onDone: () => void }) 
           <option key={d} value={d} />
         ))}
       </datalist>
+      <AutoRunCheck checked={autoRun} onChange={setAutoRun} testid="backlog-auto-run" />
       <div className="bl-form-foot">
         <span className="sub">{t('⌘Enter сохраняет, Esc закрывает')}</span>
         <button type="button" className="btn btn-sm" onClick={onDone}>
@@ -257,7 +261,7 @@ export function BacklogView() {
       {launch && (
         <LaunchForm
           onClose={() => setLaunch(null)}
-          initial={{ cwd: launch.cwd, prompt: launch.prompt || launch.title, name: launch.title, onLaunched: markLaunched(launch) }}
+          initial={{ cwd: launch.cwd, prompt: launch.prompt || launch.title, name: launch.title, autoRun: launch.autoRun, onLaunched: markLaunched(launch) }}
         />
       )}
     </div>

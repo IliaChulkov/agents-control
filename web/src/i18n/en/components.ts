@@ -357,7 +357,11 @@ const dict: Record<string, string> = {
   'Название шаблона': 'Template name',
   'только для колонки «{name}»': 'only for the column "{name}"',
   'Сохранить': 'Save',
-  'в шаблон попадут задача, агент, модель, effort и галочка worktree': 'the template keeps the task, agent, model, effort and the worktree checkbox',
+  'Автовыполнение': 'Auto-run',
+  'Тестирование → ag-review → повторное тестирование, если были правки': 'Test → ag-review → retest if the review led to changes',
+  'входит в автовыполнение': 'included in auto-run',
+  'Для автовыполнения опиши задачу или прикрепи скриншот': 'Describe the task or attach a screenshot to use auto-run',
+  'в шаблон попадут задача, агент, модель, effort, worktree и автовыполнение': 'the template keeps the task, agent, model, effort, worktree and auto-run settings',
 
   // Subtask form
   'Сформулируй вопрос': 'Write the question',

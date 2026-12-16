@@ -148,6 +148,22 @@ function expectReopenIsNoop(db: DB, file: string): void {
 }
 
 describe('db schema', () => {
+  it('keeps existing task and template prompts with auto-run off when upgrading version 28', () => {
+    const file = tmpFile();
+    const old = new Database(file);
+    migrate(old, 28);
+    old.exec(`
+      INSERT INTO launch_templates (name, prompt, created_at) VALUES ('template', 'Do this', 1);
+      INSERT INTO backlog (id, title, prompt, cwd, created_at, updated_at) VALUES ('a', 'Task', 'Do this', '/w', 1, 1);
+    `);
+    old.close();
+    const db = openDb(file);
+    for (const table of ['launch_templates', 'backlog']) {
+      expect(db.prepare(`SELECT prompt, auto_run FROM ${table}`).all()).toEqual([{ prompt: 'Do this', auto_run: 0 }]);
+    }
+    expectReopenIsNoop(db, file);
+  });
+
   it.each([23, 24])('keeps terminals and restores missing review tables at version %i', (v) => {
     const file = tmpFile();
     const old = new Database(file);
@@ -242,13 +258,16 @@ describe('db schema', () => {
       INSERT INTO agterm_dupes (agterm_session_id, pane, session_id, seen_at) VALUES ('tab', 'left', 's1', 9);
     `);
     expect(version(old)).toBe(ISSUE_STEP);
-    const schemaOf = (d: DB) => (d.prepare(`SELECT type, name, sql FROM sqlite_master ORDER BY type, name`).all() as { name: string }[]).filter((r) => r.name !== 'messages');
+    const schemaOf = (d: DB) => d.prepare(`SELECT type, name, sql FROM sqlite_master ORDER BY type, name`).all();
     const schema = schemaOf(old);
+    migrate(old, ISSUE_STEP + 1);
+    expect(schemaOf(old)).toEqual(schema);
     old.close();
 
     const db = openDb(file);
     expect(version(db)).toBe(SCHEMA_VERSION);
-    expect(schemaOf(db)).toEqual(schema);
+    expect(columns(db, 'backlog')).toContain('auto_run');
+    expect(columns(db, 'launch_templates')).toContain('auto_run');
     expect(columns(db, 'messages')).toContain('origin');
     expect(db.prepare('SELECT id, issue_id, kb_requested_at, kb_updated_at, quiet_resume_at FROM sessions').all()).toEqual([{ id: 's1', issue_id: 'ABC-1', kb_requested_at: 5, kb_updated_at: 7, quiet_resume_at: 9 }]);
     expect(db.prepare('SELECT * FROM agterm_dupes').all()).toEqual([{ agterm_session_id: 'tab', pane: 'left', session_id: 's1', seen_at: 9 }]);

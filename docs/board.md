@@ -93,9 +93,13 @@ The settings of a project column (the pencil) have the checkboxes "review" and "
 
 ## Worktrees and launch templates
 
+Enable Auto-run for a new session, a backlog task or a subtask. It is off by default. Describe the task or attach a screenshot to start. A backlog task with no description uses its title.
+
+The board adds instructions to the first message. After implementation the agent checks the changed scenarios, runs the relevant project tests, runs `ag-review --auto` and handles findings. It repeats the tests only if task files changed during review. It reports results and any checks it could not complete. Auto-run includes the subtask review. Claude column checks skip this request and resume with the next ordinary message.
+
 The new session form has the checkbox "in a new worktree". The service runs `git worktree add` next to the repo: the folder is `<repo>-<branch>`, the branch is new from `HEAD` of the chosen folder or an existing one. Without a name the branch is called `agc/<month-day>-<time>`. The agent starts in the same subfolder of the new worktree. This way two agents in one repo do not disturb each other. The card goes to the column of its repo as before. The service does not delete the worktree: use `git worktree remove <folder>`.
 
-"Save as template" stores the task, the agent, the model, the effort and the worktree checkbox under a name. A template is common, or only for the column from which the form was opened. A template chip in the form fills all fields. "delete template" removes the chosen one.
+"Save as template" stores the task, the agent, the model, the effort, worktree and auto-run settings under a name. A template is common, or only for the column from which the form was opened. A template chip in the form fills all fields. "delete template" removes the chosen one.
 
 ## Subtasks
 

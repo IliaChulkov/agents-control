@@ -3,6 +3,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 're
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { LaunchAgent, LaunchOptions, LaunchTemplate } from '../../../shared/types.ts';
 import { useNavigate } from 'react-router';
+import { AutoRunCheck } from './AutoRunCheck.tsx';
 import { ApiError, api } from '../api.ts';
 import { useArmed } from '../hooks.ts';
 import { useAppState } from '../store.ts';
@@ -174,6 +175,7 @@ export interface LaunchInitial {
   cwd: string;
   prompt: string;
   name: string;
+  autoRun?: boolean;
   onLaunched?: (cardId: string | null) => void;
 }
 
@@ -189,6 +191,7 @@ export function LaunchForm({ onClose, column, initial, quick = false }: { onClos
   const [effort, setEffort] = useState(() => initialChoice(cached).effort);
   const [name, setName] = useState(initial?.name.slice(0, 40) ?? '');
   const [prompt, setPrompt] = useState(initial?.prompt ?? '');
+  const [autoRun, setAutoRun] = useState(initial?.autoRun ?? false);
   const [worktree, setWorktree] = useState(false);
   const [branch, setBranch] = useState('');
   const [tplId, setTplId] = useState<number | null>(null);
@@ -283,6 +286,7 @@ export function LaunchForm({ onClose, column, initial, quick = false }: { onClos
     setTplId(t.id);
     setPrompt(t.prompt);
     setWorktree(t.worktree);
+    setAutoRun(t.autoRun);
     const a = t.agent && (opts?.agents[t.agent]?.models.length || opts?.agents[t.agent]?.cliDefault) ? t.agent : agent;
     const o = opts?.agents[a];
     if (a !== agent) setAgent(a);
@@ -300,7 +304,7 @@ export function LaunchForm({ onClose, column, initial, quick = false }: { onClos
     setError(null);
     try {
       const choice = launchChoice(opts, agent, model, effort);
-      const list = await api.saveTemplate({ name: title, prompt: prompt.trim(), agent, model: choice.model || null, effort: choice.effort || null, worktree, columnId: tplColumn && column ? column.id : null });
+      const list = await api.saveTemplate({ name: title, prompt: prompt.trim(), agent, model: choice.model || null, effort: choice.effort || null, worktree, autoRun, columnId: tplColumn && column ? column.id : null });
       setTemplates(list);
       setTplId(list.find((t) => t.name.toLowerCase() === title.toLowerCase() && t.columnId === (tplColumn && column ? column.id : null))?.id ?? null);
       setTplName(null);
@@ -385,6 +389,11 @@ export function LaunchForm({ onClose, column, initial, quick = false }: { onClos
       setError(t('Картинка еще загружается, секунду'));
       return;
     }
+    if (autoRun && !prompt.trim() && !att.ids.length) {
+      setError(t('Для автовыполнения опиши задачу или прикрепи скриншот'));
+      promptRef.current?.focus();
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -396,6 +405,7 @@ export function LaunchForm({ onClose, column, initial, quick = false }: { onClos
         ...(prompt.trim() ? { prompt: prompt.trim() } : {}),
         ...(att.ids.length ? { images: att.ids } : {}),
         ...(column ? { columnId: column.id } : {}),
+        ...(autoRun ? { autoRun } : {}),
         ...(worktree ? { worktree: true, ...(branch.trim() ? { branch: branch.trim() } : {}) } : {}),
       });
       setLaunched({ tab: r.agtermSessionId, agent: r.agent, name: r.name });
@@ -489,7 +499,7 @@ export function LaunchForm({ onClose, column, initial, quick = false }: { onClos
                       className={tpl.id === tplId ? 'fchip is-on' : 'fchip'}
                       aria-pressed={tpl.id === tplId}
                       onClick={() => applyTemplate(tpl)}
-                      title={[tpl.columnId != null ? t('шаблон этой колонки') : t('общий шаблон'), tpl.worktree ? t('в новом worktree') : '', tpl.prompt].filter(Boolean).join('\n')}
+                      title={[tpl.columnId != null ? t('шаблон этой колонки') : t('общий шаблон'), tpl.worktree ? t('в новом worktree') : '', tpl.autoRun ? t('Автовыполнение') : '', tpl.prompt].filter(Boolean).join('\n')}
                       data-testid={`launch-template-${tpl.id}`}
                     >
                       {tpl.name}
@@ -598,6 +608,10 @@ export function LaunchForm({ onClose, column, initial, quick = false }: { onClos
               />
             </div>
             <div className="lf-row">
+              <span className="lf-label" />
+              <AutoRunCheck checked={autoRun} onChange={setAutoRun} testid="launch-auto-run" />
+            </div>
+            <div className="lf-row">
               <span className="lf-label">Worktree</span>
               <div className="lf-wt">
                 <label className="pb-set-check" title={t('git worktree add: отдельная папка и ветка, чтобы агенты в одном репо не мешали друг другу')}>
@@ -685,7 +699,7 @@ export function LaunchForm({ onClose, column, initial, quick = false }: { onClos
                   <button type="button" className="btn btn-sm" onClick={() => setTplName(null)}>
                     {t('Отмена')}
                   </button>
-                  <span className="sub">{t('в шаблон попадут задача, агент, модель, effort и галочка worktree')}</span>
+                  <span className="sub">{t('в шаблон попадут задача, агент, модель, effort, worktree и автовыполнение')}</span>
                 </>
               )}
             </div>

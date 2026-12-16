@@ -142,6 +142,16 @@ export const EN: Record<string, string> = {
   'Контекст родительской задачи:': 'Context of the parent task:',
   'Подзадача {id}: {title}': 'Subtask {id}: {title}',
   'Скриншоты от пользователя, открой и посмотри их перед работой:': 'Screenshots from the user, open and look at them before you start:',
+  'Автовыполнение включено только для этой задачи. После реализации выполни шаги по порядку, прежде чем отмечать задачу готовой.':
+    'Auto-run applies only to this task. After implementation, complete these steps in order before marking the task done.',
+  '1. Протестируй изменённые сценарии и запусти подходящие тесты проекта. Исправь найденные ошибки и проверь исправления.':
+    '1. Test the changed scenarios and run the relevant project tests. Fix any bugs you find and verify the fixes.',
+  '2. Запусти скилл `{review}` для изменений этой задачи. Дождись результата, проверь замечания и исправь подтверждённые ошибки.':
+    '2. Run the `{review}` skill on the changes for this task. Wait for the result, validate the findings and fix confirmed bugs.',
+  '3. Только если при разборе ревью изменились файлы задачи, повтори тестирование из шага 1 на итоговой версии. Не запускай ревью повторно.':
+    '3. Only if task files changed while addressing the review, repeat the tests from step 1 on the final version. Do not run another review.',
+  'Сообщи результаты тестов и ревью. Если какой-то шаг выполнить не удалось, укажи причину и не отмечай задачу готовой.':
+    'Report the test and review results. If any step could not be completed, explain why and do not mark the task done.',
   'Ревью включено. Когда основная работа сделана, НЕ отмечай подзадачу готовой сразу: запусти скилл `/ag-review --raw` в этой вкладке, проверь замечания, исправь реальные баги тут же и только потом отметь подзадачу.':
     'Review is on. When the main work is done, do NOT mark the subtask done at once: run the skill `/ag-review --raw` in this tab, check the comments, fix the real bugs right here, and only then mark the subtask.',
   'Если правишь UI: до правки сохрани PNG доступным браузерным инструментом, например Chrome DevTools MCP (take_screenshot с filePath) или Claude in Chrome (save_to_disk). Прикрепи его командой ~/.agents-control/bin/agc shot add <png> --before --label "<экран>". После правки сними тот же экран и прикрепи с --after и тем же --label.':

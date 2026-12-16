@@ -23,6 +23,29 @@ function fakeHome() {
 }
 
 describe('launch', () => {
+  it.each([['claude', '/'], ['codex', '$']])('gives %s one ordered auto-run sequence only on request', async (agent, prefix) => {
+    const t = setup(fakeHome());
+    const launch = (autoRun?: unknown, prompt = 'Проверь фильтры') => t.json<LaunchResult>('POST', '/api/launch', { cwd: '~', agent, prompt, autoRun });
+    const normal = await launch();
+    expect(normal.status).toBe(200);
+    expect(normal.body.command).not.toContain('ag-review');
+    expect((await launch(false)).body.command).toBe(normal.body.command);
+    expect((await launch('true')).status).toBe(400);
+    expect((await launch(true, '  ')).status).toBe(400);
+    const result = await launch(true);
+    expect(result.status).toBe(200);
+    const command = result.body.command;
+    expect(command).toContain('Проверь фильтры');
+    expect(command.match(/ag-review/g)).toHaveLength(1);
+    const start = command.indexOf('1. Протестируй');
+    const review = command.indexOf(prefix + 'ag-review --auto');
+    const repeat = command.indexOf('3. Только если при разборе ревью изменились файлы задачи');
+    expect(start).toBeGreaterThan(0);
+    expect(review).toBeGreaterThan(start);
+    expect(repeat).toBeGreaterThan(review);
+    expect(t.agterm.created.at(-1)?.command).toBe(command);
+  });
+
   it('quotes commands so the shell gets the exact argv', () => {
     expect(shq(`it's`)).toBe(`'it'\\''s'`);
     const cmd = agentCommand('claude', 'claude-opus-5-5', 'high', `сделай 'это' && rm -rf $HOME`);

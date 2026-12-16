@@ -115,9 +115,9 @@ describe('launch templates', () => {
     const options = async () => (await t.json<LaunchOptions>('GET', '/api/launch/options')).body.templates;
     expect(await options()).toEqual([]);
 
-    const a = await t.json<LaunchTemplate[]>('POST', '/api/launch/templates', { name: '  Баг   фикс ', prompt: ' Почини баг: ', agent: 'claude', model: 'claude-sonnet-5-5', effort: 'high', worktree: true });
+    const a = await t.json<LaunchTemplate[]>('POST', '/api/launch/templates', { name: '  Баг   фикс ', prompt: ' Почини баг: ', agent: 'claude', model: 'claude-sonnet-5-5', effort: 'high', worktree: true, autoRun: true });
     expect(a.status).toBe(200);
-    expect(a.body).toEqual([{ id: expect.any(Number), columnId: null, name: 'Баг фикс', prompt: 'Почини баг:', agent: 'claude', model: 'claude-sonnet-5-5', effort: 'high', worktree: true }]);
+    expect(a.body).toEqual([{ id: expect.any(Number), columnId: null, name: 'Баг фикс', prompt: 'Почини баг:', agent: 'claude', model: 'claude-sonnet-5-5', effort: 'high', worktree: true, autoRun: true }]);
 
     await t.json('POST', '/api/launch/templates', { name: 'Ревью PR', prompt: '/code-review', columnId: col.id });
     const again = await t.json<LaunchTemplate[]>('POST', '/api/launch/templates', { name: 'баг фикс', prompt: 'Новый текст' });
@@ -126,6 +126,7 @@ describe('launch templates', () => {
       ['Ревью PR', col.id, '/code-review', false, null],
     ]);
     expect(await options()).toEqual(again.body);
+    expect(again.body.every((tpl) => !tpl.autoRun)).toBe(true);
 
     const status = async (b: unknown) => (await t.json('POST', '/api/launch/templates', b)).status;
     expect(await status({ prompt: 'x' })).toBe(400);
@@ -133,6 +134,7 @@ describe('launch templates', () => {
     expect(await status({ name: 'a', agent: 'gemini' })).toBe(400);
     expect(await status({ name: 'a', model: 'x; rm' })).toBe(400);
     expect(await status({ name: 'a', worktree: 1 })).toBe(400);
+    expect(await status({ name: 'a', autoRun: 1 })).toBe(400);
     expect(await status({ name: 'a', columnId: 999 })).toBe(404);
 
     expect((await t.json('DELETE', '/api/launch/templates/abc')).status).toBe(404);

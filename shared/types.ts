@@ -362,6 +362,7 @@ export interface LaunchTemplate {
   model: string | null;
   effort: string | null;
   worktree: boolean;
+  autoRun: boolean;
 }
 
 export interface LaunchTemplateRequest {
@@ -372,6 +373,7 @@ export interface LaunchTemplateRequest {
   effort?: string | null;
   worktree?: boolean;
   columnId?: number | null;
+  autoRun?: boolean;
 }
 
 export interface LaunchPickResult {
@@ -390,6 +392,7 @@ export interface LaunchRequest {
   columnId?: number;
   worktree?: boolean;
   branch?: string;
+  autoRun?: boolean;
 }
 
 export interface LaunchResult {
@@ -420,6 +423,7 @@ export interface SubtaskRequest {
   review?: boolean;
   images?: string[];
   kind?: 'task' | 'question';
+  autoRun?: boolean;
 }
 
 export interface SubtaskResult {
@@ -831,6 +835,7 @@ export interface BacklogItem {
   cardId: string | null;
   createdAt: number;
   updatedAt: number;
+  autoRun: boolean;
 }
 
 export type PrereviewSeverity = 'HIGH' | 'MEDIUM' | 'LOW';

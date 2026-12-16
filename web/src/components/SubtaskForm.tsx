@@ -4,6 +4,7 @@ import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { LaunchAgent, LaunchOptions } from '../../../shared/types.ts';
 import { ApiError, api } from '../api.ts';
 import { showToast } from '../toast.ts';
+import { AutoRunCheck } from './AutoRunCheck.tsx';
 import { AttachButton, AttachStrip, useImageAttach } from './ImageAttach.tsx';
 import { defaultEffort, defaultModel, launchChoice, modelChips, needsEffort } from '../launchModel.ts';
 import { ChipGroup, PROMPT_HINT, QUICK_HINT, agentChips, cachedLaunchOptions, initialChoice, jumpToPrompt, effortChips, loadLaunchOptions, quickPick } from './LaunchForm.tsx';
@@ -18,6 +19,7 @@ export function SubtaskForm({ cardId, onDone, kind = 'task' }: { cardId: string;
   const [task, setTask] = useState('');
   const [context, setContext] = useState('');
   const [autoclose, setAutoclose] = useState(true);
+  const [autoRun, setAutoRun] = useState(false);
   const [review, setReview] = useState(false);
   const [briefState, setBriefState] = useState<'loading' | 'summary' | 'fallback' | 'error'>('loading');
   const [briefAt, setBriefAt] = useState<number | null>(null);
@@ -104,7 +106,8 @@ export function SubtaskForm({ cardId, onDone, kind = 'task' }: { cardId: string;
         agent,
         ...(useCodexDefaults ? {} : launchChoice(opts, agent, model, effort)),
         ...(isQuestion ? { kind: 'question' as const, autoclose: false } : { autoclose }),
-        ...(!isQuestion && review && agent === 'claude' ? { review: true } : {}),
+        ...(!isQuestion && autoRun ? { autoRun } : {}),
+        ...(!isQuestion && !autoRun && review && agent === 'claude' ? { review: true } : {}),
         ...(task.trim() ? { task: task.trim() } : {}),
         ...(context.trim() ? { context: context.trim() } : {}),
         ...(att.ids.length ? { images: att.ids } : {}),
@@ -279,10 +282,14 @@ export function SubtaskForm({ cardId, onDone, kind = 'task' }: { cardId: string;
           </div>
           <div className="lf-row">
             <span className="lf-label" />
+            <AutoRunCheck checked={autoRun} onChange={setAutoRun} testid="subtask-auto-run" />
+          </div>
+          <div className="lf-row">
+            <span className="lf-label" />
             <label className="sf-check">
-              <input type="checkbox" checked={review && agent === 'claude'} disabled={agent !== 'claude'} onChange={(e) => setReview(e.target.checked)} data-testid="subtask-review" />
+              <input type="checkbox" checked={autoRun || (review && agent === 'claude')} disabled={autoRun || agent !== 'claude'} onChange={(e) => setReview(e.target.checked)} data-testid="subtask-review" />
               <span>{t('Ревью')}</span>
-              <span className="sub">{agent === 'claude' ? t('после работы агент сам запустит /ag-review и исправит найденные баги в этой же подзадаче') : t('только для Claude Code')}</span>
+              <span className="sub">{autoRun ? t('входит в автовыполнение') : agent === 'claude' ? t('после работы агент сам запустит /ag-review и исправит найденные баги в этой же подзадаче') : t('только для Claude Code')}</span>
             </label>
           </div>
         </>

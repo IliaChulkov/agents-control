@@ -6,6 +6,30 @@ import type { BacklogItem, StreamEvent } from '../../shared/types.js';
 import { setup } from '../test/helpers.js';
 
 describe('backlog', () => {
+  it('preserves a concurrent auto-run change while resolving the new folder', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'agc-backlog-'));
+    mkdirSync(join(home, 'app'));
+    const { backlog } = setup({ home }).services;
+    const { id } = await backlog.create({ title: 'Task', cwd: '~' }, 100);
+    const move = backlog.update(id, { cwd: '~/app' }, 200);
+    await backlog.update(id, { autoRun: true }, 300);
+    expect(await move).toMatchObject({ cwd: '~/app', autoRun: true, updatedAt: 300 });
+    expect(backlog.list()[0]).toMatchObject({ cwd: '~/app', autoRun: true, updatedAt: 300 });
+  });
+
+  it('keeps auto-run when editing the task and allows turning it off', async () => {
+    const t = setup();
+    const create = (autoRun?: unknown) => t.json<BacklogItem>('POST', '/api/backlog', { title: 'Test', cwd: tmpdir(), autoRun });
+    expect((await create()).body.autoRun).toBe(false);
+    expect((await create('yes')).status).toBe(400);
+    const { body } = await create(true);
+    expect(body.autoRun).toBe(true);
+    const patch = (data: object) => t.json<BacklogItem>('PATCH', '/api/backlog/' + body.id, data);
+    expect((await patch({ title: 'Test 2' })).body.autoRun).toBe(true);
+    expect((await patch({ autoRun: 0 })).status).toBe(400);
+    expect((await patch({ autoRun: false })).body.autoRun).toBe(false);
+  });
+
   it('puts a task aside from an agent session, edits, launches and deletes it', async () => {
     const home = mkdtempSync(join(tmpdir(), 'agc-backlog-'));
     const repo = join(home, 'git', 'web');

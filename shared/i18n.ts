@@ -43,8 +43,8 @@ function fill(s: string, vars?: Record<string, string | number>): string {
  * Translates an interface string. `ru` is the Russian text and the dictionary key, `{name}` placeholders
  * are filled from `vars`. A text without a translation stays Russian.
  */
-export function t(ru: string, vars?: Record<string, string | number>): string {
-  if (current === 'ru') return fill(ru, vars);
+export function t(ru: string, vars?: Record<string, string | number>, lang: Lang = current): string {
+  if (lang === 'ru') return fill(ru, vars);
   const en = english.get(ru);
   if (en === undefined) missing.add(ru);
   return fill(en ?? ru, vars);

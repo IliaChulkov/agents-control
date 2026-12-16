@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { setup } from '../test/helpers.js';
 import { AgtermWatcher, parseTrees } from './agterm.js';
-import { matchCodexProcesses } from './codex.js';
+import { matchCodexProcesses, matchSharedCodexLaunches } from './codex.js';
 import { ChatLog, loadChatLog } from './chat.js';
 import { shellCommand } from './launch.js';
 import { listCodexSkills } from './slashcommands.js';
@@ -212,9 +212,65 @@ describe('Codex cards', () => {
     const path = `/codex/sessions/2026/rollout-a-${id}.jsonl`;
     const files = `p5\nn${path}\nn${path.replace('01234567', '87654321')}`;
     panes[0].argv = [host, '/bin/codex', 'resume', id].filter(Boolean);
-    const matches = matchCodexProcesses(panes, files, '5 5 0 /bin/codex app-server --listen unix://', '5 /bin/codex app-server --listen unix://', '/codex');
+    const { matches } = matchCodexProcesses(panes, files, '5 5 0 /bin/codex app-server --listen unix://', '5 /bin/codex app-server --listen unix://', '/codex');
     expect([...matches]).toEqual([[panes[0], new Set([path])]]);
-    expect(matchCodexProcesses(panes, files, '', '5 /bin/codex exec', '/codex').size).toBe(0);
+    expect(matchCodexProcesses(panes, files, '', '5 /bin/codex exec', '/codex').matches.size).toBe(0);
+  });
+
+  it('links a new Codex tab to its shared rollout only when the launch matches uniquely', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'agc-codex-shared-'));
+    try {
+      const [pane, other] = snapshot().panes;
+      pane.argv = ['/bin/codex', '--', 'Проверь код'];
+      other.argv = [...pane.argv];
+      const path = join(dir, 'sessions', 'rollout-a-01234567-89ab-cdef-0123-456789abcdef.jsonl');
+      await mkdir(join(dir, 'sessions'));
+      const rollout = async (file: string, cwd: string, prompt: string, createdAt = 1200) => {
+        await writeFile(file, JSON.stringify({
+          type: 'session_meta',
+          payload: { cwd, originator: 'codex-tui', source: 'vscode', timestamp: new Date(createdAt).toISOString() },
+        }) + '\n' + item({ type: 'UserMessage', content: [{ type: 'text', text: prompt }] }));
+      };
+      await rollout(path, pane.cwd, 'Проверь код');
+      await rollout(path.replace('rollout-a', 'rollout-b'), '/other', 'Проверь код');
+      await rollout(path.replace('rollout-a', 'rollout-c'), pane.cwd, 'Другой запрос');
+      await rollout(path.replace('rollout-a', 'rollout-d'), pane.cwd, 'Проверь код', 900);
+      const files = 'p5\n' + ['a', 'b', 'c', 'd'].map((suffix) => 'n' + path.replace('rollout-a', 'rollout-' + suffix)).join('\n');
+      const appServer = '5 /bin/codex app-server --listen unix://';
+      const ps = '6 6 6 /bin/codex -- Проверь код AGTERM_SESSION_ID=TAB-A AGTERM_PANE=left';
+      const commands = appServer + '\n6 /bin/codex -- Проверь код';
+      const { matches, foreground, shared } = matchCodexProcesses([pane, other], files, ps, commands, dir);
+      const started = new Map([['6', 1000], ['7', 1000]]);
+      expect(matches.size).toBe(0);
+      await matchSharedCodexLaunches(foreground, shared, matches, started);
+      expect([...matches]).toEqual([[pane, new Set([path])]]);
+
+      matches.clear();
+      foreground.set('7', other);
+      await matchSharedCodexLaunches(foreground, shared, matches, started);
+      expect(matches.size).toBe(0);
+
+      const later = path.replace('01234567', '87654321');
+      await rollout(later, other.cwd, 'Проверь код', 11_200);
+      shared.add(later);
+      started.set('7', 11_000);
+      await matchSharedCodexLaunches(foreground, shared, matches, started);
+      expect([...matches]).toEqual([[pane, new Set([path])], [other, new Set([later])]]);
+
+      matches.clear();
+      started.set('7', 1000);
+      await matchSharedCodexLaunches(foreground, shared, matches, started);
+      expect(matches.size).toBe(0);
+
+      started.set('7', 11_000);
+      const ambiguous = path.replace('01234567', '87650000');
+      await rollout(ambiguous, other.cwd, 'Проверь код', 12_000);
+      shared.add(ambiguous);
+      await matchSharedCodexLaunches(foreground, shared, matches, started);
+      expect(matches.size).toBe(0);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 
   it('refuses missing, empty and unrecognized Codex transcripts', async () => {
@@ -333,7 +389,7 @@ describe('Codex cards', () => {
     const files = `p5\nn${a}\np6\nn${b}`;
     const ps = `5 5 5 ${argv} AGTERM_SESSION_ID=TAB-A AGTERM_PANE=left\n6 6 9 codex AGTERM_SESSION_ID=TAB-B AGTERM_PANE=left`;
     const commands = `5 ${argv}\n6 codex`;
-    const match = (f: string) => [...matchCodexProcesses(panes, f, ps, commands, '/codex')];
+    const match = (f: string) => [...matchCodexProcesses(panes, f, ps, commands, '/codex').matches];
     expect(match(files)).toEqual([[panes[0], new Set([a])]]);
     expect(match(files + '\np5\nn' + b)).toEqual([[panes[0], new Set([a, b])]]);
   });

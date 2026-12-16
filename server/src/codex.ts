@@ -9,6 +9,7 @@ import { agentArgv, type AgtermPane } from './agterm.js';
 
 const exec = promisify(execFile);
 const UUID = /([a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12})\.jsonl$/i;
+const SHARED_LAUNCH_WINDOW_MS = 60_000;
 
 export function codexThreadId(path: string): string | null {
   const file = basename(path);
@@ -21,22 +22,29 @@ export interface CodexThread {
   turn: ChatLog['turn'];
 }
 
-async function primaryRollout(path: string): Promise<boolean> {
+interface RolloutMetadata {
+  source?: string;
+  originator?: string;
+  cwd?: string;
+  timestamp?: string;
+}
+
+async function rolloutMetadata(path: string): Promise<RolloutMetadata | null> {
   const input = createReadStream(path, { encoding: 'utf8' });
   try {
     for await (const line of createInterface({ input, crlfDelay: Infinity })) {
       const record = JSON.parse(line);
-      return record.type === 'session_meta' && record.payload?.source === 'cli';
+      return record.type === 'session_meta' ? record.payload ?? null : null;
     }
   } catch {
-    return false;
+    return null;
   } finally {
     input.destroy();
   }
-  return false;
+  return null;
 }
 
-export function matchCodexProcesses(panes: AgtermPane[], files: string, processes: string, commands: string, root: string): Map<AgtermPane, Set<string>> {
+export function matchCodexProcesses(panes: AgtermPane[], files: string, processes: string, commands: string, root: string) {
   const paths = new Map<string, Set<string>>();
   let pid = '';
   for (const line of files.split('\n')) {
@@ -52,11 +60,10 @@ export function matchCodexProcesses(panes: AgtermPane[], files: string, processe
     if (m) argvByPid.set(m[1], m[2].trimEnd());
   }
   const matches = new Map<AgtermPane, Set<string>>();
+  const foreground = new Map<string, AgtermPane>();
   for (const line of processes.split('\n')) {
     const process = /^\s*(\d+)\s+(\d+)\s+(-?\d+)\s+(.*)$/.exec(line);
     if (!process || process[2] !== process[3]) continue;
-    const open = paths.get(process[1]);
-    if (!open?.size) continue;
     const argv = argvByPid.get(process[1]);
     if (!argv || !process[4].startsWith(argv + ' ')) continue;
     const env = process[4].slice(argv.length + 1).split(/\s+/);
@@ -65,21 +72,91 @@ export function matchCodexProcesses(panes: AgtermPane[], files: string, processe
     const exact = inTab.filter((p) => p.argv.join(' ').replace(/[\x00-\x1f]/g, (c) => '\\' + c.charCodeAt(0).toString(8).padStart(3, '0')) === argv);
     const pane = exact.length === 1 ? exact[0] : inTab.find((p) => env.includes('AGTERM_PANE=' + p.pane));
     if (!pane) continue;
+    foreground.set(process[1], pane);
+    const open = paths.get(process[1]);
+    if (!open?.size) continue;
     const set = matches.get(pane) ?? new Set<string>();
     for (const path of open) set.add(path);
     matches.set(pane, set);
   }
+  const shared = new Set<string>();
+  for (const [pid, open] of paths) {
+    if (argvByPid.get(pid)?.match(/(?:^|\/)codex app-server(?: |$)/)) {
+      for (const path of open) shared.add(path);
+    }
+  }
   for (const pane of panes) {
     const [bin, command, id] = agentArgv(pane.argv);
     if (matches.has(pane) || !bin || basename(bin) !== 'codex' || command !== 'resume' || !id) continue;
-    const candidates = new Set<string>();
-    for (const [pid, open] of paths) {
-      if (!argvByPid.get(pid)?.match(/(?:^|\/)codex app-server(?: |$)/)) continue;
-      for (const path of open) if (codexThreadId(path) === id) candidates.add(path);
-    }
-    if (candidates.size === 1) matches.set(pane, candidates);
+    const candidates = [...shared].filter((path) => codexThreadId(path) === id);
+    if (candidates.length === 1) matches.set(pane, new Set(candidates));
   }
-  return matches;
+  return { matches, foreground, shared };
+}
+
+export async function matchSharedCodexLaunches(
+  foreground: ReadonlyMap<string, AgtermPane>,
+  shared: ReadonlySet<string>,
+  matches: Map<AgtermPane, Set<string>>,
+  started: ReadonlyMap<string, number>,
+): Promise<void> {
+  const launches = [...foreground].flatMap(([pid, pane]) => {
+    const argv = agentArgv(pane.argv);
+    const prompt = argv.at(-1)?.trim();
+    const at = started.get(pid);
+    if (matches.has(pane) || at == null || argv[1] === 'resume' || argv.at(-2) !== '--' || !prompt) return [];
+    return [{ pane, prompt, at }];
+  });
+  if (!launches.length) return;
+
+  const used = new Set([...matches.values()].flatMap((files) => [...files]));
+  const candidates = new Map<AgtermPane, Set<string>>();
+  const claims = new Map<string, Set<AgtermPane>>();
+  for (const path of shared) {
+    if (used.has(path)) continue;
+    const meta = await rolloutMetadata(path);
+    if (meta?.originator !== 'codex-tui' || !meta.timestamp) continue;
+    const created = Date.parse(meta.timestamp);
+    const possible = launches.filter(({ pane, at }) => pane.cwd === meta.cwd && created >= at && created <= at + SHARED_LAUNCH_WINDOW_MS);
+    if (!possible.length) continue;
+    const log = await loadChatLog(path).catch(() => null);
+    if (!log) continue;
+    for (const { pane, prompt } of possible) {
+      if (log.turn.firstPrompt !== prompt) continue;
+      const files = candidates.get(pane) ?? new Set<string>();
+      files.add(path);
+      candidates.set(pane, files);
+      const owners = claims.get(path) ?? new Set<AgtermPane>();
+      owners.add(pane);
+      claims.set(path, owners);
+    }
+  }
+  const remaining = new Set(candidates.keys());
+  for (const start of remaining) {
+    const panes = new Set([start]);
+    const files = new Set<string>();
+    for (const pane of panes) {
+      remaining.delete(pane);
+      for (const path of candidates.get(pane)!) {
+        if (files.has(path)) continue;
+        files.add(path);
+        for (const owner of claims.get(path)!) panes.add(owner);
+      }
+    }
+    if (panes.size !== files.size) continue;
+
+    const resolved = new Map<AgtermPane, string>();
+    while (files.size) {
+      const path = [...files].find((file) => claims.get(file)?.size === 1);
+      if (!path) break;
+      const [pane] = claims.get(path)!;
+      resolved.set(pane, path);
+      files.delete(path);
+      for (const file of candidates.get(pane)!) claims.get(file)!.delete(pane);
+    }
+    if (files.size) continue;
+    for (const [pane, path] of resolved) matches.set(pane, new Set([path]));
+  }
 }
 
 export class CodexThreads {
@@ -100,7 +177,19 @@ export class CodexThreads {
       exec('/bin/ps', ['eww', ...target, 'pid=,pgid=,tpgid=,command='], options),
       exec('/bin/ps', ['-ww', ...target, 'pid=,command='], options),
     ]);
-    const paths = matchCodexProcesses(panes, stdout, ps.stdout, commands.stdout, this.root);
+    const { matches: paths, foreground, shared } = matchCodexProcesses(panes, stdout, ps.stdout, commands.stdout, this.root);
+    if (shared.size && [...foreground.values()].some((pane) => !paths.has(pane) && pane.argv.at(-2) === '--')) {
+      const starts = await exec('/bin/ps', ['-ww', '-p', [...foreground.keys()].join(','), '-o', 'pid=,lstart='], {
+        ...options,
+        env: { ...process.env, TZ: 'UTC', LC_ALL: 'C' },
+      }).catch(() => null);
+      const started = new Map<string, number>();
+      for (const line of starts?.stdout.split('\n') ?? []) {
+        const m = /^\s*(\d+)\s+(.+?)\s*$/.exec(line);
+        if (m) started.set(m[1], Date.parse(m[2] + ' UTC'));
+      }
+      await matchSharedCodexLaunches(foreground, shared, paths, started);
+    }
     const index = join(this.root, 'session_index.jsonl');
     const modified = (await stat(index).catch(() => null))?.mtimeMs;
     if (modified != null && modified !== this.modified) {
@@ -121,8 +210,8 @@ export class CodexThreads {
       const files = [...candidates];
       let path = files[0];
       if (files.length > 1) {
-        const primary = await Promise.all(files.map(primaryRollout));
-        const parents = files.filter((_, i) => primary[i]);
+        const metadata = await Promise.all(files.map(rolloutMetadata));
+        const parents = files.filter((_, i) => metadata[i]?.source === 'cli');
         if (parents.length !== 1) continue;
         path = parents[0];
       }

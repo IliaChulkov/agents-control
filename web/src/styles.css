@@ -113,6 +113,7 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
     color-scheme: dark;
+    --openai-icon-filter: invert(1);
     --bg: #0f1218;
     --panel: #171b23;
     --sunk: #1e232d;
@@ -169,6 +170,7 @@
 
 [data-theme='dark'] {
   color-scheme: dark;
+  --openai-icon-filter: invert(1);
   --bg: #0f1218;
   --panel: #171b23;
   --sunk: #1e232d;
@@ -1990,6 +1992,15 @@ code.h {
   color: var(--faint);
 }
 
+.dh-meta .agent-icon {
+  align-self: center;
+  object-fit: contain;
+}
+
+.dh-meta .agent-icon[data-agent='codex'] {
+  filter: var(--openai-icon-filter, none);
+}
+
 .dh-actions {
   display: flex;
   flex-wrap: wrap;
@@ -3129,20 +3140,15 @@ code.h {
   max-height: min(240px, 40dvh);
 }
 
-.lf-cmd {
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
-
-.lf-cmd code {
-  color: var(--mut);
-}
-
 .lf-foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+}
+
+.lf-launch-actions {
+  justify-content: flex-end;
 }
 
 @media (max-width: 760px) {

@@ -619,23 +619,18 @@ export function LaunchForm({ onClose, column, initial, quick = false }: { onClos
                   <span>{t('в новом worktree')}</span>
                 </label>
                 {worktree && (
-                  <>
-                    <input
-                      className="input lf-branch"
-                      autoCapitalize="off"
-                      autoCorrect="off"
-                      spellCheck={false}
-                      value={branch}
-                      maxLength={80}
-                      placeholder={t('ветка, пусто: agc/дата-время')}
-                      aria-label={t('Ветка worktree')}
-                      onChange={(e) => setBranch(e.target.value)}
-                      data-testid="launch-branch"
-                    />
-                    <span className="sub">
-                      {t('папка появится рядом с основным репо, с суффиксом -{suffix}', { suffix: branch.trim() ? branch.trim().replace(/[^\w.-]+/g, '-') : t('agc-дата-время') })}
-                    </span>
-                  </>
+                  <input
+                    className="input lf-branch"
+                    autoCapitalize="off"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    value={branch}
+                    maxLength={80}
+                    placeholder={t('ветка, пусто: agc/дата-время')}
+                    aria-label={t('Ветка worktree')}
+                    onChange={(e) => setBranch(e.target.value)}
+                    data-testid="launch-branch"
+                  />
                 )}
               </div>
             </div>
@@ -643,18 +638,13 @@ export function LaunchForm({ onClose, column, initial, quick = false }: { onClos
               <span className="lf-label">{t('Скриншоты')}</span>
               <div className="sf-ctx">
                 <AttachStrip items={att.items} onRemove={att.remove} testid="launch-images" />
-                <span className="sub">
-                  {att.hint ?? (att.items.length ? t('агент получит их в первом сообщении') : t('⌘V в любом поле формы или перетащи файл'))} <AttachButton onFiles={att.add} testid="launch-attach" />
-                </span>
+                <AttachButton onFiles={att.add} testid="launch-attach" />
+                {att.hint && <span className="sub" role="status">{att.hint}</span>}
               </div>
             </div>
-            <div className="lf-cmd" title={t('Так агент будет запущен во вкладке agterm')}>
-              <code>{preview}</code>
-            </div>
-            <div className="lf-foot">
-              <span className="sub">{t('←→ выбирают, ↑↓ и Tab переходят, {quick}, {prompt}, ⌘Enter запускает, Shift+Enter новая строка, Esc закрывает', { quick: QUICK_HINT, prompt: PROMPT_HINT })}</span>
+            <div className="lf-foot lf-launch-actions">
               <VoiceButton voice={voice} testid="launch-voice" />
-              <button type="submit" className="btn btn-primary btn-sm" disabled={busy || !opts.agterm} data-testid="launch-submit">
+              <button type="submit" className="btn btn-primary btn-sm" disabled={busy || !opts.agterm} title={preview} data-testid="launch-submit">
                 {busy ? t('Запускаю') : t('Запустить')}
               </button>
             </div>

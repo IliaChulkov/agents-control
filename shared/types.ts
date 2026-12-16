@@ -291,6 +291,7 @@ export interface HomeBoard {
   start: boolean;
   columns: HomeColumn[];
   allHidden: boolean;
+  artifactsEnabled: boolean;
   cards: Record<string, number>;
   checks: Record<PipelineKind, string>;
   tickets: Record<string, string>;

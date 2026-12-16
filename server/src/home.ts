@@ -163,6 +163,17 @@ export class Home {
     return PIPELINE_KINDS.filter((k) => value.includes(k));
   }
 
+  get artifactsEnabled(): boolean {
+    const row = this.db.prepare("SELECT value FROM home_settings WHERE key = 'artifacts_enabled'").get() as { value: string } | undefined;
+    return row?.value !== '0';
+  }
+
+  setArtifactsEnabled(enabled: unknown): HomeBoard {
+    if (typeof enabled !== 'boolean') throw badRequest('enabled must be a boolean');
+    this.db.prepare("INSERT INTO home_settings (key, value) VALUES ('artifacts_enabled', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(enabled ? '1' : '0');
+    return this.changed();
+  }
+
   state(): HomeBoard {
     const columns = this.columns();
     const links = this.db.prepare('SELECT hc.card_id, hc.column_id FROM home_column_cards hc JOIN sessions s ON s.id = hc.card_id').all() as { card_id: string; column_id: number }[];
@@ -172,6 +183,7 @@ export class Home {
       start: this.config.start,
       columns,
       allHidden: all?.value === '1',
+      artifactsEnabled: this.artifactsEnabled,
       cards: Object.fromEntries(links.map((l) => [l.card_id, l.column_id])),
       checks: this.checks,
       tickets: this.config.tickets ?? {},

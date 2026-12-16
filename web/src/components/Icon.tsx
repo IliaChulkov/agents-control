@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-export type IconName = 'check' | 'checks' | 'review' | 'test' | 'subtask' | 'question' | 'compact' | 'hide' | 'show' | 'stop' | 'close' | 'chat' | 'folder' | 'code' | 'copy' | 'commit' | 'resume' | 'chevron' | 'edit' | 'magic' | 'note' | 'books' | 'pin' | 'trash' | 'wide' | 'unwide' | 'inbox' | 'projects' | 'board' | 'vote' | 'journal' | 'mic' | 'bell' | 'bell-off' | 'image' | 'coffee' | 'moon' | 'tune' | 'terminal' | 'doc';
+export type IconName = 'check' | 'checks' | 'review' | 'test' | 'subtask' | 'question' | 'compact' | 'hide' | 'show' | 'stop' | 'close' | 'chat' | 'folder' | 'code' | 'copy' | 'commit' | 'resume' | 'chevron' | 'edit' | 'magic' | 'note' | 'books' | 'pin' | 'trash' | 'wide' | 'unwide' | 'inbox' | 'projects' | 'board' | 'vote' | 'journal' | 'mic' | 'bell' | 'bell-off' | 'image' | 'coffee' | 'moon' | 'tune' | 'settings' | 'terminal' | 'doc';
 
 const PATHS: Record<IconName, ReactNode> = {
   inbox: (
@@ -79,6 +79,12 @@ const PATHS: Record<IconName, ReactNode> = {
     <>
       <path d="M2.5 6.5h9v3.5a3.5 3.5 0 0 1-3.5 3.5h-2a3.5 3.5 0 0 1-3.5-3.5z" />
       <path d="M11.5 7.5h1a1.75 1.75 0 0 1 0 3.5h-1.2M5 1.5v2.5M8 1.5v2.5" />
+    </>
+  ),
+  settings: (
+    <>
+      <path d="M6.8 1h2.4l.4 1.8 1 .4 1.6-1 1.6 1.6-1 1.6.4 1 1.8.4v2.4l-1.8.4-.4 1 1 1.6-1.6 1.6-1.6-1-1 .4-.4 1.8H6.8l-.4-1.8-1-.4-1.6 1-1.6-1.6 1-1.6-.4-1L1 9.2V6.8l1.8-.4.4-1-1-1.6 1.6-1.6 1.6 1 1-.4z" />
+      <circle cx="8" cy="8" r="2.3" />
     </>
   ),
   tune: (

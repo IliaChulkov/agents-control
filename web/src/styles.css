@@ -6062,27 +6062,31 @@ a.btn {
 
 /* View menu: themes, highlight, empty columns */
 
-.tm-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: conic-gradient(var(--accent) 0 50%, var(--fg) 0);
-  box-shadow: 0 0 0 1px var(--line);
-}
-
 .vm-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
 
+.vm-btn .icon {
+  margin-right: 0;
+}
+
 .vm-sub-wrap {
   position: relative;
   display: flex;
   flex-direction: column;
-  margin-bottom: 4px;
-  padding-bottom: 4px;
-  border-bottom: 1px solid var(--line);
+}
+
+@media (max-width: 1080px) {
+  .vm-btn .icon {
+    width: 16px;
+    height: 16px;
+  }
+
+  .vm-btn span {
+    display: none;
+  }
 }
 
 .vm-row.is-open {
@@ -6120,6 +6124,11 @@ a.btn {
 }
 
 @media (hover: none), (max-width: 760px) {
+  .vm-menu {
+    max-height: calc(var(--app-h, 100dvh) - 56px);
+    overflow-y: auto;
+  }
+
   .vm-sub {
     position: static;
     width: auto;
@@ -6205,6 +6214,17 @@ a.btn {
   font-size: 11px;
   font-weight: 600;
   color: var(--faint);
+}
+
+.vm-sessions {
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.vm-item[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: default;
 }
 
 .tm-item {

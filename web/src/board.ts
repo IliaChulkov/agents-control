@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import type { Activity, Card } from '../../shared/types.ts';
+import type { Activity, Card, HomeBoard } from '../../shared/types.ts';
 import { onDefaultBoard } from '../../shared/board.ts';
 import { OPEN_ACTION_MENU, clickByTestId, useHotkeys } from './hotkeys.ts';
 import { ApiError, api } from './api.ts';
 import { useFocusTab } from './components/FocusButton.tsx';
 import { isTouch } from './viewport.ts';
-import { setAllMode, setHome, storeAll, storedAll, upsertCard, useAppState } from './store.ts';
+import { setAllMode, storeAll, storedAll, updateHome, upsertCard, useAppState } from './store.ts';
 import { showToast } from './toast.ts';
 import { t } from './i18n.ts';
 
@@ -17,9 +17,9 @@ const RANK: Record<Activity, number> = {
   ended: 2,
 };
 
-export async function saveHome(run: () => Promise<Parameters<typeof setHome>[0]>, what: string): Promise<boolean> {
+export async function saveHome(run: () => Promise<HomeBoard>, what: string): Promise<boolean> {
   try {
-    setHome(await run());
+    await updateHome(run);
     return true;
   } catch (e) {
     showToast(e instanceof ApiError ? `${what}: ${e.message}` : what);

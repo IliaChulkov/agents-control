@@ -444,7 +444,9 @@ const dict: Record<string, string> = {
   // View menu
   'Как в системе': 'Same as system',
   'Светлая или Темная, как в macOS': 'Light or Dark, as in macOS',
-  'Вид: тема {name}, выделение и колонки': 'View: theme {name}, highlighting and columns',
+  'Настройки': 'Settings',
+  'Добавлять файлы и ссылки в карточки': 'Add files and links to cards',
+  'Не удалось изменить настройку артефактов': 'Could not change the artifact setting',
   'Вид': 'View',
   'Цветовая тема': 'Color theme',
   'Выделение': 'Highlighting',

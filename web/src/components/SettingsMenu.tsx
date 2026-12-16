@@ -1,6 +1,9 @@
 import { t } from '../i18n.ts';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { api } from '../api.ts';
+import { saveHome } from '../board.ts';
+import { Icon } from './Icon.tsx';
 import { setHighlight, useHighlight } from '../highlight.ts';
 import { usePopover } from '../popover.ts';
 import { THEMES, applyTheme, setTheme, themeChoice, useThemeChoice } from '../theme.ts';
@@ -38,9 +41,16 @@ const THEME_ITEMS: { id: ThemeChoice; name: string; hint: string }[] = [
   { id: 'auto', name: t('Как в системе'), hint: t('Светлая или Темная, как в macOS') },
 ];
 
-function Switch({ on, name, hint, onToggle, testId }: { on: boolean; name: string; hint: ReactNode; onToggle: () => void; testId: string }) {
+function Switch({ on, name, hint, onToggle, testId, disabled }: {
+  on: boolean;
+  name: string;
+  hint: ReactNode;
+  onToggle: () => void;
+  testId: string;
+  disabled?: boolean;
+}) {
   return (
-    <button type="button" role="menuitemcheckbox" aria-checked={on} className={`tm-item vm-item vm-top${on ? ' is-on' : ''}`} onClick={onToggle} data-testid={testId}>
+    <button type="button" role="menuitemcheckbox" aria-checked={on} aria-disabled={disabled} className={`tm-item vm-item vm-top${on ? ' is-on' : ''}`} onClick={disabled ? undefined : onToggle} data-testid={testId}>
       <span className="tm-text">
         <span className="tm-name">{name}</span>
         <span className="tm-hint">{hint}</span>
@@ -52,11 +62,17 @@ function Switch({ on, name, hint, onToggle, testId }: { on: boolean; name: strin
   );
 }
 
-export function ViewMenu() {
+export function SettingsMenu({ artifactsEnabled }: { artifactsEnabled: boolean | undefined }) {
+  const [saving, setSaving] = useState(false);
+  const toggleArtifacts = async () => {
+    setSaving(true);
+    await saveHome(() => api.setArtifactsEnabled(!artifactsEnabled), t('Не удалось изменить настройку артефактов'));
+    setSaving(false);
+  };
   const theme = useThemeChoice();
   const highlight = useHighlight();
   const hideEmpty = useHideEmptyColumns();
-  const { open, setOpen, pos, btnRef, popRef } = usePopover(320, 240);
+  const { open, setOpen, pos, btnRef, popRef } = usePopover(320, 300);
   const [sub, setSub] = useState(false);
   const closeTimer = useRef<number | undefined>(undefined);
   const pointer = useRef('');
@@ -111,15 +127,17 @@ export function ViewMenu() {
         className={open ? 'btn btn-sm vm-btn is-on' : 'btn btn-sm vm-btn'}
         aria-haspopup="menu"
         aria-expanded={open}
-        title={t('Вид: тема {name}, выделение и колонки', { name: current?.name ?? '' })}
+        aria-label={t('Настройки')}
+        title={t('Настройки')}
         onClick={() => setOpen((v) => !v)}
-        data-testid="view-button"
+        data-testid="settings-button"
       >
-        <span className="tm-dot" aria-hidden="true" />
-        {t('Вид')}
+        <Icon name="settings" />
+        <span>{t('Настройки')}</span>
       </button>
       {open && (
-        <div ref={popRef} className="af-pop tm" role="menu" aria-label={t('Вид')} style={pos} data-testid="view-menu">
+        <div ref={popRef} className="af-pop tm vm-menu" role="menu" aria-label={t('Настройки')} style={pos} data-testid="settings-menu">
+          <div className="tm-title" role="presentation">{t('Вид')}</div>
           <div
             className="vm-sub-wrap"
             onPointerEnter={(e) => e.pointerType === 'mouse' && (keepSub(), setSub(true))}
@@ -202,6 +220,15 @@ export function ViewMenu() {
             hint={t('На доске по стадиям')}
             onToggle={() => setHideEmptyColumns(!hideEmpty)}
             testId="view-hide-empty"
+          />
+          <div className="tm-title vm-sessions" role="presentation">{t('Все сессии')}</div>
+          <Switch
+            on={artifactsEnabled === true}
+            disabled={artifactsEnabled == null || saving}
+            name={t('Артефакты')}
+            hint={t('Добавлять файлы и ссылки в карточки')}
+            onToggle={toggleArtifacts}
+            testId="artifacts-toggle"
           />
         </div>
       )}

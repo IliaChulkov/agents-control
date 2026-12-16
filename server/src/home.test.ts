@@ -58,7 +58,7 @@ describe('home board', () => {
 
   it('has no columns without config and seeds them when the config gets columns later', () => {
     const db = openDb(':memory:');
-    expect(new Home(db, new Bus()).state()).toEqual({ title: homeTitle(), start: true, columns: [], allHidden: false, cards: {}, checks: { review: '/ag-review', test: '/ag-test' }, tickets: {}, kbColumns: [], kbPrompt: null, youtrack: false });
+    expect(new Home(db, new Bus()).state()).toEqual({ title: homeTitle(), start: true, columns: [], allHidden: false, artifactsEnabled: true, cards: {}, checks: { review: '/ag-review', test: '/ag-test' }, tickets: {}, kbColumns: [], kbPrompt: null, youtrack: false });
     const later = new Home(db, new Bus(), '/Users/me', { start: true, title: 'Моя доска', columns: [{ name: 'Core', cwd: '/Users/me/core' }, { name: ' ', cwd: null }] });
     expect(later.state()).toMatchObject({ title: 'Моя доска', start: true, columns: [{ name: 'Core', cwd: '~/core', hidden: false }] });
   });

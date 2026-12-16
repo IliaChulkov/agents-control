@@ -15,7 +15,7 @@ import {
   notificationsEnabled,
   notificationsSupported,
 } from '../notifications.ts';
-import { ViewMenu } from './ViewMenu.tsx';
+import { SettingsMenu } from './SettingsMenu.tsx';
 
 function PushToggle() {
   const [state, setState] = useState<PushState | null>(null);
@@ -258,7 +258,7 @@ export function Header({ attention }: { attention: number }) {
         </button>
         <AwakeToggle />
         <PushToggle />
-        <ViewMenu />
+        <SettingsMenu artifactsEnabled={home?.artifactsEnabled} />
         <LangToggle />
         {notificationsSupported() && (
           <button

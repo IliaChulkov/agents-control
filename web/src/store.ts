@@ -106,9 +106,15 @@ async function loadCards() {
 
 let homeRev = 0;
 
-export function setHome(home: HomeBoard) {
+function setHome(home: HomeBoard) {
   homeRev++;
   set({ home });
+}
+
+export async function updateHome(run: () => Promise<HomeBoard>) {
+  const rev = homeRev;
+  const home = await run();
+  if (rev === homeRev) setHome(home);
 }
 
 async function refreshAll() {

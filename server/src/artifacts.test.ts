@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { CardArtifact, CardDetail } from '../../shared/types.js';
 import { isArtifactPath } from './artifacts.js';
+import { Home } from './home.js';
 import { setup } from '../test/helpers.js';
 
 async function started(dir: string, opened: string[][] = []) {
@@ -16,6 +17,45 @@ async function started(dir: string, opened: string[][] = []) {
 }
 
 describe('card artifacts', () => {
+  it('pauses hooks and explicit additions across sessions without changing existing artifacts', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'agc-art-'));
+    const { t, tool, list } = await started(dir);
+    const toggle = (enabled: unknown) => t.json('PUT', '/api/home/artifacts', { enabled });
+    const add = () => t.json('POST', '/api/artifacts', { path: 'https://example.com/doc', claudeSessionId: 's1' });
+    await tool('Write', { file_path: 'plan.md' });
+    const before = await list();
+    expect(before).toHaveLength(1);
+    const changes: boolean[] = [];
+    const unsubscribe = t.services.bus.on((event) => {
+      if (event.type === 'home.updated') changes.push(event.home.artifactsEnabled);
+    });
+    expect((await toggle(false)).body.artifactsEnabled).toBe(false);
+    expect((await toggle('false')).status).toBe(400);
+    expect(new Home(t.db, t.services.bus).state().artifactsEnabled).toBe(false);
+    await tool('Write', { file_path: 'report.pdf' });
+    await tool('Edit', { file_path: 'plan.md' });
+    await tool('Artifact', { action: 'publish', url: 'https://claude.ai/code/artifact/abc-123' });
+    expect((await add()).status).toBe(409);
+    expect(await list()).toEqual(before);
+    await t.json('POST', '/api/hooks/SessionStart', { session_id: 's2', cwd: dir, hook_event_name: 'SessionStart' });
+    await tool('Write', { file_path: 'notes.md' }, {}, 's2');
+    expect((await t.json<CardDetail>('GET', '/api/cards/s2')).body.artifacts).toEqual([]);
+    expect((await toggle(true)).body.artifactsEnabled).toBe(true);
+    await tool('Write', { file_path: 'new.md' });
+    expect((await add()).status).toBe(200);
+    expect((await list()).map((a) => a.name).sort()).toEqual(['https://example.com/doc', 'new.md', 'plan.md']);
+    unsubscribe();
+    expect(changes).toEqual([false, true]);
+  });
+
+  it('stops an addition if collection is disabled during session lookup', async () => {
+    const { t, list } = await started(mkdtempSync(join(tmpdir(), 'agc-art-')));
+    const pending = t.services.artifacts.add({ path: 'https://example.com/doc', claudeSessionId: 's1' });
+    t.services.home.setArtifactsEnabled(false);
+    await expect(pending).rejects.toMatchObject({ status: 409 });
+    expect(await list()).toEqual([]);
+  });
+
   it('takes documents written with Write, not code, and moves an edited one up', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'agc-art-'));
     const { tool, list } = await started(dir);

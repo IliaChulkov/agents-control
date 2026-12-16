@@ -2,9 +2,11 @@ import { randomBytes } from 'node:crypto';
 import { statSync } from 'node:fs';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, relative, resolve, sep } from 'node:path';
+import { t } from '../../shared/i18n.js';
 import type { CardArtifact } from '../../shared/types.js';
 import type { DB } from './db.js';
-import { badRequest, notFound } from './errors.js';
+import { badRequest, conflict, notFound } from './errors.js';
+import type { Home } from './home.js';
 import { expandHome } from './launch.js';
 import { openWith } from './openfile.js';
 import { callerInput, type Sessions } from './sessions.js';
@@ -110,6 +112,7 @@ export class Artifacts {
     private readonly db: DB,
     private readonly sessions: Sessions,
     private readonly homeDir: string,
+    private readonly settings: Pick<Home, 'artifactsEnabled'>,
     private readonly opener: (args: string[]) => Promise<void> = openWith,
   ) {}
 
@@ -158,7 +161,8 @@ export class Artifacts {
     return this.db.prepare('SELECT * FROM artifacts WHERE card_id = ? AND key = ?').get(cardId, key) as ArtifactRow;
   }
 
-  private cardOf(sessionId: string): string | null {
+  private hookCardId(sessionId: string): string | null {
+    if (!this.settings.artifactsEnabled) return null;
     return this.sessions.row(sessionId) ? this.sessions.rootOf(sessionId) : null;
   }
 
@@ -177,7 +181,7 @@ export class Artifacts {
     if (tool === 'Write' || tool === 'Edit' || tool === 'MultiEdit') {
       const file = abs(str(input.file_path));
       if (!file || !isArtifactPath(file)) return;
-      const cardId = this.cardOf(sessionId);
+      const cardId = this.hookCardId(sessionId);
       if (!cardId) return;
       if (tool !== 'Write' && !this.db.prepare('SELECT 1 FROM artifacts WHERE card_id = ? AND key = ?').get(cardId, file)) return;
       this.upsert(cardId, sessionId, { path: file, url: null, title: null, source: 'hook' }, now);
@@ -188,7 +192,7 @@ export class Artifacts {
       if (action !== 'publish') return;
       const url = (JSON.stringify(body.tool_response ?? '').match(ARTIFACT_URL) ?? [])[0] ?? httpUrl(str(input.url));
       if (!url) return;
-      const cardId = this.cardOf(sessionId);
+      const cardId = this.hookCardId(sessionId);
       if (!cardId) return;
       const file = abs(str(input.file_path));
       const byUrl = this.db.prepare('SELECT * FROM artifacts WHERE card_id = ? AND url = ?').get(cardId, url) as ArtifactRow | undefined;
@@ -199,7 +203,7 @@ export class Artifacts {
     if (tool === 'Bash') {
       const cmd = str(input.command);
       if (!cmd || !/\bagc\b/.test(cmd) || !cmd.includes('--prompt-file')) return;
-      const cardId = this.cardOf(sessionId);
+      const cardId = this.hookCardId(sessionId);
       if (!cardId) return;
       let dropped = false;
       for (const m of cmd.matchAll(PROMPT_FILE)) {
@@ -211,8 +215,13 @@ export class Artifacts {
     }
   }
 
+  private requireEnabled(): void {
+    if (!this.settings.artifactsEnabled) throw conflict(t('Создание артефактов отключено в настройках'));
+  }
+
   /** agc artifact add: a file the agent made with a script, or a link. */
   async add(body: unknown, now = Date.now()): Promise<CardArtifact> {
+    this.requireEnabled();
     if (!isObject(body)) throw badRequest('body must be an object');
     const title = str(body.title);
     if (title && title.length > ARTIFACT_TITLE_MAX) throw badRequest(`title is longer than ${ARTIFACT_TITLE_MAX}`);
@@ -235,6 +244,7 @@ export class Artifacts {
     }
     const resolved = await this.sessions.resolve(callerInput(body));
     if (!resolved.sessionId || !this.sessions.row(resolved.sessionId)) throw notFound('no card for this session');
+    this.requireEnabled();
     const caller = str(body.claudeSessionId);
     return this.toArtifact(this.upsert(resolved.sessionId, caller, { path, url, title, source: 'agent' }, now));
   }

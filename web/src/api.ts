@@ -137,6 +137,8 @@ export const api = {
   prereviewResolve: (id: string, ids: string[]) => post<PrereviewStatus>(`/cards/${enc(id)}/prereview/resolve`, { ids }),
   journal: (from: number, to: number) => req<Journal>(`/journal?from=${from}&to=${to}`),
   home: () => req<HomeBoard>('/home'),
+  setArtifactsEnabled: (enabled: boolean) =>
+    req<HomeBoard>('/home/artifacts', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled }) }),
   childAnswer: (id: string, body: { answer: string } | { pick: number }) => post<ChildAsk>(`/child-questions/${enc(id)}/answer`, body),
   deleteArtifact: (id: string) => req<void>(`/artifacts/${enc(id)}`, { method: 'DELETE' }),
   openArtifact: (id: string, reveal = false) => post<{ ok: true }>(`/artifacts/${enc(id)}/open`, { reveal }),

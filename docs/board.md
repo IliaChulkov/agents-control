@@ -124,6 +124,8 @@ Agents take these screenshots by themselves only with the optional style rules, 
 
 ## Artifacts
 
+Open **Settings → All sessions → Artifacts** to turn off collection for current and future sessions on this server. This also blocks `agc artifact add`. Existing entries and files stay available. Collection is on by default. Turning it back on only collects new activity.
+
 Files that the agents of a card made for you are shown in the card header. One file is a chip link with its name. Several files are a button "N artifacts" with a list, the newest on top.
 
 - Added automatically: documents that the agent or its child session writes with the `Write` tool (md, html, pdf, pptx, docx, xlsx, csv, key, pages, numbers and the like), and pages published with the `Artifact` tool, with their claude.ai link. An `Edit` of such a file moves it to the top. Code, `node_modules`, `.git` and Claude files in `.claude/` (except `plans/`) do not count. A task file that the agent passed to `agc launch` or `agc backlog add --prompt-file` leaves the list.

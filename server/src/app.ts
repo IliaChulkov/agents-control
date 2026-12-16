@@ -183,7 +183,7 @@ export function createServices(opts: ServicesOptions): Services {
   cards.shots = shots;
   const terminals = new Terminals(opts.db, sessions, opts.agterm, { settleMs: opts.terminalSettleMs, log: opts.log });
   cards.terminals = terminals;
-  const artifacts = new Artifacts(opts.db, sessions, launcher.homeDir, opts.artifactOpener);
+  const artifacts = new Artifacts(opts.db, sessions, launcher.homeDir, home, opts.artifactOpener);
   cards.artifacts = artifacts;
   const childAsks = new ChildAsks(opts.db, sessions, { agcBin: opts.agcBin, timeoutMs: opts.childAskTimeoutMs, log: opts.log });
   cards.childAsks = childAsks;
@@ -517,6 +517,7 @@ export function createApp(services: Services, opts: AppOptions): Hono {
   app.delete('/api/launch/templates/:id', (c) => c.json(launcher.removeTemplate(c.req.param('id'))));
   app.get('/api/journal', async (c) => c.json(await journal.range(c.req.query('from'), c.req.query('to'))));
   app.get('/api/home', (c) => c.json(home.state()));
+  app.put('/api/home/artifacts', async (c) => c.json(home.setArtifactsEnabled(asObject(await body(c)).enabled)));
   // With YouTrack configured, Card.issueId depends on the home column of the card (a column named YouTrack), so the cards that entered or left such a column are re-sent.
   const ytCards = () => home.cardsIn((col) => home.isYtColumn(col));
   const relink = <T>(change: () => T): T => {

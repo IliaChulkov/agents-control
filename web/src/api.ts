@@ -2,7 +2,7 @@ import type { ChildAsk, BacklogItem, Card, CardDetail, CardTerminal, CardDiff, C
 
 export type CardActionKind = 'review' | 'test';
 export type CardActionAgents = 'claude' | 'codex' | 'both';
-export type CardActionScope = 'raw' | 'branch' | 'commit';
+export type CardActionScope = 'auto' | 'raw' | 'branch' | 'commit';
 
 export interface CardActionRequest {
   action: CardActionKind;

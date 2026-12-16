@@ -1,6 +1,6 @@
 ---
 name: ag-review
-description: External code review in a separate agterm tab by Codex and/or a separate Claude. Run as `/ag-review [--claude | --codex | --both] [--raw | --branch [base] | --commit [sha]] [--to <session>] [--repo <path>]`. Creates a new agterm session (two in parallel for `--both`), starts a read-only reviewer in it (Claude by default) and asks it to review the uncommitted changes (`--raw`, the default), the changes of the branch against its base (`--branch`) or one commit (`--commit`), git submodules included. Waits for the result, then either validates the comments and fixes what is needed in the current session, or (`--to`) hands them to the given child Claude session with the same request, and then closes the reviewer tabs (the log is saved to a file). Use when the user writes "/ag-review", "review this with codex", "send it to codex/claude for review", "external review of the branch/commit/changes", or when a master session wants to run a review for a child tab.
+description: External code review in a separate agterm tab by Codex and/or a separate Claude. Run as `/ag-review [--claude | --codex | --both] [--auto | --raw | --branch [base] | --commit [sha]] [--to <session>] [--repo <path>]`. Creates a new agterm session (two in parallel for `--both`), starts a read-only reviewer in it (Claude by default) and asks it to review the uncommitted changes (`--raw`, the default), the changes of the branch against its base (`--branch`) or one commit (`--commit`), git submodules included. Waits for the result, then either validates the comments and fixes what is needed in the current session, or (`--to`) hands them to the given child Claude session with the same request, and then closes the reviewer tabs (the log is saved to a file). Use when the user writes "/ag-review", "review this with codex", "send it to codex/claude for review", "external review of the branch/commit/changes", or when a master session wants to run a review for a child tab.
 ---
 
 # /ag-review - external code review in a separate agterm tab
@@ -16,6 +16,7 @@ Reviewer:
 - `--both` - both in parallel, in two tabs.
 
 Scope:
+- `--auto` (default for the Review button) - choose the scope from the work in this session before running the script.
 - `--raw` (default) - uncommitted changes: `git diff HEAD` plus new untracked files.
 - `--branch [base]` - changes of the current branch against the base (`base...HEAD`). The default base is `origin/HEAD`, otherwise `origin/main` / `origin/master` / `origin/dev`. If the branch was forked from another base (for example `dev`), pass it.
 - `--commit [sha]` - one commit, `HEAD` by default.
@@ -24,6 +25,7 @@ Scope:
 Other:
 - `--to <session>` - the name or id of the agterm tab with Claude that gets the comments ("master -> child session" mode). Without `--to` the current session handles the result.
 - `--repo <path>` - the repository, if it is not the current one. With `--to`, take the repo of that tab (`cwd` from `agtermctl tree --json`).
+- `--path <file>` - restrict review to a file relative to the repository root. Repeat for each file. The script saves the list in `paths.json` for `send`.
 - `--json <file>` - machine-readable mode for one reviewer (not with `--both`). The reviewer answers with a JSON array `[{path, line, from?, side, severity, text}]` over the lines of the reviewed diff (`side`: `new` - the line number in the new version, `old` - a deleted line; `line: null` - a comment on the file; `severity`: `HIGH|MEDIUM|LOW`). When the reviewer is done, the script puts the array into `<file>`. An empty array means the status `no-findings`. This is how "Call a reviewer" in the agents-control diff works.
 - `--context <file>` - a description of the task (requirements, clarifications from the user). The reviewer also checks the changes against the requirements and adds the section "Requirement coverage". Use it when the user asks to check that the business requirements are fully covered: write the original task and the user's answers into the file, without your own conclusions about the implementation.
 
@@ -37,10 +39,23 @@ When you handle findings about code comments, delete those comments. Accept find
 
 ## Step 1. Start
 
+For `--auto`, match the most recent task in the conversation and the user's note to files and commits in the target repository. Check `git status --porcelain`, `git diff HEAD`, new files, the current branch and `git log --oneline --decorate -20`. Verify candidates with `git show` or `git diff <base>...HEAD`. Unrelated edits and the latest commit alone do not determine the scope.
+
+If neither the conversation nor the note identifies a task (for example after `/clear`) and the working tree has one coherent set of edits, choose `--raw` and explain why. For unrelated sets of changes or a clean tree, ask what to review. Do not guess a commit.
+
+- All task changes are uncommitted - use `--raw`.
+- One commit contains the entire task - use `--commit <sha>` even if newer commits exist.
+- Several commits on a dedicated task branch - use `--branch <base>` with the actual base branch.
+- The task covers part of the history or includes both commits and uncommitted changes - use `--range <parent-of-first-commit> [last-commit]`. Omit the end to include the working tree.
+
+Check the files included in the chosen diff, including new files (`git status --porcelain -uall` for the working tree). If the diff includes unrelated changes, tell the user which files belong to the task and pass one `--path` per task file to `start`. Include both paths for a rename. If unrelated edits affect the same files and a narrower range cannot exclude them, clarify the scope before starting. In step 3a reject findings outside the task and leave unrelated edits untouched. In step 3b `send` passes the restriction to the child session.
+
+Briefly state the chosen scope and why. Replace `--auto` with that scope before calling the script, preserve the reviewer selection and treat the note as text. If there are no task changes, report that and stop. If you cannot separate them from unrelated work, ask for clarification. In auto mode only commit fixes on explicit request. Otherwise use `no-commit` with `--to`.
+
 Before the start, check that there is something to review: in `--raw`, `git status --porcelain` is not empty; in `--branch`, there are commits in `base..HEAD`. Otherwise report it and stop.
 
 ```bash
-bash ~/.claude/skills/ag-review/scripts/ag-review.sh start [--claude|--codex|--both] [--raw|--branch [base]|--commit [sha]|--range <from> [to]] [--repo <path>] [--name <tab-prefix>] [--context <file>] [--json <file>]
+bash ~/.claude/skills/ag-review/scripts/ag-review.sh start [--claude|--codex|--both] [--raw|--branch [base]|--commit [sha]|--range <from> [to]] [--path <file>]... [--repo <path>] [--name <tab-prefix>] [--context <file>] [--json <file>]
 ```
 
 The output is TSV: `dir`, `mode`, `scope` and one line `agent <name> <tab> <session-id> <review.md>` per reviewer. Remember `dir`. The tabs are named `<prefix>-codex` / `<prefix>-claude`; with `--to`, a handy prefix is `review-<child name>`.
@@ -65,7 +80,7 @@ While you wait, tell the user in short that the review is running and in which t
 2. Validate each finding against the code: does the scenario hold. Reproduce it if needed (tests, a run, the browser by the project rules).
 3. Decide yourself for each one: fix or reject. Do not fix what needs a product decision or goes beyond the scope of the changes - note it in the report.
 4. Check what you fixed (lint/typecheck/tests of the project).
-5. Commit: in `--branch` / `--commit`, a separate commit with only your fixes (`<context> Code review fixes` in the style of the repo messages), no stash and no push; in `--raw`, do not commit. The user's rules about commits win.
+5. Commit: with explicit `--branch` / `--commit`, a separate commit with only your fixes (`<context> Code review fixes` in the style of the repo messages), no stash and no push; in `--raw`, do not commit. The user's rules about commits win.
 6. Report: for each finding, accepted or rejected and why, and the commit hash (if there was one).
 
 ## Step 3b. With `--to` - hand it to the child session
@@ -74,7 +89,7 @@ While you wait, tell the user in short that the review is running and in which t
 bash ~/.claude/skills/ag-review/scripts/ag-review.sh send <session> <dir> commit|no-commit
 ```
 
-`commit` is for `--branch` / `--commit`, `no-commit` is for `--raw`. The script finds the tab by name or id and sends its Claude a request to read all reviews with findings, merge duplicates, validate them, fix what is needed and report. If Claude there is busy, the message is queued.
+`commit` is for explicit `--branch` / `--commit`, `no-commit` is for `--raw` and `--auto`. The script finds the tab by name or id and sends its Claude a request to read all reviews with findings, merge duplicates, validate them, fix what is needed and report. If Claude there is busy, the message is queued.
 
 After a successful `send`, close the reviewer tabs at once (section "Closing the tabs"): the child session reads `review.md` from `dir` and does not need the tabs.
 

@@ -114,6 +114,7 @@ const dict: Record<string, string> = {
   'Кто': 'Who',
   'Оба': 'Both',
   'Объем': 'Scope',
+  'Авто': 'Auto',
   'Незакоммиченное': 'Uncommitted',
   'Ветка': 'Branch',
   'Коммит': 'Commit',

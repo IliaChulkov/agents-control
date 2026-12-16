@@ -30,6 +30,8 @@ A card is a top-level session: repo and branch, title, summary, stage, and what 
 
 Buttons in the card header are chosen in the "Buttons" menu at the end of the row. A checked button is shown. An unchecked button is hidden, but its shortcut works. At first you see "Chat", "Diff", "Review" and "Commit". "Stop" for a working agent and "Resume" for a closed session are always shown. The choice is stored in the browser, so the phone and the Mac each have their own.
 
+The Review button opens with Auto selected each time. The agent checks the task in the conversation against the working tree and Git history, reports the chosen changes and starts the review. You can manually select uncommitted changes, the branch or a commit for one run.
+
 A Codex card with a conversation is kept when the agterm tab closes. Closed cards stay on the board for 24 hours after the last activity. Older ones are found through "all". If the transcript is still available, click "Resume" or press R then S. The board runs `codex resume` in a new agterm tab and reconnects the original card to that conversation. For the auto summary and the "Suggest a title" button the service runs `codex exec` with the model `gpt-6-luna` (`summarizer.codexModel`), read-only and without saving a session. While there is no summary, or the auto summary is off, the current step, the last answer or the request is shown under the title.
 
 ## Projects board

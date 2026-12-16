@@ -63,7 +63,7 @@ function Seg<T extends string>({
   return (
     <div className="af-row">
       <span className="af-label">{label}</span>
-      <div className="seg" role="radiogroup" aria-label={label}>
+      <div className={options.length > 3 ? 'seg seg-wide' : 'seg'} role="radiogroup" aria-label={label}>
         {options.map(([k, text], i) => (
           <button
             key={k}
@@ -110,6 +110,7 @@ export function ActionForm({
 }) {
   const [kind, setKind] = useState<CardActionKind>(fixedKind ?? initialKind ?? 'review');
   const [prefs, setPrefs] = useState<Prefs>(readPrefs);
+  const [reviewScope, setReviewScope] = useState<CardActionScope>('auto');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -119,6 +120,10 @@ export function ActionForm({
   useEffect(() => {
     if (fixedKind) setKind(fixedKind);
   }, [fixedKind]);
+
+  useEffect(() => {
+    setReviewScope('auto');
+  }, [kind, cardId]);
 
   useEffect(() => {
     if (autoFocus) firstRef.current?.querySelector<HTMLButtonElement>('.seg-btn.is-on')?.focus();
@@ -133,7 +138,14 @@ export function ActionForm({
   };
 
   const iosAllowed = kind === 'test' && prefs.agents !== 'codex';
-  const command = commandFor(kind, prefs, note, agent);
+  const scope = kind === 'review' ? reviewScope : prefs.scope;
+  const scopes: [CardActionScope, string][] = [
+    ['raw', t('Незакоммиченное')],
+    ['branch', t('Ветка')],
+    ['commit', t('Коммит')],
+  ];
+  if (kind === 'review') scopes.unshift(['auto', t('Авто')]);
+  const command = commandFor(kind, { ...prefs, scope }, note, agent);
 
   const submit = async () => {
     setBusy(true);
@@ -142,7 +154,7 @@ export function ActionForm({
       const sent = await api.action(cardId, {
         action: kind,
         agents: prefs.agents,
-        scope: prefs.scope,
+        scope,
         ...(kind === 'test' ? { ios: iosAllowed && prefs.ios } : {}),
         ...(note.trim() ? { note: note.trim() } : {}),
       });
@@ -209,13 +221,9 @@ export function ActionForm({
       />
       <Seg
         label={t('Объем')}
-        value={prefs.scope}
-        options={[
-          ['raw', t('Незакоммиченное')],
-          ['branch', t('Ветка')],
-          ['commit', t('Коммит')],
-        ]}
-        onChange={(scope) => update({ scope })}
+        value={scope}
+        options={scopes}
+        onChange={(scope) => kind === 'review' ? setReviewScope(scope) : update({ scope })}
         testid="action-scope"
       />
       {kind === 'test' && (
@@ -262,7 +270,7 @@ export function ActionForm({
 
 export function ActionMenu({ cardId, agent, kind: fixed, label, keys, testid }: { cardId: string; agent: string; kind?: CardActionKind; label?: string; keys?: string; testid?: string }) {
   const [kind, setKind] = useState<CardActionKind | undefined>(fixed);
-  const { open, setOpen, pos, btnRef, popRef } = usePopover(372, 300);
+  const { open, setOpen, pos, btnRef, popRef } = usePopover(410, 300);
   const title = fixed === 'review' ? t('Отправить на ревью') : fixed === 'test' ? t('Отправить на тест') : t('Отправить на ревью или тест');
   const base = label ? 'btn btn-sm' : 'kc-act';
   const on = label ? 'is-on' : 'is-open';

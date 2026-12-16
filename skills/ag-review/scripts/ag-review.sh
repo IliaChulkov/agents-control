@@ -146,7 +146,9 @@ prompt_ru() {
   echo "Проведи код-ревью в репозитории $repo."
   echo
   echo "Что ревьюить: $scope"
-  if [ -n "$subs" ]; then
+  if [ -n "$paths_json" ]; then
+    echo "Проверяй только перечисленные файлы, включая новые. Остальные изменения не комментируй. Список путей в JSON $paths_json"
+  elif [ -n "$subs" ]; then
     echo
     echo "Git-сабмодули с изменениями — ревьюй их тоже:"
     echo "$subs"
@@ -201,7 +203,9 @@ prompt_en() {
   echo "Do a code review in the repository $repo."
   echo
   echo "What to review: $scope"
-  if [ -n "$subs" ]; then
+  if [ -n "$paths_json" ]; then
+    echo "Review only the listed files, including new ones. Ignore all other changes. Paths in JSON $paths_json"
+  elif [ -n "$subs" ]; then
     echo
     echo "Git submodules with changes — review them too:"
     echo "$subs"
@@ -254,9 +258,16 @@ prompt_en() {
 
 cmd_start() {
   local mode=raw ref="" to="" name="" repo="" agents="claude" context="" json=""
+  local -a paths=()
+  local paths_json="" filter="" specs
   while [ $# -gt 0 ]; do
     case $1 in
       --context) context=$2; [ -s "$context" ] || die "context file is empty or missing: $context"; shift ;;
+      --auto) die "$(msg 'По задаче в диалоге и истории Git выбери --raw, --branch, --commit или --range вместо --auto и повтори запуск.' 'Use the conversation and Git history to replace --auto with --raw, --branch, --commit or --range and try again.')" ;;
+      --path)
+        case "/$2/" in */../*|*/./*|*//*|/--*) die "expected a repository-relative file after --path" ;; esac
+        paths+=("$2")
+        shift ;;
       --raw) mode=raw ;;
       --branch) mode=branch; if [ -n "$2" ] && [[ $2 != --* ]]; then ref=$2; shift; fi ;;
       --commit) mode=commit; if [ -n "$2" ] && [[ $2 != --* ]]; then ref=$2; shift; fi ;;
@@ -288,46 +299,55 @@ cmd_start() {
   branch=$(git -C "$repo" branch --show-current)
   head=$(git -C "$repo" rev-parse --short HEAD)
 
+  if [ "${#paths[@]}" -gt 0 ]; then
+    paths_json=$(jq -cn '$ARGS.positional' --args -- "${paths[@]}") || die "cannot encode review paths"
+    specs=$(printf '%s' "$paths_json" | jq -r 'map(":(literal)" + .) | @sh') || die "cannot quote review paths"
+    filter=" -- $specs"
+  fi
+
   case $mode in
     branch)
       ref=${ref:-$(default_base "$repo")}
       git -C "$repo" rev-parse --verify -q "$ref" >/dev/null || die "base not found: $ref"
       range="$ref...HEAD"
-      scope=$(msg "изменения ветки ${branch:-HEAD} относительно $ref: \`git diff $ref...HEAD\`, коммиты — \`git log --oneline $ref..HEAD\`. Незакоммиченные изменения рабочего дерева не ревьюй." \
-        "the changes of branch ${branch:-HEAD} against $ref: \`git diff $ref...HEAD\`, commits — \`git log --oneline $ref..HEAD\`. Do not review uncommitted changes of the working tree.")
+      scope=$(msg "изменения ветки ${branch:-HEAD} относительно $ref: \`git diff $ref...HEAD$filter\`, коммиты — \`git log --oneline $ref..HEAD$filter\`. Незакоммиченные изменения рабочего дерева не ревьюй." \
+        "the changes of branch ${branch:-HEAD} against $ref: \`git diff $ref...HEAD$filter\`, commits — \`git log --oneline $ref..HEAD$filter\`. Do not review uncommitted changes of the working tree.")
       ;;
     commit)
       ref=$(git -C "$repo" rev-parse --short "${ref:-HEAD}") || die "commit not found"
       range="$ref^!"
-      scope=$(msg "изменения коммита $ref: \`git show $ref\`. Остальные коммиты и незакоммиченные изменения не ревьюй." \
-        "the changes of commit $ref: \`git show $ref\`. Do not review other commits and uncommitted changes.")
+      scope=$(msg "изменения коммита $ref: \`git show $ref$filter\`. Остальные коммиты и незакоммиченные изменения не ревьюй." \
+        "the changes of commit $ref: \`git show $ref$filter\`. Do not review other commits and uncommitted changes.")
       ;;
     range)
       git -C "$repo" rev-parse --verify -q "$ref^{object}" >/dev/null || die "commit not found: $ref"
       if [ -n "$to" ]; then
         to=$(git -C "$repo" rev-parse --short "$to^{commit}") || die "commit not found: $to"
         range="$ref..$to"
-        scope=$(msg "изменения от $ref до коммита $to: \`git diff $ref $to\`. Остальные коммиты и незакоммиченные изменения не ревьюй." \
-          "the changes from $ref to commit $to: \`git diff $ref $to\`. Do not review other commits and uncommitted changes.")
+        scope=$(msg "изменения от $ref до коммита $to: \`git diff $ref $to$filter\`. Остальные коммиты и незакоммиченные изменения не ревьюй." \
+          "the changes from $ref to commit $to: \`git diff $ref $to$filter\`. Do not review other commits and uncommitted changes.")
       else
         range="$ref"
-        scope=$(msg "изменения от $ref до рабочего дерева (ветка ${branch:-detached}): \`git diff $ref\` (коммиты и незакоммиченные изменения) и новые неотслеживаемые файлы из \`git status --porcelain\` — прочитай их целиком." \
-          "the changes from $ref to the working tree (branch ${branch:-detached}): \`git diff $ref\` (commits and uncommitted changes) and the new untracked files from \`git status --porcelain\` — read them in full.")
+        scope=$(msg "изменения от $ref до рабочего дерева (ветка ${branch:-detached}): \`git diff $ref$filter\` (коммиты и незакоммиченные изменения) и новые неотслеживаемые файлы из \`git status --porcelain$filter\` — прочитай их целиком." \
+          "the changes from $ref to the working tree (branch ${branch:-detached}): \`git diff $ref$filter\` (commits and uncommitted changes) and the new untracked files from \`git status --porcelain$filter\` — read them in full.")
       fi
       ;;
     raw)
       range=""
-      scope=$(msg "незакоммиченные изменения рабочего дерева (ветка ${branch:-detached}, HEAD $head): \`git diff HEAD\` (staged + unstaged) и новые неотслеживаемые файлы из \`git status --porcelain\` — прочитай их целиком." \
-        "the uncommitted changes of the working tree (branch ${branch:-detached}, HEAD $head): \`git diff HEAD\` (staged + unstaged) and the new untracked files from \`git status --porcelain\` — read them in full.")
+      scope=$(msg "незакоммиченные изменения рабочего дерева (ветка ${branch:-detached}, HEAD $head): \`git diff HEAD$filter\` (staged + unstaged) и новые неотслеживаемые файлы из \`git status --porcelain$filter\` — прочитай их целиком." \
+        "the uncommitted changes of the working tree (branch ${branch:-detached}, HEAD $head): \`git diff HEAD$filter\` (staged + unstaged) and the new untracked files from \`git status --porcelain$filter\` — read them in full.")
       ;;
   esac
-  subs=$(submodule_notes "$repo" "$mode" "$range")
+  if [ -z "$paths_json" ]; then subs=$(submodule_notes "$repo" "$mode" "$range"); fi
 
   local dir base root
   root=$(runs_root) || exit 1
   dir=$(mktemp -d "$root/ag-review.XXXXXX") || die "mktemp failed"
   base=${name:-review-$mode-$(date +%H%M%S)}
 
+  if [ -n "$paths_json" ]; then
+    printf '%s\n' "$paths_json" > "$dir/paths.json" || die "cannot save review paths"
+  fi
   "prompt_$AGC_LANG" > "$dir/prompt.md"
 
   [ -n "$json" ] && write_extractor "$dir"
@@ -396,6 +416,10 @@ cmd_send() {
   else
     rule=$(msg "Исправления оставь незакоммиченными в рабочем дереве." "Leave the fixes uncommitted in the working tree.")
   fi
+  if [ -f "$dir/paths.json" ]; then
+    rule="$(msg "Сначала прочитай $dir/paths.json. Отклони замечания вне списка файлов и не меняй посторонние правки даже в этих файлах." \
+      "First read $dir/paths.json. Reject findings outside the listed files and leave unrelated edits untouched even in those files.") $rule"
+  fi
   local text
   text=$(msg "Внешнее код-ревью готово; замечания в файлах:$files — прочитай целиком. Если ревьюеров несколько, объедини дубли. Провалидируй каждое замечание по коду (при необходимости — прогоном/в браузере) и реши сам, исправлять или нет. Исправленное проверь (сборка/линт/тесты проекта). $rule В конце коротко по каждому замечанию: принял/отклонил и почему." \
     "The external code review is ready; the comments are in the files:$files — read them in full. If there are several reviewers, merge the duplicates. Validate each comment against the code (run it or check in the browser if needed) and decide yourself whether to fix it. Check what you fixed (build/lint/tests of the project). $rule At the end, briefly for each comment: accepted/rejected and why.")
@@ -433,5 +457,5 @@ case ${1:-} in
   wait) shift; cmd_wait "$@" ;;
   send) shift; cmd_send "$@" ;;
   close) shift; cmd_close "$@" ;;
-  *) die "usage: ag-review.sh start [--claude|--codex|--both] [--raw|--branch [base]|--commit [sha]|--range FROM [TO]] [--name N] [--repo PATH] [--context FILE] [--json FILE] | wait <dir> [timeout_s] | send <session> <dir> [commit|no-commit] | close <dir>" ;;
+  *) die "usage: ag-review.sh start [--claude|--codex|--both] [--raw|--branch [base]|--commit [sha]|--range FROM [TO]] [--path FILE]... [--name N] [--repo PATH] [--context FILE] [--json FILE] | wait <dir> [timeout_s] | send <session> <dir> [commit|no-commit] | close <dir>" ;;
 esac

@@ -559,6 +559,7 @@ describe('card actions', () => {
     expect(await bad({ action: 'review' })).toBe(400);
     expect(await bad({ action: 'review', agents: 'gpt' })).toBe(400);
     expect(await bad({ action: 'review', agents: 'claude', scope: 'all' })).toBe(400);
+    expect(await bad({ action: 'test', agents: 'claude', scope: 'auto' })).toBe(400);
     expect(await bad({ action: 'review', agents: 'claude', ios: true })).toBe(400);
     expect(await bad({ action: 'test', agents: 'codex', ios: true })).toBe(400);
     expect(await bad({ action: 'test', agents: 'claude', ios: 'yes' })).toBe(400);
@@ -568,16 +569,22 @@ describe('card actions', () => {
 
     const r1 = await t.json('POST', '/api/cards/p1/action', { action: 'review', agents: 'codex' });
     expect(r1.status).toBe(200);
-    expect(r1.body).toMatchObject({ sessionId: 'p1', text: '/ag-review --codex --raw', delivered: true });
+    expect(r1.body).toMatchObject({ sessionId: 'p1', text: '/ag-review --codex --auto', delivered: true });
+    await t.json('POST', '/api/cards/p1/action', { action: 'review', agents: 'both', scope: 'auto', note: 'проверь логин' });
+    await t.json('POST', '/api/cards/p1/action', { action: 'review', agents: 'claude', scope: 'raw' });
+    await t.json('POST', '/api/cards/p1/action', { action: 'test', agents: 'claude' });
     await t.json('POST', '/api/cards/p1/action', { action: 'test', agents: 'both', scope: 'branch', ios: true, note: 'проверь логин\nна мобилке' });
     await t.json('POST', '/api/cards/p1/action', { action: 'review', agents: 'claude', scope: 'commit' });
     expect(t.agterm.sent).toEqual([
-      { target: 'TAB-P', pane: 'right', text: '/ag-review --codex --raw' },
+      { target: 'TAB-P', pane: 'right', text: '/ag-review --codex --auto' },
+      { target: 'TAB-P', pane: 'right', text: '/ag-review --both --auto проверь логин' },
+      { target: 'TAB-P', pane: 'right', text: '/ag-review --claude --raw' },
+      { target: 'TAB-P', pane: 'right', text: '/ag-test --claude --raw' },
       { target: 'TAB-P', pane: 'right', text: '/ag-test --both --branch --ios проверь логин на мобилке' },
       { target: 'TAB-P', pane: 'right', text: '/ag-review --claude --commit' },
     ]);
     const logged = t.db.prepare(`SELECT COUNT(*) AS n FROM events WHERE session_id = 'p1' AND type = 'message'`).get() as { n: number };
-    expect(logged.n).toBe(3);
+    expect(logged.n).toBe(6);
     await tick(20);
     expect(events.some((e) => e.type === 'card.updated' && e.card.id === 'p1')).toBe(true);
 

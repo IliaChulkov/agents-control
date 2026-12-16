@@ -370,7 +370,7 @@ describe('Codex cards', () => {
       expect(JSON.stringify(chat)).not.toMatch(/hidden|raw output/);
       const send = vi.spyOn(t.agterm, 'send');
       const sent = await t.json('POST', '/api/cards/' + id + '/action', { action: 'review', agents: 'claude' });
-      expect(sent.body.text).toBe('$ag-review --claude --raw');
+      expect(sent.body.text).toBe('$ag-review --claude --auto');
       expect(send).toHaveBeenCalledWith(pane.sessionId, 'left', sent.body.text, {
         bracketedPaste: true,
         codexTranscript: expect.any(Function),

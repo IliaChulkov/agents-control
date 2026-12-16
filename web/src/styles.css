@@ -2382,6 +2382,11 @@ code.h {
 }
 
 @media (max-width: 760px) {
+  .af .seg-wide .seg-btn {
+    padding-inline: 5px;
+    flex-grow: 1;
+  }
+
   .af-row {
     flex-wrap: wrap;
     gap: 4px 10px;
@@ -2401,6 +2406,22 @@ code.h {
 
   .af-note {
     flex-basis: 100%;
+  }
+}
+
+@media (max-width: 355px) {
+  .af .seg-wide {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+  }
+
+  .af .seg-wide .seg-btn:nth-child(odd) {
+    border-left: 0;
+  }
+
+  .af .seg-wide .seg-btn:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
   }
 }
 

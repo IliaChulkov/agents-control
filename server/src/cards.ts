@@ -68,6 +68,7 @@ const ASK_MAX = 180;
 const ACTIONS: Record<string, string> = { review: 'ag-review', test: 'ag-test' };
 const ACTION_AGENTS = ['claude', 'codex', 'both'];
 const ACTION_SCOPES = ['raw', 'branch', 'commit'];
+const REVIEW_SCOPES = ['auto', ...ACTION_SCOPES];
 
 function lastMessageOf(row: SessionRow): CardLastMessage | null {
   const text = row.last_message?.trim();
@@ -136,8 +137,9 @@ export function actionCommand(body: unknown, agent?: string): string {
   if (typeof action !== 'string' || !(action in ACTIONS)) throw badRequest('action must be review or test');
   const agents = body.agents;
   if (typeof agents !== 'string' || !ACTION_AGENTS.includes(agents)) throw badRequest('agents must be claude, codex or both');
-  const scope = body.scope ?? 'raw';
-  if (typeof scope !== 'string' || !ACTION_SCOPES.includes(scope)) throw badRequest('scope must be raw, branch or commit');
+  const scopes = action === 'review' ? REVIEW_SCOPES : ACTION_SCOPES;
+  const scope = body.scope ?? scopes[0];
+  if (typeof scope !== 'string' || !scopes.includes(scope)) throw badRequest(`scope must be one of ${scopes.join(', ')}`);
   const ios = body.ios ?? false;
   if (typeof ios !== 'boolean') throw badRequest('ios must be a boolean');
   if (ios && action !== 'test') throw badRequest('ios is only for test');

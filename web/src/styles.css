@@ -3222,6 +3222,18 @@ code.h {
   gap: 6px;
 }
 
+.ctx-ok {
+  color: var(--ok);
+}
+
+.ctx-ring {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  mask: radial-gradient(circle, transparent 42%, #000 46%);
+}
+
 .ctx-warn {
   color: var(--warn);
 }
@@ -3231,10 +3243,18 @@ code.h {
   font-weight: 600;
 }
 
+.card-ctx,
+.kc-ctx {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
 .kc-ctx {
   flex: none;
   font-size: 11px;
-  font-variant-numeric: tabular-nums;
 }
 
 .dh-panel-wide {

@@ -58,6 +58,10 @@ function obj(v: unknown): Raw {
   return v && typeof v === 'object' && !Array.isArray(v) ? (v as Raw) : {};
 }
 
+function positiveTokens(value: unknown): number | null {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null;
+}
+
 function tag(text: string, name: string): string | null {
   const m = new RegExp(`<${name}>([\\s\\S]*?)</${name}>`).exec(text);
   return m ? m[1].trim() : null;
@@ -99,8 +103,11 @@ export class ChatLog {
   readonly items: ChatItem[];
   readonly turn = {
     active: false, started: 0, stopped: 0, firstPrompt: '', prompt: '', promptAt: 0,
+    contextTokens: null as number | null, contextWindow: null as number | null, contextModel: null as string | null,
+    contextAt: 0, compactedAt: 0,
     answer: '', answerAt: 0, progress: '', progressAt: 0, stage: 'working' as 'working' | 'testing' | 'review' | 'planning',
   };
+  private readonly compactSignals = new Set<string>();
   private readonly specials: Map<string, Special>;
 
   constructor(items: ChatItem[] = [], specials = new Map<string, Special>()) {
@@ -195,12 +202,36 @@ export class ChatLog {
     const p = obj(line.payload);
     const ts = str(line.timestamp);
     const at = ts ? Date.parse(ts) || 0 : 0;
+    const item = obj(p.item);
+    const compactItem = p.type === 'item_completed' && item.type === 'ContextCompaction';
+    if (line.type === 'compacted' || p.type === 'context_compacted' || compactItem) {
+      const signal = line.type === 'compacted' ? 'compacted' : compactItem ? 'ContextCompaction' : 'context_compacted';
+      if (signal === 'compacted' || this.compactSignals.has(signal)) this.compactSignals.clear();
+      this.compactSignals.add(signal);
+      if (this.compactSignals.size > 1) return;
+      this.turn.contextTokens = null;
+      this.turn.contextAt = this.turn.compactedAt = at;
+      this.items.push({ kind: 'note', text: compacted(), ts, i: this.items.length });
+      return;
+    }
     if (line.type === 'turn_context') {
+      this.turn.contextModel = str(p.model) ?? this.turn.contextModel;
       if (obj(p.collaboration_mode).mode === 'plan') this.turn.stage = 'planning';
       return;
     }
     if (line.type !== 'event_msg') return;
+    if (p.type === 'token_count') {
+      const info = obj(p.info);
+      const tokens = positiveTokens(obj(info.last_token_usage).total_tokens);
+      if (tokens == null) return;
+      this.turn.contextTokens = tokens;
+      this.turn.contextAt = at;
+      this.turn.contextWindow = positiveTokens(info.model_context_window) ?? this.turn.contextWindow;
+      return;
+    }
     if (p.type === 'task_started' || p.type === 'turn_started') {
+      this.compactSignals.clear();
+      this.turn.contextWindow = positiveTokens(p.model_context_window) ?? this.turn.contextWindow;
       this.turn.active = true;
       this.turn.started = at;
       this.turn.progress = '';
@@ -210,6 +241,8 @@ export class ChatLog {
     }
     if (p.type === 'task_complete' || p.type === 'turn_complete' || p.type === 'turn_aborted') {
       this.turn.active = false;
+      const { started, compactedAt, promptAt, answerAt } = this.turn;
+      if (compactedAt >= started && started > Math.max(promptAt, answerAt) && !str(p.last_agent_message)) return;
       this.turn.stopped = at;
       if (str(p.last_agent_message)) {
         this.turn.answer = String(p.last_agent_message);
@@ -217,7 +250,6 @@ export class ChatLog {
       }
       return;
     }
-    const item = obj(p.item);
     const blocks = Array.isArray(item.content) ? item.content.map(obj) : [];
     const text = blocks.filter((b) => b.type === 'text' || b.type === 'Text').map((b) => str(b.text)).filter(Boolean).join('\n\n');
     if (p.type === 'user_message' || (p.type === 'item_completed' && item.type === 'UserMessage')) {
@@ -253,7 +285,7 @@ export class ChatLog {
 
   add(raw: string, offset: number) {
     if (!raw || raw.charCodeAt(0) !== 123) return;
-    const codex = raw.includes('"type":"event_msg"') || raw.includes('"type":"turn_context"');
+    const codex = raw.includes('"type":"event_msg"') || raw.includes('"type":"turn_context"') || raw.includes('"type":"compacted"');
     if (!codex && !raw.includes('"type":"user"') && !raw.includes('"type":"assistant"') && !raw.includes('compact_boundary') && !raw.includes('"queued_command"')) return;
     let line: Raw;
     try {
@@ -261,7 +293,7 @@ export class ChatLog {
     } catch {
       return;
     }
-    if (codex && (line.type === 'event_msg' || line.type === 'turn_context')) return this.codex(line);
+    if (codex && (line.type === 'event_msg' || line.type === 'turn_context' || line.type === 'compacted')) return this.codex(line);
     const ts = str(line.timestamp);
     if (line.type === 'system' && line.subtype === 'compact_boundary') {
       this.push({ kind: 'note', text: compacted(), ts });

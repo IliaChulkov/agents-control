@@ -17,7 +17,8 @@ import { badRequest, conflict, HttpError, notFound } from './errors.js';
 import { newLinesOf, parseQuestion, questionPrompt, replyText, Reviews, takeSnapshot, toLines, userReplyPrompt, type FileLines, type SnapshotFiles } from './reviews.js';
 import type { Home } from './home.js';
 import { execGitBlob, parseWorktrees, type BlobReader, type GitRunner } from './git.js';
-import { callerInput, contextFields, seenAt, type ResolveInput, type SessionRow, type Sessions } from './sessions.js';
+import { loadChatLog } from './chat.js';
+import { callerInput, CODEX_COMPACT_WAIT_MS, codexContextFields, contextFields, seenAt, type ResolveInput, type SessionRow, type Sessions } from './sessions.js';
 import { contextUsage, touchedFiles, type TouchedFile } from './transcript.js';
 import { normalizeEmoji } from './emoji.js';
 import { openWith } from './openfile.js';
@@ -458,6 +459,8 @@ export class Cards {
     const taskRows = this.db.prepare('SELECT ext_id, state FROM tasks WHERE session_id = ?').all(r.id) as TaskCountRow[];
     const liveTasks = new Set(live.map((c) => c.task_ext_id).filter((t): t is string => !!t));
     const roles = [...new Set(live.map((c) => asRole(c.role)).filter((x) => x != null))];
+    const canMessage = this.sessions.canMessage(r);
+    const compacting = r.compacting_at != null && now - r.compacting_at < (r.agent === 'codex' ? CODEX_COMPACT_WAIT_MS : COMPACT_STALE_MS);
     const title = this.titleOf(r);
     const preview = r.agent === 'codex' && !r.summary ? codexPreview(r) : null;
     return {
@@ -493,12 +496,15 @@ export class Cards {
       childRoles: roles,
       hidden: (r.hidden === 1 && activity === 'ended') || (r.quiet_resume_at != null && r.pinned_at == null),
       pinnedAt: r.pinned_at ?? null,
-      canMessage: this.sessions.canMessage(r),
+      canMessage,
+      canCompact: canMessage && !compacting && (r.agent !== 'codex' || r.status === 'idle'),
       tabOpen: this.sessions.ownsTab(r),
       contextTokens: r.context_tokens ?? null,
+      contextWindow: r.context_window,
+      contextCompactedAt: r.context_compacted_at,
       contextModel: r.context_model ?? null,
       contextCompacted: r.context_at != null && r.context_tokens == null,
-      compacting: r.compacting_at != null && Date.now() - r.compacting_at < COMPACT_STALE_MS,
+      compacting,
       prompt: r.last_prompt ?? null,
       promptAt: r.last_prompt_at ?? null,
       kbRequestedAt: this.home?.kbPrompt ? (r.kb_requested_at ?? null) : null,
@@ -527,7 +533,20 @@ export class Cards {
   }
 
   async refreshContext(row: CardRow, now = Date.now()): Promise<void> {
-    if (row.kind !== 'claude' || !row.transcript_path) return;
+    if (!row.transcript_path) return;
+    if (row.agent === 'codex') {
+      const log = await loadChatLog(row.transcript_path).catch(() => null);
+      const current = this.sessions.row(row.id);
+      if (!log || !current || current.transcript_path !== row.transcript_path) return;
+      const fields = codexContextFields(current, log.turn);
+      Object.assign(row, fields);
+      if (Object.entries(fields).some(([key, value]) => current[key as keyof SessionRow] !== value)) {
+        this.sessions.update(row.id, fields);
+        this.sessions.broadcast(row.id);
+      }
+      return;
+    }
+    if (row.kind !== 'claude') return;
     const usage = await contextUsage(row.transcript_path).catch(() => null);
     if (!usage) return;
     if (usage.tokens === row.context_tokens && usage.model === row.context_model && row.context_at != null) return;
@@ -841,7 +860,7 @@ export class Cards {
     const row = this.requireRow(id, true);
     if (!this.sessions.canMessage(row)) throw conflict('card is not reachable in agterm');
     const sent = await this.sessions.deliver(row, '/compact');
-    if (sent.delivered) this.sessions.update(id, { compacting_at: Date.now() });
+    if (row.agent !== 'codex' && sent.delivered) this.sessions.update(id, { compacting_at: Date.now() });
     this.sessions.broadcast(id);
     return sent;
   }

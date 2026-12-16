@@ -480,7 +480,10 @@ export interface Card {
   pinnedAt: number | null;
   canMessage: boolean;
   tabOpen: boolean;
+  canCompact: boolean;
   contextTokens: number | null;
+  contextWindow: number | null;
+  contextCompactedAt: number | null;
   contextModel: string | null;
   contextCompacted: boolean;
   compacting: boolean;

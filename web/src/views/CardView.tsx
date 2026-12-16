@@ -14,6 +14,7 @@ import { KbForm } from '../components/KbForm.tsx';
 import { KbMarker } from '../components/KbMarker.tsx';
 import { SubtaskForm } from '../components/SubtaskForm.tsx';
 import type { CardActionKind } from '../api.ts';
+import { ContextIndicator } from '../components/ContextIndicator.tsx';
 import { ActivityDot } from '../components/ActivityDot.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { CloseTabButton } from '../components/CloseTabButton.tsx';
@@ -37,8 +38,6 @@ import {
   STAGE_SOURCE_LABEL,
   ago,
   clock,
-  contextTone,
-  fmtTokens,
   plural,
   relTime,
   repoOf,
@@ -479,18 +478,27 @@ export function CardView() {
     };
   }, [id, rev, trev, epoch, poll]);
 
+  const current = live ?? (data?.id === id ? data : null);
+  const compacting = current?.compacting ?? false;
+  const compactedAt = current?.contextCompactedAt ?? null;
+  const codex = current?.agent === 'codex';
+  const compactDisabled = busy || !current?.canCompact;
+  const previousContext = useRef({ id, compacting, compactedAt, ready: !!current });
   useEffect(() => {
-    if (!isChild) return;
-    const timer = window.setInterval(() => setPoll((p) => p + 1), 5000);
-    return () => window.clearInterval(timer);
-  }, [isChild]);
+    const prev = previousContext.current;
+    if (prev.id === id && prev.ready && current) {
+      if (codex && compactedAt && compactedAt > (prev.compactedAt ?? 0) && current.activity !== 'ended') showToast(t('Контекст сжат'));
+      else if (prev.compacting && !compacting) showToast(codex ? t('Codex не подтвердил сжатие контекста') : t('Контекст сжат'));
+    }
+    previousContext.current = { id, compacting, compactedAt, ready: !!current };
+  }, [id, current, codex, compacting, compactedAt]);
 
-  const compacting = live?.compacting ?? data?.compacting ?? false;
-  const wasCompacting = useRef({ id, compacting });
   useEffect(() => {
-    if (wasCompacting.current.id === id && wasCompacting.current.compacting && !compacting) showToast(t('Контекст сжат'));
-    wasCompacting.current = { id, compacting };
-  }, [id, compacting]);
+    const pending = codex && compacting;
+    if (!isChild && !pending) return;
+    const timer = window.setInterval(() => setPoll((p) => p + 1), pending ? 2500 : 5000);
+    return () => window.clearInterval(timer);
+  }, [codex, compacting, isChild]);
 
   const compact = async () => {
     setBusy(true);
@@ -704,7 +712,7 @@ export function CardView() {
     { keys: 't', run: () => togglePanel('test'), when: canMsg },
     { keys: 's', run: () => togglePanel('subtask'), when: !!data && !data.parentId },
     { keys: 'q', run: () => togglePanel('question'), when: !!data && !data.parentId },
-    { keys: 'c p', run: () => void compact(), when: canMsg && !busy && !compacting },
+    { keys: 'c p', run: () => void compact(), when: canMsg && !compactDisabled },
     { keys: 'c c', run: () => togglePanel('commit'), when: canMsg },
     { keys: 'b', run: () => togglePanel('kb'), when: canMsg && kbOn },
     { keys: 'r s', run: () => void resume(), when: canResume && !busy },
@@ -807,16 +815,7 @@ export function CardView() {
               ? <img className="agent-icon" data-agent={card.agent} src={agentIcon.src} width={16} height={16} alt={agentIcon.name} title={agentIcon.name} />
               : <span>{card.agent}</span>}
             {card.agtermTabName && <span>{t('вкладка {name}', { name: card.agtermTabName })}</span>}
-            {card.contextTokens != null && (
-              <span
-                className={contextTone(card.contextTokens)}
-                title={card.contextModel ? t('модель {model}', { model: card.contextModel }) : undefined}
-                data-testid="card-context"
-              >
-                {t('контекст {tokens}', { tokens: fmtTokens(card.contextTokens) })}
-              </span>
-            )}
-            {card.contextTokens == null && card.contextCompacted && !card.compacting && <span data-testid="card-context">{t('контекст сжат')}</span>}
+            <ContextIndicator card={card} />
             {card.compacting && (
               <span className="live-agent" data-testid="card-compacting">
                 <span className="adot adot-running" />
@@ -967,7 +966,7 @@ export function CardView() {
               <button
                 type="button"
                 className="btn btn-sm"
-                disabled={busy || card.compacting}
+                disabled={compactDisabled}
                 onClick={() => void compact()}
                 title={t('Отправить /compact в сессию (C P)')}
                 aria-keyshortcuts="c p"

@@ -263,6 +263,7 @@ export function Chat({
   const askInline = askNow && tail?.kind === 'question';
   const lastUserTs = Math.max(0, ...items.filter((x) => x.kind === 'user').map(ts));
   const pending = sent
+    .filter((m) => !(card.agent === 'codex' && m.delivered && m.text === '/compact'))
     .filter((m) => m.createdAt > lastUserTs + 500 && (m.text || m.images?.length) && (!m.delivered || now - m.createdAt < PENDING_MS))
     .slice()
     .reverse();
@@ -319,7 +320,7 @@ export function Chat({
           <CopyButton text={item.text} className="chat-copy" />
         </div>,
       );
-    else if (item.kind === 'note') rows.push(<div key={key} className="chat-note">{item.text}</div>);
+    else if (item.kind === 'note') rows.push(<div key={key} className="chat-note" title={clock(item.ts)}>{item.text}</div>);
     else if (item.kind === 'plan')
       rows.push(
         <details key={key} className="chat-asst chat-plan" open={item === tail}>

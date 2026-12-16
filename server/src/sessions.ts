@@ -111,6 +111,8 @@ export interface SessionRow {
   summary_emoji: string | null;
   agent_emoji: string | null;
   context_tokens: number | null;
+  context_window: number | null;
+  context_compacted_at: number | null;
   context_model: string | null;
   context_at: number | null;
   compacting_at: number | null;
@@ -184,6 +186,22 @@ function str(value: unknown): string | null {
 }
 
 const CONTEXT_EVENTS = new Set(['SessionStart', 'Stop', 'PreToolUse']);
+
+export const CODEX_COMPACT_WAIT_MS = 120_000;
+
+export function codexContextFields(row: SessionRow, turn: ChatLog['turn'], path = row.transcript_path): Partial<SessionRow> {
+  const fields: Partial<SessionRow> = {};
+  const switched = row.transcript_path != null && path !== row.transcript_path;
+  if (switched || (turn.contextAt && turn.contextAt >= (row.context_at ?? 0))) {
+    fields.context_at = turn.contextAt || null;
+    fields.context_tokens = turn.contextTokens;
+    fields.context_window = turn.contextWindow;
+    fields.context_model = turn.contextModel;
+    fields.context_compacted_at = turn.compactedAt || null;
+  }
+  if (row.compacting_at != null && (switched || Math.max(turn.compactedAt, turn.stopped) >= row.compacting_at)) fields.compacting_at = null;
+  return fields;
+}
 
 export function contextFields(usage: ContextUsage, now: number): Partial<SessionRow> {
   return { context_tokens: usage.tokens, context_model: usage.model, context_at: now };
@@ -1009,6 +1027,17 @@ export class Sessions {
     keys: string[] | null = null,
     origin: MessageOrigin | null = null,
   ): Promise<SentMessage> {
+    const compact = row.agent === 'codex' && text.trim() === '/compact' && !keys && !images.length;
+    if (compact) {
+      await this.agterm.refresh?.();
+      const current = this.row(row.id);
+      if (!current || current.agent !== 'codex' || !this.canMessage(current)) throw conflict(NO_AGENT());
+      if (row.transcript_path && current.transcript_path !== row.transcript_path) throw conflict(NO_AGENT());
+      row = current;
+      now = Date.now();
+      if (row.compacting_at != null && now - row.compacting_at < CODEX_COMPACT_WAIT_MS) throw conflict(t('Сжатие контекста уже запрошено'));
+      if (row.status !== 'idle') throw conflict(t('Дождитесь завершения текущего шага Codex'));
+    }
     const ids = images.map((i) => i.id);
     const info = this.db
       .prepare('INSERT INTO messages (session_id, text, images, delivered, created_at, origin) VALUES (?, ?, ?, 0, ?, ?)')
@@ -1016,7 +1045,8 @@ export class Sessions {
     const messageId = Number(info.lastInsertRowid);
     let error: string | null = null;
     try {
-      if (!(await this.agentReady(row))) throw new Error(NO_AGENT());
+      if (compact) this.update(row.id, { compacting_at: now });
+      else if (!(await this.agentReady(row))) throw new Error(NO_AGENT());
       if (keys) {
         if (!this.agterm.keys) throw new Error('agterm cannot type keys');
         await this.agterm.keys(row.agterm_session_id as string, row.agterm_pane, keys);
@@ -1031,6 +1061,7 @@ export class Sessions {
       }
     } catch (err) {
       error = (err as Error).message || 'send failed';
+      if (compact && this.row(row.id)?.compacting_at === now) this.update(row.id, { compacting_at: null });
     }
     this.db.prepare('UPDATE messages SET delivered = ?, error = ? WHERE id = ?').run(error ? 0 : 1, error, messageId);
     const message: SentMessage = { id: messageId, sessionId: row.id, text, delivered: !error, error, createdAt: now, images: ids, origin };
@@ -1206,7 +1237,8 @@ export class Sessions {
     if (row.agent !== 'codex' || !row.transcript_path || row.parent_session_id) return false;
     const final = turn && turn.answerAt > (row.last_message_at ?? 0) && turn.answerAt === turn.stopped;
     this.update(row.id, {
-      status: 'ended', ended_at: now, waiting_reason: null, unread: 0,
+      ...(turn && codexContextFields(row, turn)),
+      status: 'ended', ended_at: now, waiting_reason: null, unread: 0, compacting_at: null,
       agterm_session_id: null, agterm_status: null,
       ...(final && {
         last_message: clip(turn.answer), last_message_at: turn.answerAt, last_stop_at: turn.stopped,
@@ -1424,8 +1456,12 @@ export class Sessions {
           if (prev.agterm_status === 'completed' && paneStatus === 'idle') fields.seen_at = seenAt(prev, now);
           this.addEvent(id, `agterm.${paneStatus}`, { pane: p.pane, agent: p.agent }, now);
         }
+        if (prev.agent === 'codex' && prev.compacting_at != null && now - prev.compacting_at >= CODEX_COMPACT_WAIT_MS) {
+          fields.compacting_at = null;
+        }
         if (p.thread && turn) {
           const details: Partial<SessionRow> = {
+            ...codexContextFields(prev, turn, p.thread.path),
             transcript_path: p.thread.path,
             session_title: p.thread.name ?? prev.session_title,
             title: titleFromPrompt(turn.firstPrompt),
@@ -1446,7 +1482,6 @@ export class Sessions {
           if (turn.stopped && turn.stopped !== prev.last_stop_at) summarize.set(id, 'stop');
           if (status === 'waiting' && prev.status !== 'waiting') summarize.set(id, 'waiting');
           if (busy && prev.status !== 'active') details.unread = 0;
-          if (turn.stopped && prev.compacting_at && turn.stopped >= prev.compacting_at) details.compacting_at = null;
           if (turn.stopped && (prev.last_stop_at !== turn.stopped || (paneStatus === 'completed' && fields.unread !== undefined))) {
             details.unread = !busy && (prev.seen_at ?? 0) < turn.stopped ? 1 : 0;
           }

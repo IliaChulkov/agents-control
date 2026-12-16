@@ -101,6 +101,8 @@ const dict: Record<string, string> = {
   'Ветка основной папки:': 'Branch of the main folder:',
   'Карточки нет: сессия удалена или это служебный агент': 'No such card: the session was deleted or it is a helper agent',
   'Контекст сжат': 'Context compacted',
+  'Последнее сжатие {time}': 'Last compaction {time}',
+  'Codex не подтвердил сжатие контекста': 'Codex did not confirm context compaction',
   'Отправил /compact в сессию': 'Sent /compact to the session',
   'Не получилось': 'That did not work',
   'Отправил {cmd} в сессию': 'Sent {cmd} to the session',

@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import type { Card } from '../../../shared/types.ts';
 import { byActivity, useBoardFilters, useBoardNav } from '../board.ts';
 import { ActionMenu } from '../components/ActionForm.tsx';
+import { ContextIndicator } from '../components/ContextIndicator.tsx';
 import { ActivityDot } from '../components/ActivityDot.tsx';
 import { BoardBar } from '../components/BoardBar.tsx';
 import { RepoChips, useRepoParam } from '../components/RepoChips.tsx';
@@ -19,8 +20,6 @@ import {
   STAGE_LABEL,
   clock,
   columnOf,
-  contextTone,
-  fmtTokens,
   plural,
   relTime,
   repoOf,
@@ -60,11 +59,7 @@ export function CardTile({ card, column, now, selected }: { card: Card; column: 
         </span>
         {card.canMessage && card.busy && <StopButton cardId={card.id} variant="tile" />}
         {card.canMessage && <ActionMenu cardId={card.id} agent={card.agent} />}
-        {card.contextTokens != null && card.contextTokens >= 150_000 && (
-          <span className={`kc-ctx ${contextTone(card.contextTokens)}`} title={t('Объем контекста сессии')}>
-            {fmtTokens(card.contextTokens)}
-          </span>
-        )}
+        <ContextIndicator card={card} tile />
         {card.emoji && (
           <span className="kc-emoji" aria-hidden="true">
             {card.emoji}

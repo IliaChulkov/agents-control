@@ -384,6 +384,10 @@ export const MIGRATIONS: Migration[] = [
     addColumn(db, 'launch_templates', 'auto_run', 'INTEGER NOT NULL DEFAULT 0');
     addColumn(db, 'backlog', 'auto_run', 'INTEGER NOT NULL DEFAULT 0');
   },
+  (db) => {
+    addColumn(db, 'sessions', 'context_window', 'INTEGER');
+    addColumn(db, 'sessions', 'context_compacted_at', 'INTEGER');
+  },
 ];
 
 function createReviewTables(db: DB): void {

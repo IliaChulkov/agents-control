@@ -32,6 +32,10 @@ Buttons in the card header are chosen in the "Buttons" menu at the end of the ro
 
 Click the magnifying glass with a check mark on a session tile to choose review or testing. Click the tile itself to open the card. The Review button opens with Auto selected each time. The agent checks the task in the conversation against the working tree and Git history, reports the chosen changes and starts the review. You can manually select uncommitted changes, the branch or a commit for one run.
 
+Codex tiles show the percentage of the context window in use. Open a card to see the token count and window size. The indicator turns amber at 75% and red at 90%. If Codex does not report a window size, the card shows the token count alone.
+
+To compact manually, wait for Codex to finish and click “Compact” (`C P`). Enable it in “Buttons” if hidden. The board sends `/compact` and waits for confirmation in the Codex log. You can retry after two minutes without confirmation. The chat marks both automatic and manual compactions.
+
 A Codex card with a conversation is kept when the agterm tab closes. Closed cards stay on the board for 24 hours after the last activity. Older ones are found through "all". If the transcript is still available, click "Resume" or press R then S. The board runs `codex resume` in a new agterm tab and reconnects the original card to that conversation. For the auto summary and the "Suggest a title" button the service runs `codex exec` with the model `gpt-6-luna` (`summarizer.codexModel`), read-only and without saving a session. While there is no summary, or the auto summary is off, the current step, the last answer or the request is shown under the title.
 
 ## Projects board

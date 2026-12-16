@@ -136,6 +136,167 @@ describe('Codex quick replies', () => {
   });
 });
 
+describe('Codex context', () => {
+  const id = 'agterm:TAB-A:left';
+  const url = '/api/cards/' + encodeURIComponent(id);
+  const usage = (n: number, sec: number) => event({
+    type: 'token_count',
+    info: { last_token_usage: { total_tokens: n, cached_input_tokens: 2000 }, total_token_usage: { total_tokens: 9000000 }, model_context_window: 258400 },
+  }, sec);
+  const boundary = (sec: number) => JSON.stringify({ type: 'compacted', timestamp: new Date(sec * 1000).toISOString(), payload: { message: 'private summary' } }) + '\n';
+
+  function contextCard() {
+    const t = setup();
+    const snap = snapshot();
+    t.agterm.tabs.set('TAB-A', 'codex');
+    const log = new ChatLog();
+    const sync = async (lines: string, now = Date.now()) => {
+      for (const line of lines.trim().split('\n')) log.add(line, 0);
+      snap.panes[0].thread = { path: '/test-codex-context.jsonl', name: null, turn: { ...log.turn } };
+      await t.services.sessions.syncAgterm(snap, now);
+      return t.services.cards.card(id);
+    };
+    return { ...t, sync, log, compact: () => t.json('POST', url + '/compact') };
+  }
+
+  it('reads the latest usage once, skips empty events and tracks automatic compaction during a turn', async () => {
+    const { sync, log } = contextCard();
+    const model = JSON.stringify({ type: 'turn_context', payload: { model: 'test-model' } }) + '\n';
+    const card = await sync(event({ type: 'task_started' }) + model + usage(108780, 2) + event({ type: 'token_count', info: null }, 3));
+    expect(card).toMatchObject({ contextTokens: 108780, contextWindow: 258400, contextModel: 'test-model', busy: true, contextCompactedAt: null });
+    expect(await sync(boundary(4))).toMatchObject({ contextTokens: null, contextCompacted: true, contextCompactedAt: 4000, busy: true });
+    const next = await sync(usage(29940, 5) + event({ type: 'item_completed', item: { type: 'ContextCompaction' } }, 6));
+    expect(next).toMatchObject({ contextTokens: 29940, contextCompacted: false, contextCompactedAt: 4000, busy: true });
+    expect(log.items).toHaveLength(1);
+    expect(log.items[0]).toMatchObject({ kind: 'note', text: 'Контекст сжат' });
+  });
+
+  it('keeps consecutive compactions separate and blocks the button while Codex works', async () => {
+    const { sync, compact, log, json } = contextCard();
+    await sync(event({ type: 'task_started' }) + usage(12000, 2));
+    expect((await compact()).status).toBe(409);
+    await sync(boundary(3) + usage(8000, 4) + event({ type: 'item_completed', item: { type: 'ContextCompaction' } }, 5) + event({ type: 'task_complete' }, 6));
+    const sent = await json('POST', url + '/message', { text: '/compact' });
+    expect(sent.body.delivered).toBe(true);
+    const sec = Math.ceil(sent.body.createdAt / 1000) + 1;
+    const card = await sync(boundary(sec) + usage(7000, sec + 1) + event({ type: 'item_completed', item: { type: 'ContextCompaction' } }, sec + 2));
+    expect(card).toMatchObject({ contextTokens: 7000, compacting: false, contextCompactedAt: sec * 1000 });
+    expect(log.items.map((i) => i.kind)).toEqual(['note', 'note']);
+  });
+
+  it('checks the refreshed status before reserving compaction and sending the command', async () => {
+    const { sync, agterm, compact, services } = contextCard();
+    await sync(usage(1000, 1));
+    const refresh = vi.fn(async () => { await sync(event({ type: 'task_started' }, 2)); });
+    Object.assign(agterm, { refresh });
+    expect((await compact()).status).toBe(409);
+    expect(agterm.sent).toEqual([]);
+    expect(services.cards.card(id)).toMatchObject({ compacting: false, canCompact: false });
+    refresh.mockImplementation(async () => { await sync(event({ type: 'task_complete' }, 3)); });
+    const attempts = await Promise.all([compact(), compact()]);
+    expect(attempts.map((a) => a.status).sort()).toEqual([200, 409]);
+    expect(agterm.sent).toHaveLength(1);
+    expect(services.cards.card(id)).toMatchObject({ compacting: true, canCompact: false });
+  });
+
+  it('disables compaction for a blocked pane and allows idle sessions with an unread answer', async () => {
+    const { services, agterm } = setup();
+    const snap = snapshot();
+    const pane = snap.panes[0];
+    agterm.tabs.set('TAB-A', 'codex');
+    pane.status = 'blocked';
+    await services.sessions.syncAgterm(snap);
+    expect(services.cards.card(id)).toMatchObject({ busy: false, canMessage: true, canCompact: false });
+    pane.status = 'completed';
+    await services.sessions.syncAgterm(snap);
+    expect(services.cards.card(id)).toMatchObject({ attention: 'answered', canCompact: true });
+  });
+
+  it('resets the context when a registered child switches to an older or empty thread', async () => {
+    const { services } = setup();
+    const snap = snapshot();
+    const pane = snap.panes[0];
+    const change = async (path: string, records: string) => {
+      const log = new ChatLog();
+      for (const line of records.trim().split('\n')) log.add(line, 0);
+      pane.thread = { path, name: null, turn: { ...log.turn } };
+      await services.sessions.syncAgterm(snap);
+      return services.cards.card(id, true);
+    };
+    await change('/a.jsonl', boundary(9) + usage(6000, 10));
+    services.sessions.registerAgtermChild({ agtermSessionId: 'TAB-A', pane: 'left', parentSessionId: 'agterm:TAB-B:left', role: 'reviewer', taskExtId: null });
+    services.sessions.update(id, { compacting_at: Date.now() });
+    expect(await change('/b.jsonl', usage(400, 1))).toMatchObject({ contextTokens: 400, contextCompactedAt: null, compacting: false });
+    expect(await change('/c.jsonl', '')).toMatchObject({ contextTokens: null, contextWindow: null, contextCompacted: false });
+  });
+
+  it('keeps the new usage when multiple completion events describe the same compact boundary', async () => {
+    const { sync, log } = contextCard();
+    const card = await sync(boundary(1) + usage(3000, 2) + event({ type: 'context_compacted' }, 3) +
+      event({ type: 'item_completed', item: { type: 'ContextCompaction' } }, 4));
+    expect(card).toMatchObject({ contextTokens: 3000, contextCompactedAt: 1000 });
+    expect(log.items).toHaveLength(1);
+    await sync(boundary(5) + usage(2000, 6) + event({ type: 'item_completed', item: { type: 'ContextCompaction' } }, 7) +
+      event({ type: 'context_compacted' }, 8));
+    expect(log.turn).toMatchObject({ contextTokens: 2000, compactedAt: 5000 });
+    expect(log.items).toHaveLength(2);
+  });
+
+  it('waits for a new compaction and keeps the last answer even if a short chat grows', async () => {
+    const { sync, compact, agterm, services } = contextCard();
+    await sync(event({ type: 'task_complete', last_agent_message: 'ok' }, 1) + usage(18958, 2));
+    const sent = await compact();
+    expect(sent.body.delivered).toBe(true);
+    expect(services.cards.card(id).compacting).toBe(true);
+    expect((await compact()).status).toBe(409);
+    expect(agterm.sent).toEqual([{ target: 'TAB-A', pane: 'left', text: '/compact' }]);
+    const sec = Math.ceil(sent.body.createdAt / 1000) + 1;
+    const next = await sync(event({ type: 'task_started' }, sec) + boundary(sec + 1) + usage(22749, sec + 2) + event({ type: 'task_complete' }, sec + 3));
+    expect(next).toMatchObject({ compacting: false, contextCompactedAt: (sec + 1) * 1000, contextTokens: 22749, busy: false });
+    expect(services.sessions.row(id)?.last_stop_at).toBe(1000);
+  });
+
+  it('does not confirm an aborted turn, a failed delivery or a timeout', async () => {
+    const { sync, compact, agterm, services } = contextCard();
+    await sync(boundary(1) + usage(8000, 2));
+    agterm.failWith = 'unreachable';
+    expect((await compact()).body.delivered).toBe(false);
+    expect(services.cards.card(id).compacting).toBe(false);
+    agterm.failWith = null;
+    const sent = await compact();
+    const sec = Math.ceil(sent.body.createdAt / 1000) + 1;
+    expect(await sync(event({ type: 'turn_aborted' }, sec))).toMatchObject({ compacting: false, contextCompactedAt: 1000 });
+    const retry = contextCard();
+    await retry.sync(usage(8000, 1));
+    const pending = await retry.compact();
+    expect(await retry.sync('', pending.body.createdAt + 121000)).toMatchObject({ compacting: false, contextCompactedAt: null });
+    expect(retry.services.sessions.row(id)?.compacting_at).toBeNull();
+  });
+
+  it('refreshes from disk on detail and retains usage when the tab closes', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'agc-codex-context-'));
+    try {
+      const { services } = setup();
+      const path = join(dir, 'rollout-test.jsonl');
+      const snap = snapshot();
+      await writeFile(path, event({ type: 'task_started', model_context_window: 64000 }) +
+        event({ type: 'token_count', info: { last_token_usage: { total_tokens: 1000 } } }, 2));
+      snap.panes[0].thread = { path, name: null, turn: { ...(await loadChatLog(path)).turn } };
+      await services.sessions.syncAgterm(snap);
+      expect(services.cards.card(id)).toMatchObject({ contextWindow: 64000, contextTokens: 1000 });
+      await appendFile(path, usage(5678, 3));
+      expect(await services.cards.detail(id)).toMatchObject({ contextTokens: 5678, contextWindow: 258400 });
+      await services.sessions.syncAgterm(snap);
+      expect(services.cards.card(id).contextTokens).toBe(5678);
+      await appendFile(path, boundary(4) + usage(1234, 5));
+      await services.sessions.syncAgterm(parseTrees([]));
+      expect(services.cards.card(id)).toMatchObject({ contextTokens: 1234, contextCompactedAt: 4000, activity: 'ended' });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('Codex cards', () => {
   it('resumes a closed Codex thread once in its own directory and reattaches the same card', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'agc-codex-resume-'));

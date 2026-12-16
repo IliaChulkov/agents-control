@@ -108,8 +108,8 @@ export function fmtTokens(n: number): string {
   return String(n);
 }
 
-export function contextTone(n: number | null): string {
-  if (n == null) return '';
+export function contextTone(n: number, pct: number | null): string {
+  if (pct != null) return pct >= 90 ? 'ctx-high' : pct >= 75 ? 'ctx-warn' : 'ctx-ok';
   return n >= 400_000 ? 'ctx-high' : n >= 150_000 ? 'ctx-warn' : '';
 }
 

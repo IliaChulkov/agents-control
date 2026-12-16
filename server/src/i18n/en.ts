@@ -3,6 +3,8 @@ import { addEnglish } from '../../../shared/i18n.js';
 
 /** Russian text of the server and of `shared/` -> English. */
 export const EN: Record<string, string> = {
+  'Сжатие контекста уже запрошено': 'Context compaction has already been requested',
+  'Дождитесь завершения текущего шага Codex': 'Wait for Codex to finish the current step',
   'Создание артефактов отключено в настройках': 'Artifact creation is disabled in settings',
   // sessions.ts: the current step of an agent
   'запускает: {what}': 'runs: {what}',

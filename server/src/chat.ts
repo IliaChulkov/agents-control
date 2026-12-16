@@ -239,6 +239,13 @@ export class ChatLog {
       }
       if (message) this.items.push({ kind: 'assistant', text: message, ts, i: this.items.length });
     } else if (p.type === 'item_completed') {
+      if (item.type === 'CommandExecution' && item.source === 'user_shell' && Array.isArray(item.command)) {
+        const command = str(item.command[2])?.trim();
+        if (command && item.command.length === 3 && (item.command[1] === '-lc' || item.command[1] === '-c')) {
+          this.push({ kind: 'user', via: 'bash', text: command, ts });
+          return;
+        }
+      }
       const name = ['McpToolCall', 'DynamicToolCall', 'CollabAgentToolCall'].includes(String(item.type)) ? str(item.tool) : CODEX_TOOLS[String(item.type)]?.();
       if (name) this.tool(name, ts);
     }

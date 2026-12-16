@@ -411,6 +411,21 @@ describe('Codex cards', () => {
     }
   });
 
+  it('shows user shell commands in chat without exposing their output', () => {
+    const log = new ChatLog();
+    const entries = [
+      { type: 'CommandExecution', source: 'user_shell', command: ['/bin/zsh', '-lc', 'pwd'], aggregated_output: 'raw output' },
+      { type: 'CommandExecution', source: 'agent', command: ['/bin/zsh', '-lc', 'pwd'] },
+    ];
+    for (const entry of entries) log.add(item(entry), 0);
+    expect(log.items).toMatchObject([
+      { kind: 'user', via: 'bash', text: 'pwd' },
+      { kind: 'tools', tools: [{ count: 1 }] },
+    ]);
+    expect(JSON.stringify(log.items)).not.toContain('raw output');
+    expect(log.turn.prompt).toBe('');
+  });
+
   it.each([false, true])('submits $release-note outside the Codex completion menu without duplication (draft: %s)', async (draft) => {
     const dir = await mkdtemp(join(tmpdir(), 'agc-codex-skill-'));
     try {
@@ -448,14 +463,26 @@ if (process.argv[3] === 'text') {
     }
   });
 
-  it('presses Enter again for a visible Codex draft and waits for a new receipt', async () => {
+  it.each([
+    {
+      prompt: 'сделай скриншоты до и после',
+      item: { type: 'UserMessage', content: [{ type: 'text', text: 'сделай скриншоты до и после' }] },
+    },
+    {
+      prompt: '! pwd',
+      item: { type: 'CommandExecution', source: 'user_shell', command: ['/bin/zsh', '-lc', 'pwd'], exit_code: 0 },
+    },
+    {
+      prompt: '!false',
+      item: { type: 'CommandExecution', source: 'user_shell', command: ['/bin/zsh', '-lc', 'false'], exit_code: 1 },
+    },
+  ])('presses Enter again for the visible Codex draft $prompt and waits for a new receipt', async ({ prompt, item }) => {
     const dir = await mkdtemp(join(tmpdir(), 'agc-codex-send-'));
     try {
       const bin = join(dir, 'agtermctl');
       const log = join(dir, 'rollout.jsonl');
       const calls = join(dir, 'calls');
-      const prompt = 'сделай скриншоты до и после';
-      const receipt = { type: 'item_completed', item: { type: 'UserMessage', content: [{ type: 'text', text: prompt }] } };
+      const receipt = { type: 'item_completed', item };
       await writeFile(log, event(receipt));
       await writeFile(bin, `#!${process.execPath}
 const { appendFileSync, existsSync, readFileSync } = require('node:fs');

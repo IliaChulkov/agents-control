@@ -318,6 +318,7 @@ export class AgtermWatcher implements Agterm {
       const originalPath = transcript?.();
       const originalLength = originalPath ? (await loadChatLog(originalPath)).items.length : 0;
       const prompt = text.replace(/\r\n?/g, '\n').trim();
+      const shellCommand = prompt.startsWith('!') ? prompt.slice(1).trim() : null;
       const bareSkill = !!transcript && /^\$[\w.:-]+$/.test(prompt);
       const hasDraft = async () => {
         if (prompt.includes('\n')) return false;
@@ -346,7 +347,8 @@ export class AgtermWatcher implements Agterm {
         if (!path) return false;
         const { items } = await loadChatLog(path);
         return items.slice(path === originalPath ? originalLength : 0).some((item) =>
-          item.kind === 'user' && Date.parse(item.ts ?? '') >= submittedAt && item.text === prompt,
+          item.kind === 'user' && Date.parse(item.ts ?? '') >= submittedAt &&
+          item.text === (item.via === 'bash' ? shellCommand : prompt),
         );
       };
       let checkedDraft = false;

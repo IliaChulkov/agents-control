@@ -47,7 +47,7 @@ The source of this list is `web/src/shortcuts.ts`.
 | 1 - 9 | Filter by repo |
 | 0 | Clear the repo filter |
 | Esc | Clear the selection |
-| Drag card | From "All sessions" to a project column, or between project columns |
+| Drag card | Drop in a project column to assign it, or back in "All sessions" to match by folder |
 | Drag header | Reorder the project columns |
 | Pencil in header | Settings: folders, automatic review and testing after the agent replies |
 

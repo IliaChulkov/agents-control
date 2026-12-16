@@ -1,6 +1,6 @@
 import { t } from '../i18n.ts';
 import { api } from '../api.ts';
-import { saveHome } from './ColumnMenu.tsx';
+import { saveHome } from '../board.ts';
 import { Icon } from './Icon.tsx';
 
 export interface HiddenColumn {

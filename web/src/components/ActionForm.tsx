@@ -6,6 +6,7 @@ import { ApiError, api } from '../api.ts';
 import type { CardActionAgents, CardActionKind, CardActionScope } from '../api.ts';
 import { OPEN_ACTION_MENU, radioArrow } from '../hotkeys.ts';
 import { usePopover } from '../popover.ts';
+import { Icon } from './Icon.tsx';
 import { showToast } from '../toast.ts';
 
 const KEY = 'agc:card-action';
@@ -272,7 +273,7 @@ export function ActionMenu({ cardId, agent, kind: fixed, label, keys, testid }: 
   const [kind, setKind] = useState<CardActionKind | undefined>(fixed);
   const { open, setOpen, pos, btnRef, popRef } = usePopover(410, 300);
   const title = fixed === 'review' ? t('Отправить на ревью') : fixed === 'test' ? t('Отправить на тест') : t('Отправить на ревью или тест');
-  const base = label ? 'btn btn-sm' : 'kc-act';
+  const base = label ? 'btn btn-sm' : 'kc-act kc-checks';
   const on = label ? 'is-on' : 'is-open';
 
   useEffect(() => {
@@ -295,6 +296,7 @@ export function ActionMenu({ cardId, agent, kind: fixed, label, keys, testid }: 
         ref={btnRef}
         type="button"
         className={open ? `${base} ${on}` : base}
+        aria-label={label ? undefined : title}
         aria-haspopup="dialog"
         aria-expanded={open}
         title={keys ? `${title} (${keys.toUpperCase()})` : title}
@@ -305,11 +307,7 @@ export function ActionMenu({ cardId, agent, kind: fixed, label, keys, testid }: 
         }}
         data-testid={testid ?? `card-action-${cardId}`}
       >
-        {label ?? (
-          <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
-            <path d="M5 3.5v9l7-4.5z" fill="currentColor" />
-          </svg>
-        )}
+        {label ?? <Icon name="checks" />}
       </button>
       {open && (
         <div ref={popRef} className="af-pop" role="dialog" aria-label={title} style={pos}>

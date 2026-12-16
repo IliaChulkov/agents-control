@@ -319,10 +319,6 @@
     margin: -9px -3px -9px -3px;
   }
 
-  .kc-top .kc-act[data-testid^='card-focus-'] {
-    display: none;
-  }
-
   .kc-act .icon {
     width: 16px;
     height: 16px;

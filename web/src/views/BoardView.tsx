@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
-import type { CSSProperties, ReactNode } from 'react';
+import type { CSSProperties } from 'react';
 import { Link } from 'react-router';
 import type { Card } from '../../../shared/types.ts';
 import { byActivity, useBoardFilters, useBoardNav } from '../board.ts';
@@ -9,7 +9,6 @@ import { BoardBar } from '../components/BoardBar.tsx';
 import { RepoChips, useRepoParam } from '../components/RepoChips.tsx';
 import { CardSignals } from '../components/CardSignals.tsx';
 import { Icon } from '../components/Icon.tsx';
-import { FocusButton } from '../components/FocusButton.tsx';
 import { StopButton } from '../components/StopButton.tsx';
 import { KbMarker } from '../components/KbMarker.tsx';
 import { kbState } from '../../../shared/kb.ts';
@@ -33,7 +32,7 @@ import { t } from '../i18n.ts';
 import { TicketTitle } from '../components/TicketTitle.tsx';
 import { useHideEmptyColumns } from '../viewPrefs.ts';
 
-export function CardTile({ card, column, now, selected, menu }: { card: Card; column: ColumnKey; now: number; selected: boolean; menu?: ReactNode }) {
+export function CardTile({ card, column, now, selected }: { card: Card; column: ColumnKey; now: number; selected: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (selected) ref.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -59,10 +58,8 @@ export function CardTile({ card, column, now, selected, menu }: { card: Card; co
         <span className="kc-time" title={clock(card.lastEventAt)}>
           {relTime(card.lastEventAt, now)}
         </span>
-        {card.canMessage && <FocusButton cardId={card.id} variant="tile" />}
         {card.canMessage && card.busy && <StopButton cardId={card.id} variant="tile" />}
         {card.canMessage && <ActionMenu cardId={card.id} agent={card.agent} />}
-        {menu}
         {card.contextTokens != null && card.contextTokens >= 150_000 && (
           <span className={`kc-ctx ${contextTone(card.contextTokens)}`} title={t('Объем контекста сессии')}>
             {fmtTokens(card.contextTokens)}

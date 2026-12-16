@@ -3,9 +3,8 @@ import type { DragEvent, FormEvent, ReactNode } from 'react';
 import { autoColumn } from '../../../shared/home.ts';
 import type { Card, HomeColumn, PipelineKind } from '../../../shared/types.ts';
 import { api } from '../api.ts';
-import { byActivity, useBoardFilters, useBoardNav } from '../board.ts';
+import { byActivity, saveHome as save, useBoardFilters, useBoardNav } from '../board.ts';
 import { BoardBar } from '../components/BoardBar.tsx';
-import { ColumnMenu, moveToColumn, saveHome as save } from '../components/ColumnMenu.tsx';
 import { HiddenColumns } from '../components/HiddenColumns.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { LaunchForm, prefetchLaunchOptions } from '../components/LaunchForm.tsx';
@@ -346,14 +345,14 @@ export function ProjectsBoardView() {
 
   const dropTo = (key: string, columnId: number | null) => ({
     over: overCol === key,
-    enabled: drag != null && columnId != null && links[drag.id] !== columnId,
+    enabled: drag != null && (columnId == null ? drag.from !== ALL && links[drag.id] != null : links[drag.id] !== columnId),
     effect: drag?.from === ALL ? ('copy' as const) : ('move' as const),
     onOver: () => overCol !== key && setOverCol(key),
     onLeave: () => overCol === key && setOverCol(null),
     onDrop: () => {
       const id = drag?.id;
       endDrag();
-      if (id) void moveToColumn(id, columnId);
+      if (id) void save(() => api.cardColumn(id, columnId), t('Не удалось перенести'));
     },
   });
 
@@ -375,7 +374,6 @@ export function ProjectsBoardView() {
         column={columnOf(c, now)}
         now={now}
         selected={nav.isSelected(key, c.id)}
-        menu={<ColumnMenu cardId={c.id} columns={columns} current={links[c.id] ?? null} />}
       />
     </div>
   );

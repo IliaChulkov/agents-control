@@ -2229,6 +2229,15 @@ code.h {
   cursor: pointer;
 }
 
+.kc-checks {
+  color: var(--mut);
+}
+
+.kc-checks .icon {
+  width: 16px;
+  height: 16px;
+}
+
 .kc-act:hover,
 .kc-act.is-open {
   border-color: var(--line);

@@ -5,14 +5,12 @@ import { showToast } from '../toast.ts';
 import { isTouch } from '../viewport.ts';
 import { Icon } from './Icon.tsx';
 
-type Variant = 'btn' | 'tile';
-
 const TITLE = t('Перейти в чат: открыть вкладку agterm этой сессии');
 
-export function useFocusTab(cardId: string, onError?: (message: string | null) => void) {
+export function useFocusTab(cardId: string | undefined, onError?: (message: string | null) => void) {
   const [busy, setBusy] = useState(false);
   const focus = async () => {
-    if (busy) return;
+    if (!cardId || busy) return;
     setBusy(true);
     onError?.(null);
     try {
@@ -33,16 +31,9 @@ export function useFocusTab(cardId: string, onError?: (message: string | null) =
   return { busy, focus };
 }
 
-export function FocusButton({ cardId, variant = 'btn', onError, hidden }: { cardId: string; variant?: Variant; onError?: (message: string | null) => void; hidden?: boolean }) {
+export function FocusButton({ cardId, onError, hidden }: { cardId: string; onError?: (message: string | null) => void; hidden?: boolean }) {
   const { busy, focus } = useFocusTab(cardId, onError);
   if (isTouch()) return null;
-  if (variant === 'tile') {
-    return (
-      <button type="button" className="kc-act" disabled={busy} title={`${TITLE} (Shift+O)`} aria-label={t('В чат')} onClick={() => void focus()} data-testid={`card-focus-${cardId}`}>
-        <Icon name="chat" />
-      </button>
-    );
-  }
   return (
     <button type="button" className="btn btn-sm" hidden={hidden} disabled={busy} title={`${TITLE} (O)`} aria-keyshortcuts="o" onClick={() => void focus()} data-testid="card-focus-button">
       <Icon name="chat" />{t('В чат')}

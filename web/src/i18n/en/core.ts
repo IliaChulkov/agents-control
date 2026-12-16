@@ -142,7 +142,7 @@ const dict: Record<string, string> = {
   'Фильтр по репо': 'Filter by repo',
   'Сбросить фильтр по репо': 'Clear the repo filter',
   'Снять выделение': 'Clear the selection',
-  'Из «Все сессии» в колонку проекта или между колонками проектов': 'From "All sessions" to a project column, or between project columns',
+  'В колонку проекта для привязки, обратно во «Все сессии» для выбора по папке': 'Drop in a project column to assign it, or back in "All sessions" to match by folder',
   'Поменять порядок колонок проектов': 'Reorder the project columns',
   'Настройки: папки, автопроверка ревью и тестом после ответа агента': 'Settings: folders, automatic review and testing after the agent replies',
   'Карточку в другую колонку: меняет State задачи в YouTrack': 'A card to another column: changes the issue State in YouTrack',

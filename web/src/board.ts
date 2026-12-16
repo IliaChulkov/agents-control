@@ -3,8 +3,10 @@ import { useNavigate, useSearchParams } from 'react-router';
 import type { Activity, Card } from '../../shared/types.ts';
 import { onDefaultBoard } from '../../shared/board.ts';
 import { OPEN_ACTION_MENU, clickByTestId, useHotkeys } from './hotkeys.ts';
-import { api } from './api.ts';
-import { setAllMode, storeAll, storedAll, upsertCard, useAppState } from './store.ts';
+import { ApiError, api } from './api.ts';
+import { useFocusTab } from './components/FocusButton.tsx';
+import { isTouch } from './viewport.ts';
+import { setAllMode, setHome, storeAll, storedAll, upsertCard, useAppState } from './store.ts';
 import { showToast } from './toast.ts';
 import { t } from './i18n.ts';
 
@@ -14,6 +16,16 @@ const RANK: Record<Activity, number> = {
   idle: 2,
   ended: 2,
 };
+
+export async function saveHome(run: () => Promise<Parameters<typeof setHome>[0]>, what: string): Promise<boolean> {
+  try {
+    setHome(await run());
+    return true;
+  } catch (e) {
+    showToast(e instanceof ApiError ? `${what}: ${e.message}` : what);
+    return false;
+  }
+}
 
 export function byActivity(a: Card, b: Card): number {
   if ((a.pinnedAt != null) !== (b.pinnedAt != null)) return a.pinnedAt != null ? -1 : 1;
@@ -116,6 +128,7 @@ export function useBoardNav(columns: NavColumn[]) {
   const ci = sel ? columns.findIndex((l) => l.key === sel.col && l.cards.some((c) => c.id === sel.id)) : -1;
   const at = ci >= 0 ? ci : sel ? columns.findIndex((l) => l.cards.some((c) => c.id === sel.id)) : -1;
   const selected = at >= 0 && sel ? (columns[at].cards.find((c) => c.id === sel.id) ?? null) : null;
+  const { focus } = useFocusTab(selected?.id);
   const selCol = at >= 0 ? columns[at].key : null;
 
   const selectFirst = () => {
@@ -168,7 +181,7 @@ export function useBoardNav(columns: NavColumn[]) {
     { keys: 'arrowright', run: () => move(1, 0) },
     { keys: 'enter', run: open, when: !!selected },
     { keys: 'o', run: open, when: !!selected },
-    { keys: 'shift+o', run: () => selected && clickByTestId(`card-focus-${selected.id}`), when: !!selected },
+    { keys: 'shift+o', run: focus, when: !!selected?.canMessage && !isTouch() },
     { keys: 'r r', run: () => openMenu('review'), when: !!selected },
     { keys: 't', run: () => openMenu('test'), when: !!selected },
     { keys: '.', run: () => selected && clickByTestId(`card-stop-${selected.id}`), when: !!selected },

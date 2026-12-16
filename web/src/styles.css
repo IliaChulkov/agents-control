@@ -3148,7 +3148,32 @@ code.h {
 }
 
 .lf-launch-actions {
+  flex-wrap: wrap;
   justify-content: flex-end;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.lf-launch-actions > .linkbtn {
+  margin-inline-end: auto;
+}
+
+.lf-launch-actions > .voice {
+  margin-left: 0;
+}
+
+.lf-attachments {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  row-gap: 4px;
+}
+
+.lf-attachments > .att-btn {
+  justify-self: start;
+}
+
+.lf-attachments > .sf-ctx {
+  grid-column: 2;
 }
 
 @media (max-width: 760px) {
@@ -3163,6 +3188,18 @@ code.h {
 
   .lf-label {
     width: 100%;
+  }
+
+  .lf > .lf-row > .lf-label:empty {
+    display: none;
+  }
+
+  .lf-attachments {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lf-attachments > .sf-ctx {
+    grid-column: 1;
   }
 
   .lf-row-top .lf-label {
@@ -5588,8 +5625,12 @@ html.meta-down .dv-line:hover > .dv-no {
   min-width: 0;
 }
 
-.lf-tpl {
-  margin-top: 6px;
+.lf-wt .pb-set-check {
+  gap: 8px;
+}
+
+.lf-wt input[type='checkbox'] {
+  margin: 0;
 }
 
 .lf-branch {

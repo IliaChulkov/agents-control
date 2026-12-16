@@ -634,64 +634,65 @@ export function LaunchForm({ onClose, column, initial, quick = false }: { onClos
                 )}
               </div>
             </div>
-            <div className="lf-row lf-row-top">
+            <div className="lf-row lf-attachments">
               <span className="lf-label">{t('Скриншоты')}</span>
-              <div className="sf-ctx">
-                <AttachStrip items={att.items} onRemove={att.remove} testid="launch-images" />
-                <AttachButton onFiles={att.add} testid="launch-attach" />
-                {att.hint && <span className="sub" role="status">{att.hint}</span>}
-              </div>
+              <AttachButton onFiles={att.add} testid="launch-attach" />
+              {(att.items.length > 0 || att.hint) && (
+                <div className="sf-ctx">
+                  <AttachStrip items={att.items} onRemove={att.remove} testid="launch-images" />
+                  {att.hint && <span className="sub" role="status">{att.hint}</span>}
+                </div>
+              )}
             </div>
+            {tplName != null && (
+              <div className="lf-tpl">
+                <input
+                  className="input lf-branch"
+                  autoFocus
+                  enterKeyHint="done"
+                  value={tplName}
+                  maxLength={40}
+                  placeholder={t('Название шаблона')}
+                  aria-label={t('Название шаблона')}
+                  onChange={(e) => setTplName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey && !e.nativeEvent.isComposing) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      void saveTemplate();
+                    } else if (e.key === 'Escape') {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setTplName(null);
+                    }
+                  }}
+                  data-testid="launch-template-name"
+                />
+                {column && (
+                  <label className="pb-set-check">
+                    <input type="checkbox" checked={tplColumn} onChange={(e) => setTplColumn(e.target.checked)} data-testid="launch-template-column" />
+                    <span>{t('только для колонки «{name}»', { name: column.name })}</span>
+                  </label>
+                )}
+                <button type="button" className="btn btn-sm" disabled={!tplName.trim()} onClick={() => void saveTemplate()} data-testid="launch-template-save">
+                  {t('Сохранить')}
+                </button>
+                <button type="button" className="btn btn-sm" onClick={() => setTplName(null)}>
+                  {t('Отмена')}
+                </button>
+                <span className="sub">{t('в шаблон попадут задача, агент, модель, effort, worktree и автовыполнение')}</span>
+              </div>
+            )}
             <div className="lf-foot lf-launch-actions">
+              {tplName == null && (
+                <button type="button" className="linkbtn" onClick={() => setTplName(templates.find((t) => t.id === tplId)?.name ?? '')} data-testid="launch-template-new">
+                  {t('Сохранить как шаблон')}
+                </button>
+              )}
               <VoiceButton voice={voice} testid="launch-voice" />
               <button type="submit" className="btn btn-primary btn-sm" disabled={busy || !opts.agterm} title={preview} data-testid="launch-submit">
                 {busy ? t('Запускаю') : t('Запустить')}
               </button>
-            </div>
-            <div className="lf-tpl">
-              {tplName == null ? (
-                <button type="button" className="linkbtn" onClick={() => setTplName(templates.find((t) => t.id === tplId)?.name ?? '')} data-testid="launch-template-new">
-                  {t('Сохранить как шаблон')}
-                </button>
-              ) : (
-                <>
-                  <input
-                    className="input lf-branch"
-                    autoFocus
-                    enterKeyHint="done"
-                    value={tplName}
-                    maxLength={40}
-                    placeholder={t('Название шаблона')}
-                    aria-label={t('Название шаблона')}
-                    onChange={(e) => setTplName(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey && !e.nativeEvent.isComposing) {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        void saveTemplate();
-                      } else if (e.key === 'Escape') {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        setTplName(null);
-                      }
-                    }}
-                    data-testid="launch-template-name"
-                  />
-                  {column && (
-                    <label className="pb-set-check">
-                      <input type="checkbox" checked={tplColumn} onChange={(e) => setTplColumn(e.target.checked)} data-testid="launch-template-column" />
-                      <span>{t('только для колонки «{name}»', { name: column.name })}</span>
-                    </label>
-                  )}
-                  <button type="button" className="btn btn-sm" disabled={!tplName.trim()} onClick={() => void saveTemplate()} data-testid="launch-template-save">
-                    {t('Сохранить')}
-                  </button>
-                  <button type="button" className="btn btn-sm" onClick={() => setTplName(null)}>
-                    {t('Отмена')}
-                  </button>
-                  <span className="sub">{t('в шаблон попадут задача, агент, модель, effort, worktree и автовыполнение')}</span>
-                </>
-              )}
             </div>
             {error && <div className="sent-err">{error}</div>}
           </>

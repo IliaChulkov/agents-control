@@ -316,7 +316,10 @@ export class AgtermWatcher implements Agterm {
     await this.serial(`${agtermSessionId}:${paneArg}`, async () => {
       const transcript = options?.codexTranscript;
       const originalPath = transcript?.();
-      const originalLength = originalPath ? (await loadChatLog(originalPath)).items.length : 0;
+      const offsets = new Map<string, number>();
+      const transcripts = async (path: string) => [path, ...(await this.opts.codex?.sideChats(path) ?? [])];
+      let files = originalPath ? await transcripts(originalPath) : [];
+      for (const file of files) offsets.set(file, (await loadChatLog(file)).items.length);
       const prompt = text.replace(/\r\n?/g, '\n').trim();
       const shellCommand = prompt.startsWith('!') ? prompt.slice(1).trim() : null;
       const bareSkill = !!transcript && /^\$[\w.:-]+$/.test(prompt);
@@ -342,14 +345,18 @@ export class AgtermWatcher implements Agterm {
       if (!transcript) return;
 
       if (!originalPath) void this.refresh();
-      const received = async () => {
+      const received = async (refreshSides = false) => {
         const path = transcript();
         if (!path) return false;
-        const { items } = await loadChatLog(path);
-        return items.slice(path === originalPath ? originalLength : 0).some((item) =>
-          item.kind === 'user' && Date.parse(item.ts ?? '') >= submittedAt &&
-          item.text === (item.via === 'bash' ? shellCommand : prompt),
-        );
+        if (refreshSides || path !== files[0]) files = await transcripts(path);
+        for (const file of files) {
+          const { items } = await loadChatLog(file);
+          if (items.slice(offsets.get(file) ?? 0).some((item) =>
+            item.kind === 'user' && Date.parse(item.ts ?? '') >= submittedAt &&
+            item.text === (item.via === 'bash' ? shellCommand : prompt),
+          )) return true;
+        }
+        return false;
       };
       let checkedDraft = false;
       while (Date.now() - submittedAt < CODEX_RECEIPT_MS) {
@@ -357,12 +364,14 @@ export class AgtermWatcher implements Agterm {
         if (!checkedDraft && Date.now() - submittedAt >= CODEX_RETRY_MS) {
           checkedDraft = true;
           if (!transcript()) void this.refresh();
+          // A side chat may have appeared in the Codex index after the first paste.
+          if (await received(true)) return;
           // A visible, matching draft can be submitted without pasting the prompt again.
           if (await hasDraft() && !(await received())) await sendEnter();
         }
         await delay(200);
       }
-      if (!(await received())) throw new Error(t('Codex не подтвердил получение. Проверь вкладку перед повтором.'));
+      if (!(await received(true))) throw new Error(t('Codex не подтвердил получение. Проверь вкладку перед повтором.'));
     });
   }
 

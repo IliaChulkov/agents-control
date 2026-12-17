@@ -418,9 +418,29 @@ export function parseChat(text: string): ChatItem[] {
   return log.items;
 }
 
-export async function readChat(path: string | null | undefined, query: { before?: number; from?: number; limit?: number }): Promise<ChatPage> {
+// Only the dialog combines threads. Keep the main rollout's cached indices, context and resume target intact.
+async function combinedChat(main: ChatItem[], sides: string[]): Promise<ChatItem[]> {
+  const logs = await Promise.all(sides.map((path) => loadChatLog(path)));
+  const events = [main, ...logs.map((log) => log.items)].flatMap((items, thread) =>
+    items.map((item) => ({ item, thread, at: Date.parse(item.ts ?? '') || 0 })),
+  );
+  events.sort((a, b) => a.at - b.at);
+  const result: ChatItem[] = [];
+  let prev = 0;
+  for (const { item, thread } of events) {
+    if (thread !== prev) {
+      result.push({ i: result.length, kind: 'note', text: thread ? t('Дополнительный чат Codex') : t('Основной чат Codex'), ts: item.ts });
+      prev = thread;
+    }
+    result.push({ ...item, i: result.length });
+  }
+  return result;
+}
+
+export async function readChat(path: string | null | undefined, query: { before?: number; from?: number; limit?: number }, sides: string[] = []): Promise<ChatPage> {
   if (!path) return { items: [], total: 0 };
-  const { items } = await loadChatLog(path);
+  const log = await loadChatLog(path);
+  const items = sides.length ? await combinedChat(log.items, sides) : log.items;
   const total = items.length;
   if (query.from != null) {
     const from = Math.max(0, Math.max(query.from, total - FROM_MAX));

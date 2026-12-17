@@ -1,10 +1,11 @@
-import { mkdir, mkdtemp, writeFile, appendFile, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, writeFile, appendFile, readFile, rename, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import Database from 'better-sqlite3';
 import { describe, expect, it, vi } from 'vitest';
 import { setup } from '../test/helpers.js';
 import { AgtermWatcher, parseTrees } from './agterm.js';
-import { matchCodexProcesses, matchSharedCodexLaunches } from './codex.js';
+import { CodexThreads, matchCodexProcesses, matchSharedCodexLaunches } from './codex.js';
 import { ChatLog, loadChatLog } from './chat.js';
 import { shellCommand } from './launch.js';
 import { listCodexSkills } from './slashcommands.js';
@@ -16,6 +17,97 @@ const snapshot = () => parseTrees([{ result: { tree: { workspaces: [{ sessions: 
 ] }] } } }]);
 const event = (payload: object, sec = 1) => JSON.stringify({ type: 'event_msg', timestamp: new Date(sec * 1000).toISOString(), payload }) + '\n';
 const item = (item: object) => event({ type: 'item_completed', item });
+
+describe('Codex terminal side chats', () => {
+  const parent = '01234567-89ab-cdef-0123-456789abcdef';
+  const other = '11234567-89ab-cdef-0123-456789abcdef';
+  const prompt = 'какие еще задачи остались?';
+
+  async function fixture(dir: string) {
+    const root = join(dir, 'sessions');
+    await mkdir(root);
+    const main = join(root, `rollout-${parent}.jsonl`);
+    await writeFile(main, event({ type: 'user_message', message: 'start' }, 1));
+    const db = new Database(join(dir, 'state_5.sqlite'));
+    db.exec('CREATE TABLE threads (id TEXT, rollout_path TEXT, thread_source TEXT, attached_thread_parent_id TEXT)');
+    const add = async (n: number, owner: string, type = 'tui_side_chat', fork = owner) => {
+      const id = n + parent.slice(1);
+      const file = join(root, `rollout-${id}.jsonl`);
+      db.prepare('INSERT INTO threads VALUES (?, ?, ?, ?)').run(id, file, type, owner);
+      await writeFile(file, JSON.stringify({ type: 'session_meta', payload: { id, thread_source: type, forked_from_id: fork } }) + '\n' +
+        event({ type: 'user_message', message: prompt }, 2) + event({ type: 'agent_message', message: 'answer ' + n }, 3));
+      return file;
+    };
+    try {
+      await add(2, other);
+      await add(3, parent, 'subagent');
+      await add(4, parent, 'tui_side_chat', other);
+      const side = await add(5, parent);
+      return { main, side };
+    } finally {
+      db.close();
+    }
+  }
+
+  it('merges only the attached side chat, keeping pagination and main transcript indices intact', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'agc-side-'));
+    try {
+      const { main } = await fixture(dir);
+      const { services, json } = setup({ codexHome: dir });
+      await services.sessions.syncAgterm(snapshot());
+      const id = 'agterm:TAB-A:left';
+      services.sessions.update(id, { transcript_path: main });
+      const url = '/api/sessions/' + encodeURIComponent(id) + '/chat';
+      const page = (await json('GET', url + '?limit=3')).body;
+      expect(page.total).toBe(4);
+      expect(page.items).toMatchObject([
+        { i: 1, kind: 'note', text: 'Дополнительный чат Codex' },
+        { i: 2, kind: 'user', text: prompt },
+        { i: 3, kind: 'assistant', text: 'answer 5' },
+      ]);
+      await appendFile(main, event({ type: 'user_message', message: 'back' }, 4));
+      expect((await json('GET', url + '?from=3')).body.items).toMatchObject([
+        { i: 3, text: 'answer 5' }, { i: 4, text: 'Основной чат Codex' }, { i: 5, text: 'back' },
+      ]);
+      expect((await json('GET', url + '?before=1')).body.items).toMatchObject([{ i: 0, text: 'start' }]);
+      expect((await loadChatLog(main)).items).toMatchObject([{ i: 0, text: 'start' }, { i: 1, text: 'back' }]);
+      expect(services.sessions.row(id)?.transcript_path).toBe(main);
+      await rm(join(dir, 'state_5.sqlite'));
+      expect((await json('GET', url)).body.total).toBe(2);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it.each([false, true])('confirms a side chat receipt with one Enter (late index: %s)', async (late) => {
+    const dir = await mkdtemp(join(tmpdir(), 'agc-side-send-'));
+    try {
+      const { main, side } = await fixture(dir);
+      const index = join(dir, 'state_5.sqlite');
+      if (late) await rename(index, index + '.pending');
+      const bin = join(dir, 'agtermctl');
+      const calls = join(dir, 'calls');
+      await writeFile(bin, `#!${process.execPath}
+const { appendFileSync, readFileSync, renameSync, existsSync } = require('node:fs');
+if (process.argv[3] === 'text') console.log(existsSync(${JSON.stringify(calls)}) ? '› ' + ${JSON.stringify(prompt)} : '› Ask Codex');
+else if (process.argv.includes('--stdin')) appendFileSync(${JSON.stringify(calls)}, readFileSync(0));
+else {
+  appendFileSync(${JSON.stringify(calls)}, 'enter');
+  if (${late}) renameSync(${JSON.stringify(index + '.pending')}, ${JSON.stringify(index)});
+  appendFileSync(${JSON.stringify(side)}, JSON.stringify({
+    timestamp: new Date().toISOString(), type: 'event_msg',
+    payload: { type: 'item_completed', item: { type: 'UserMessage', content: [{ type: 'text', text: ${JSON.stringify(prompt)} }] } }
+  }) + '\\n');
+}
+`, { mode: 0o700 });
+      const watcher = new AgtermWatcher({ bin, codex: new CodexThreads(dir), onSnapshot() {} });
+      await watcher.send('TAB-A', 'left', prompt, { codexTranscript: () => main });
+      expect(await readFile(calls, 'utf8')).toBe(prompt + 'enter');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
 
 describe('Codex quick replies', () => {
   const id = 'agterm:TAB-A:left';

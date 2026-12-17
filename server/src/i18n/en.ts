@@ -28,6 +28,8 @@ export const EN: Record<string, string> = {
 
   // chat.ts, kilochat.ts: notes in the chat
   'Контекст сжат': 'Context compacted',
+  'Дополнительный чат Codex': 'Codex side chat',
+  'Основной чат Codex': 'Codex main chat',
   'Терминал': 'Terminal',
   'Изменения файлов': 'File changes',
   'Поиск': 'Search',

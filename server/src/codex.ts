@@ -1,9 +1,10 @@
 import { execFile } from 'node:child_process';
 import { createReadStream } from 'node:fs';
 import { createInterface } from 'node:readline';
-import { readFile, stat } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { readdir, readFile, stat } from 'node:fs/promises';
+import { basename, join, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
+import Database from 'better-sqlite3';
 import { loadChatLog, type ChatLog } from './chat.js';
 import { agentArgv, type AgtermPane } from './agterm.js';
 
@@ -24,9 +25,41 @@ export interface CodexThread {
 
 interface RolloutMetadata {
   source?: string;
+  thread_source?: string;
+  forked_from_id?: string;
   originator?: string;
   cwd?: string;
   timestamp?: string;
+}
+
+/** Side chats share the terminal, but each has a separate rollout, possibly on a different day. */
+export async function codexSideChats(root: string, path: string): Promise<string[]> {
+  const parent = codexThreadId(path);
+  if (!parent) return [];
+  const files = await readdir(root).catch(() => []);
+  const index = files.filter((f) => /^state_\d+\.sqlite$/.test(f)).sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))[0];
+  if (!index) return [];
+
+  let db: Database.Database | undefined;
+  let rows: { id: string; rollout_path: string }[];
+  try {
+    db = new Database(join(root, index), { readonly: true, fileMustExist: true, timeout: 50 });
+    rows = db.prepare(`SELECT id, rollout_path FROM threads
+      WHERE attached_thread_parent_id = ? AND thread_source = 'tui_side_chat' ORDER BY id`).all(parent) as typeof rows;
+  } catch {
+    // Older Codex versions may have no side chat index.
+    return [];
+  } finally {
+    db?.close();
+  }
+  const paths: string[] = [];
+  for (const { id, rollout_path: file } of rows) {
+    if (typeof file !== 'string' || id === parent || codexThreadId(file) !== id) continue;
+    if (!['sessions', 'archived_sessions'].some((dir) => resolve(file).startsWith(resolve(root, dir) + sep))) continue;
+    const meta = await rolloutMetadata(file);
+    if (meta?.thread_source === 'tui_side_chat' && meta.forked_from_id === parent) paths.push(file);
+  }
+  return paths;
 }
 
 async function rolloutMetadata(path: string): Promise<RolloutMetadata | null> {
@@ -115,7 +148,7 @@ export async function matchSharedCodexLaunches(
   for (const path of shared) {
     if (used.has(path)) continue;
     const meta = await rolloutMetadata(path);
-    if (meta?.originator !== 'codex-tui' || !meta.timestamp) continue;
+    if (meta?.originator !== 'codex-tui' || meta.thread_source === 'tui_side_chat' || !meta.timestamp) continue;
     const created = Date.parse(meta.timestamp);
     const possible = launches.filter(({ pane, at }) => pane.cwd === meta.cwd && created >= at && created <= at + SHARED_LAUNCH_WINDOW_MS);
     if (!possible.length) continue;
@@ -165,6 +198,10 @@ export class CodexThreads {
 
   constructor(private readonly root: string) {}
 
+  sideChats(path: string): Promise<string[]> {
+    return codexSideChats(this.root, path);
+  }
+
   async find(panes: AgtermPane[]): Promise<Map<AgtermPane, CodexThread>> {
     const result = new Map<AgtermPane, CodexThread>();
     if (!panes.length) return result;
@@ -211,7 +248,7 @@ export class CodexThreads {
       let path = files[0];
       if (files.length > 1) {
         const metadata = await Promise.all(files.map(rolloutMetadata));
-        const parents = files.filter((_, i) => metadata[i]?.source === 'cli');
+        const parents = files.filter((_, i) => metadata[i]?.source === 'cli' && metadata[i]?.thread_source !== 'tui_side_chat');
         if (parents.length !== 1) continue;
         path = parents[0];
       }

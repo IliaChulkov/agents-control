@@ -9,6 +9,8 @@ export const CHILD_ASK_TIMEOUT_MS = 15 * 60 * 1000;
 export const CHILD_ASK_MAX = 4000;
 export const CHILD_ASK_OPTIONS_MAX = 8;
 const OPEN = `state IN ('asked', 'escalated')`;
+// The child got a new prompt after asking: the answer came some other way (typed into its tab, sent by a script), so the question is stale.
+const PROMPTED_AFTER = `EXISTS (SELECT 1 FROM sessions s WHERE s.id = q.child_session_id AND s.last_prompt_at > q.created_at)`;
 
 interface AskRow {
   id: string;
@@ -70,7 +72,7 @@ export class ChildAsks {
   }
 
   escalatedFor(cardId: string): ChildAsk | null {
-    const r = this.db.prepare(`SELECT * FROM child_questions WHERE card_id = ? AND state = 'escalated' ORDER BY created_at DESC LIMIT 1`).get(cardId) as AskRow | undefined;
+    const r = this.db.prepare(`SELECT q.* FROM child_questions q WHERE q.card_id = ? AND q.state = 'escalated' AND NOT ${PROMPTED_AFTER} ORDER BY q.created_at DESC LIMIT 1`).get(cardId) as AskRow | undefined;
     return r ? this.toAsk(r) : null;
   }
 
@@ -216,10 +218,10 @@ export class ChildAsks {
   }
 
   tick(now = Date.now()): void {
-    const ended = this.db
-      .prepare(`SELECT q.id, q.card_id, q.state FROM child_questions q LEFT JOIN sessions s ON s.id = q.child_session_id WHERE q.${OPEN} AND (s.id IS NULL OR s.status = 'ended')`)
+    const closed = this.db
+      .prepare(`SELECT q.id, q.card_id, q.state FROM child_questions q LEFT JOIN sessions s ON s.id = q.child_session_id WHERE q.${OPEN} AND (s.id IS NULL OR s.status = 'ended' OR ${PROMPTED_AFTER})`)
       .all() as { id: string; card_id: string; state: string }[];
-    for (const q of ended) {
+    for (const q of closed) {
       this.db.prepare(`UPDATE child_questions SET state = 'cancelled', answered_at = ? WHERE id = ?`).run(now, q.id);
       if (q.state === 'escalated') this.sessions.broadcast(q.card_id);
     }

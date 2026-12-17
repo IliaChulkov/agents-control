@@ -97,6 +97,26 @@ describe('child asks the parent first', () => {
     expect((await card(t)).childAsk).toBeNull();
   });
 
+  it('closes the question once the child gets a new prompt: the answer came past the board', async () => {
+    const t = setup();
+    await family(t);
+    const a = await t.json<ChildAsk>('POST', '/api/child-questions', { text: 'вопрос 1', claudeSessionId: 'c1' });
+    await t.json('POST', '/api/child-questions/escalate', { task: 'S1', claudeSessionId: 'p1' });
+    expect((await card(t)).childAsk).toMatchObject({ id: a.body.id });
+    await new Promise((r) => setTimeout(r, 5));
+    await t.req('POST', '/api/hooks/UserPromptSubmit', { session_id: 'c1', cwd: '/work/repo', transcript_path: '/nonexistent/c1.jsonl', hook_event_name: 'UserPromptSubmit', prompt: 'вариант 1' }, CHILD);
+    expect((await card(t)).childAsk).toBeNull();
+    t.services.childAsks.tick();
+    expect(t.db.prepare('SELECT state FROM child_questions WHERE id = ?').get(a.body.id)).toEqual({ state: 'cancelled' });
+
+    const b = await t.json<ChildAsk>('POST', '/api/child-questions', { text: 'вопрос 2', claudeSessionId: 'c1' });
+    await new Promise((r) => setTimeout(r, 5));
+    await t.req('POST', '/api/hooks/UserPromptSubmit', { session_id: 'c1', cwd: '/work/repo', transcript_path: '/nonexistent/c1.jsonl', hook_event_name: 'UserPromptSubmit', prompt: 'вариант 2' }, CHILD);
+    t.services.childAsks.tick(b.body.askedAt + 15 * 60 * 1000);
+    expect(t.db.prepare('SELECT state FROM child_questions WHERE id = ?').get(b.body.id)).toEqual({ state: 'cancelled' });
+    expect((await card(t)).childAsk).toBeNull();
+  });
+
   it('does not type into a parent that waits in a dialog, and two answers at once deliver only one', async () => {
     const t = setup();
     await family(t);

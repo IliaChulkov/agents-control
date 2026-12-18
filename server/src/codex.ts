@@ -11,6 +11,11 @@ import { agentArgv, type AgtermPane } from './agterm.js';
 const exec = promisify(execFile);
 const UUID = /([a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12})\.jsonl$/i;
 const SHARED_LAUNCH_WINDOW_MS = 60_000;
+const CODEX_SUBCOMMANDS = new Set([
+  'agents', 'exec', 'e', 'review', 'login', 'logout', 'mcp', 'mcp-server', 'plugin', 'app-server', 'remote-control',
+  'app', 'completion', 'update', 'doctor', 'sandbox', 'debug', 'resume', 'queue', 'archive', 'delete', 'migrate-rollouts',
+  'migrate-nfs-db', 'unarchive', 'fork', 'exec-server', 'features', 'help', 'apply', 'a', 'cloud',
+]);
 
 export function codexThreadId(path: string): string | null {
   const file = basename(path);
@@ -127,6 +132,14 @@ export function matchCodexProcesses(panes: AgtermPane[], files: string, processe
   return { matches, foreground, shared };
 }
 
+function launchPrompt(pane: AgtermPane): string | null {
+  const argv = agentArgv(pane.argv);
+  if (argv[1] === 'resume') return null;
+  if (argv.at(-2) === '--') return argv.at(-1)?.trim() || null;
+  if (argv.length !== 2 || argv[1].startsWith('-') || CODEX_SUBCOMMANDS.has(argv[1])) return null;
+  return argv[1].trim() || null;
+}
+
 export async function matchSharedCodexLaunches(
   foreground: ReadonlyMap<string, AgtermPane>,
   shared: ReadonlySet<string>,
@@ -134,10 +147,9 @@ export async function matchSharedCodexLaunches(
   started: ReadonlyMap<string, number>,
 ): Promise<void> {
   const launches = [...foreground].flatMap(([pid, pane]) => {
-    const argv = agentArgv(pane.argv);
-    const prompt = argv.at(-1)?.trim();
+    const prompt = launchPrompt(pane);
     const at = started.get(pid);
-    if (matches.has(pane) || at == null || argv[1] === 'resume' || argv.at(-2) !== '--' || !prompt) return [];
+    if (matches.has(pane) || at == null || !prompt) return [];
     return [{ pane, prompt, at }];
   });
   if (!launches.length) return;
@@ -215,7 +227,7 @@ export class CodexThreads {
       exec('/bin/ps', ['-ww', ...target, 'pid=,command='], options),
     ]);
     const { matches: paths, foreground, shared } = matchCodexProcesses(panes, stdout, ps.stdout, commands.stdout, this.root);
-    if (shared.size && [...foreground.values()].some((pane) => !paths.has(pane) && pane.argv.at(-2) === '--')) {
+    if (shared.size && [...foreground.values()].some((pane) => !paths.has(pane) && launchPrompt(pane))) {
       const starts = await exec('/bin/ps', ['-ww', '-p', [...foreground.keys()].join(','), '-o', 'pid=,lstart='], {
         ...options,
         env: { ...process.env, TZ: 'UTC', LC_ALL: 'C' },

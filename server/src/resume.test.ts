@@ -80,7 +80,7 @@ describe('resume', () => {
     expect(created.cwd).toBe(dir);
     expect(created.name).toBe('cc w1');
     expect(created.command).toContain("AGC_PARENT_SESSION='\\''p1'\\'' AGC_ROLE='\\''worker'\\'' AGC_TASK='\\''M3'\\'' claude --resume '\\''w1'\\''");
-    expect(created.command).toContain('exec /bin/zsh -l');
+    expect(created.command).not.toContain('exec /bin/zsh -l');
 
     t.agterm.foregrounds.set('TAB-P:left', 'vim');
     await t.req('POST', '/api/hooks/SessionEnd', { session_id: 'p1', cwd: dir, hook_event_name: 'SessionEnd' }, { 'X-Agterm-Session': 'TAB-P', 'X-Agterm-Pane': 'left' });

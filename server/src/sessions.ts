@@ -3,6 +3,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename } from 'node:path';
 import type { AgentQuestion, AgentQuestionOption, MessageOrigin, SentMessage, Session, SessionKind, SessionStatus, Stage } from '../../shared/types.js';
+import { AgentTabs, rememberAgentTab } from './agentTabs.js';
 import { normalizePane, type Agterm, type AgtermPane, type AgtermSnapshot } from './agterm.js';
 import type { Bus } from './bus.js';
 import type { CardFeed } from './cards.js';
@@ -344,6 +345,7 @@ export class Sessions {
   onTrigger: (id: string, trigger: HookTrigger) => void = () => undefined;
   onBroadcast: (id: string) => void = () => undefined;
   onChildEnded: (id: string) => void = () => undefined;
+  private readonly agentTabs: AgentTabs;
 
   constructor(
     private readonly db: DB,
@@ -351,7 +353,9 @@ export class Sessions {
     private readonly projects: Projects,
     private readonly agterm: Agterm,
     private readonly feed: CardFeed,
-  ) {}
+  ) {
+    this.agentTabs = new AgentTabs(db, agterm);
+  }
 
   rootOf(id: string): string {
     let cur = id;
@@ -967,7 +971,7 @@ export class Sessions {
       if (agtermSessionId && event !== 'SessionEnd') {
         const dupe = this.agtermRow(agtermSessionId, agtermPane);
         if (dupe) {
-          if (this.endCodex(dupe, now)) touched.push(dupe.id);
+          if (this.endCodex(dupe, now, true)) touched.push(dupe.id);
           else {
             this.db.prepare('DELETE FROM sessions WHERE id = ?').run(dupe.id);
             removed.push(dupe.id);
@@ -1173,6 +1177,7 @@ export class Sessions {
         const cwd = [row.cwd, homedir()].find((d) => !!d && isDir(d)) as string;
         const name = (tab ? null : row.agterm_tab_name) || `${codex ? 'codex' : 'cc'} ${basename(cwd)}`;
         target = await this.agterm.createSession({ cwd, command: shellCommand(line), name, after: tab });
+        rememberAgentTab(this.db, target);
         this.update(row.id, { agterm_session_id: target, agterm_pane: 'left', agterm_pane_id: null, agterm_tab_name: name });
         if (codex) void this.checkCodexResume(row.id, target).catch(() => undefined);
       }
@@ -1241,7 +1246,7 @@ export class Sessions {
       .get(tab, pane ?? 'left') as SessionRow | undefined;
   }
 
-  private endCodex(row: SessionRow, now: number, turn?: ChatLog['turn']): boolean {
+  private endCodex(row: SessionRow, now: number, tabOpen: boolean, turn?: ChatLog['turn']): boolean {
     if (row.agent !== 'codex' || !row.transcript_path || row.parent_session_id) return false;
     const final = turn && turn.answerAt > (row.last_message_at ?? 0) && turn.answerAt === turn.stopped;
     this.update(row.id, {
@@ -1253,7 +1258,7 @@ export class Sessions {
         last_event_at: Math.max(row.last_event_at, turn.stopped), step: null, step_at: null,
       }),
     });
-    this.addEvent(row.id, 'agterm.closed', { agtermSessionId: row.agterm_session_id }, now);
+    this.addEvent(row.id, tabOpen ? 'agterm.detached' : 'agterm.closed', { agtermSessionId: row.agterm_session_id }, now);
     return true;
   }
 
@@ -1276,11 +1281,7 @@ export class Sessions {
 
   async syncAgterm(snapshot: AgtermSnapshot, now = Date.now()): Promise<void> {
     const paneKey = (s: string, p: string | null) => `${s}:${p ?? 'left'}`;
-    const registered = new Map(
-      (this.db.prepare('SELECT * FROM agterm_children').all() as { agterm_session_id: string; pane: string; parent_session_id: string; role: string | null; task_ext_id: string | null }[]).map(
-        (r) => [paneKey(r.agterm_session_id, r.pane), r],
-      ),
-    );
+    const unconfirmed = (tab: string) => snapshot.partial && !snapshot.tabs.has(tab) && !snapshot.closedTabs?.has(tab);
     const handed: string[] = [];
     const handedPlaceholders: string[] = [];
     this.db.transaction(() => {
@@ -1288,7 +1289,7 @@ export class Sessions {
       for (const id of owners) {
         const owner = this.row(id);
         if (!owner || owner.kind !== 'claude') continue;
-        if (owner.status !== 'ended' && owner.agterm_session_id && snapshot.tabs.has(owner.agterm_session_id)) continue;
+        if (owner.status !== 'ended' && owner.agterm_session_id && (snapshot.tabs.has(owner.agterm_session_id) || unconfirmed(owner.agterm_session_id))) continue;
         const moved = this.handOver(
           id,
           (tab, pane) => snapshot.tabs.get(tab)?.foreground?.[pane === 'right' ? 'right' : 'left'] ?? null,
@@ -1305,6 +1306,26 @@ export class Sessions {
     const byPane = new Map(agtermRows.map((r) => [paneKey(r.agterm_session_id!, r.agterm_pane), r]));
     const existing = new Map(agtermRows.map((r) => [r.id, r]));
     const claimed = new Set(claudeRows.map((r) => paneKey(r.agterm_session_id as string, r.agterm_pane)));
+    const panes = new Map(snapshot.panes.map((p) => [paneKey(p.sessionId, p.pane), p]));
+    const projectFor = new Map<string, number | null>();
+    for (const [key, p] of panes) {
+      if (claimed.has(key) || projectFor.has(p.cwd)) continue;
+      projectFor.set(p.cwd, p.cwd ? ((await this.projects.resolve(p.cwd).catch(() => null))?.id ?? null) : null);
+    }
+    const closing = new Map<string, ChatLog['turn']>();
+    for (const row of agtermRows) {
+      if (row.agent !== 'codex' || row.parent_session_id || !row.transcript_path || unconfirmed(row.agterm_session_id!)) continue;
+      const key = paneKey(row.agterm_session_id!, row.agterm_pane);
+      const pane = panes.get(key);
+      if (!claimed.has(key) && pane?.agent === 'codex' && (!pane.thread || pane.thread.path === row.transcript_path)) continue;
+      const log = await loadChatLog(row.transcript_path).catch(() => null);
+      if (log) closing.set(row.id, log.turn);
+    }
+    const registered = new Map(
+      (this.db.prepare('SELECT * FROM agterm_children').all() as { agterm_session_id: string; pane: string; parent_session_id: string; role: string | null; task_ext_id: string | null; created_at: number }[]).map(
+        (r) => [paneKey(r.agterm_session_id, r.pane), r],
+      ),
+    );
     const wanted = new Map<string, AgtermPane>();
     for (const p of snapshot.panes) {
       const key = paneKey(p.sessionId, p.pane);
@@ -1332,31 +1353,20 @@ export class Sessions {
       }
       wanted.set(id, p);
     }
-    const projectFor = new Map<string, number | null>();
-    for (const p of wanted.values()) {
-      if (!projectFor.has(p.cwd)) projectFor.set(p.cwd, p.cwd ? ((await this.projects.resolve(p.cwd).catch(() => null))?.id ?? null) : null);
-    }
-
-    const closing = new Map<string, ChatLog['turn']>();
-    for (const row of agtermRows) {
-      if (wanted.has(row.id) || row.agent !== 'codex' || row.parent_session_id || !row.transcript_path) continue;
-      const log = await loadChatLog(row.transcript_path).catch(() => null);
-      if (log) closing.set(row.id, log.turn);
-    }
-    const paneStatus = new Map(snapshot.panes.map((p) => [paneKey(p.sessionId, p.pane), p.status]));
     const touched = new Set<string>(handed);
     const summarize = new Map<string, HookTrigger>();
     const removed: string[] = [...handedPlaceholders];
     const demoted: string[] = [];
     this.db.transaction(() => {
       for (const [key, reg] of registered) {
-        if (!snapshot.tabs.has(reg.agterm_session_id)) {
+        if (reg.created_at < snapshot.scanStartedAt && !unconfirmed(reg.agterm_session_id) && !snapshot.tabs.has(reg.agterm_session_id)) {
           this.db.prepare('DELETE FROM agterm_children WHERE agterm_session_id = ? AND pane = ?').run(reg.agterm_session_id, reg.pane);
           registered.delete(key);
         }
       }
       const live = new Set(claudeRows.map((r) => r.id));
       for (const d of this.db.prepare('SELECT * FROM agterm_dupes').all() as { agterm_session_id: string; pane: string; session_id: string }[]) {
+        if (unconfirmed(d.agterm_session_id)) continue;
         if (snapshot.tabs.has(d.agterm_session_id) && !claimed.has(paneKey(d.agterm_session_id, d.pane)) && live.has(d.session_id)) continue;
         this.db.prepare('DELETE FROM agterm_dupes WHERE agterm_session_id = ? AND pane = ?').run(d.agterm_session_id, d.pane);
         if (live.has(d.session_id)) touched.add(d.session_id);
@@ -1364,6 +1374,7 @@ export class Sessions {
         if (wanted.has(placeholder)) touched.add(placeholder);
       }
       for (const r of claudeRows) {
+        if (unconfirmed(r.agterm_session_id!)) continue;
         const tab = snapshot.tabs.get(r.agterm_session_id as string);
         if (!tab) {
           this.update(r.id, { status: 'ended', ended_at: now, waiting_reason: null });
@@ -1377,7 +1388,7 @@ export class Sessions {
         }
         const fields: Partial<SessionRow> = {};
         if (tab.name !== r.agterm_tab_name) fields.agterm_tab_name = tab.name;
-        const astatus = paneStatus.get(paneKey(r.agterm_session_id as string, r.agterm_pane)) ?? 'idle';
+        const astatus = panes.get(paneKey(r.agterm_session_id as string, r.agterm_pane))?.status ?? 'idle';
         if (astatus !== r.agterm_status) {
           fields.agterm_status = astatus;
           if (r.agterm_status === 'completed' && astatus === 'idle') {
@@ -1392,7 +1403,9 @@ export class Sessions {
       }
       for (const r of agtermRows) {
         if (!wanted.has(r.id)) {
-          if (this.endCodex(r, now, closing.get(r.id))) {
+          if (unconfirmed(r.agterm_session_id!)) continue;
+          if (!snapshot.tabs.has(r.agterm_session_id!) && registered.has(paneKey(r.agterm_session_id!, r.agterm_pane))) continue;
+          if (this.endCodex(r, now, snapshot.tabs.has(r.agterm_session_id!), closing.get(r.id))) {
             touched.add(r.id);
             summarize.set(r.id, 'stop');
             continue;
@@ -1514,5 +1527,6 @@ export class Sessions {
     for (const t of touched) this.broadcast(t);
     for (const [id, trigger] of summarize) this.onTrigger(id, trigger);
     this.refreshReachability();
+    await this.agentTabs.sync(snapshot, now);
   }
 }

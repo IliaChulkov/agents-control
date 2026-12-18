@@ -3,6 +3,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import type { LaunchAgent, LaunchModel, LaunchOptions, LaunchPickResult, LaunchResult, LaunchTemplate } from '../../shared/types.js';
+import { rememberAgentTab } from './agentTabs.js';
 import type { Agterm } from './agterm.js';
 import type { DB } from './db.js';
 import { badRequest, conflict, notFound } from './errors.js';
@@ -148,7 +149,7 @@ export function agentCommand(agent: LaunchAgent, model: string | null, effort: s
 export const SHELL = '/usr/bin/env DISABLE_AUTO_UPDATE=true /bin/zsh -lic ';
 
 export function shellCommand(line: string): string {
-  return `${SHELL}${shq(`${line}; exec /bin/zsh -l`)}`;
+  return `${SHELL}${shq(line)}`;
 }
 
 export function isDir(path: string): boolean {
@@ -505,6 +506,7 @@ export class Launcher {
       if (tree) await this.dropWorktree(tree);
       throw err;
     }
+    rememberAgentTab(this.opts.db, agtermSessionId);
     return { agtermSessionId, cwd: tildify(cwd, this.home), agent: kind, model, effort, name: tabName, command, ...(tree ? { worktree: { path: tildify(tree.path, this.home), branch: tree.branch } } : {}) };
   }
 }

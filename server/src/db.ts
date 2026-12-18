@@ -388,6 +388,10 @@ export const MIGRATIONS: Migration[] = [
     addColumn(db, 'sessions', 'context_window', 'INTEGER');
     addColumn(db, 'sessions', 'context_compacted_at', 'INTEGER');
   },
+  `CREATE TABLE agent_tabs (
+    id TEXT PRIMARY KEY,
+    seen INTEGER NOT NULL DEFAULT 0
+  )`,
 ];
 
 function createReviewTables(db: DB): void {

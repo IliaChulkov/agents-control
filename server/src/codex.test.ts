@@ -416,6 +416,7 @@ describe('Codex cards', () => {
       expect(await resume()).toMatchObject({ status: 200, body: { agtermSessionId: 'NEW-1', reused: false } });
       expect((await resume()).status).toBe(409);
       expect(t.agterm.created).toEqual([{ name: pane.tabName, cwd: dir, command: shellCommand(`codex resume '${uuid}'`), after: null }]);
+      expect(t.db.prepare('SELECT id FROM agent_tabs').all()).toEqual([{ id: 'NEW-1' }]);
       expect(t.agterm.sent).toEqual([]);
       pane.sessionId = 'NEW-1';
       const thread = pane.thread;
@@ -470,11 +471,31 @@ describe('Codex cards', () => {
     expect(matchCodexProcesses(panes, files, '', '5 /bin/codex exec', '/codex').matches.size).toBe(0);
   });
 
-  it('links a new Codex tab to its shared rollout only when the launch matches uniquely', async () => {
+  it('distinguishes bare Codex subcommands and flags from explicit prompts', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'agc-codex-argv-'));
+    try {
+      const [pane] = snapshot().panes;
+      const metadata = { cwd: pane.cwd, originator: 'codex-tui', timestamp: new Date(1200).toISOString() };
+      for (const word of ['exec', 'review', 'app-server', 'resume', '--help']) {
+        const path = join(dir, `rollout-${word}-01234567-89ab-cdef-0123-456789abcdef.jsonl`);
+        await writeFile(path, JSON.stringify({ type: 'session_meta', payload: metadata }) + '\n' + event({ type: 'user_message', message: word }));
+        const matches = new Map();
+        for (const args of [[word], ['--', word]]) {
+          pane.argv = ['/bin/codex', ...args];
+          await matchSharedCodexLaunches(new Map([['6', pane]]), new Set([path]), matches, new Map([['6', 1000]]));
+          expect(matches.has(pane)).toBe(args.length === 2);
+        }
+      }
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it.each(['--', ''])('links a new Codex tab to its shared rollout only for a unique launch (separator "%s")', async (separator) => {
     const dir = await mkdtemp(join(tmpdir(), 'agc-codex-shared-'));
     try {
       const [pane, other] = snapshot().panes;
-      pane.argv = ['/bin/codex', '--', 'Проверь код'];
+      pane.argv = ['/bin/codex', separator, 'Проверь код'].filter(Boolean);
       other.argv = [...pane.argv];
       const path = join(dir, 'sessions', 'rollout-a-01234567-89ab-cdef-0123-456789abcdef.jsonl');
       await mkdir(join(dir, 'sessions'));
@@ -490,8 +511,8 @@ describe('Codex cards', () => {
       await rollout(path.replace('rollout-a', 'rollout-d'), pane.cwd, 'Проверь код', 900);
       const files = 'p5\n' + ['a', 'b', 'c', 'd'].map((suffix) => 'n' + path.replace('rollout-a', 'rollout-' + suffix)).join('\n');
       const appServer = '5 /bin/codex app-server --listen unix://';
-      const ps = '6 6 6 /bin/codex -- Проверь код AGTERM_SESSION_ID=TAB-A AGTERM_PANE=left';
-      const commands = appServer + '\n6 /bin/codex -- Проверь код';
+      const ps = `6 6 6 ${pane.argv.join(' ')} AGTERM_SESSION_ID=TAB-A AGTERM_PANE=left`;
+      const commands = appServer + '\n6 ' + pane.argv.join(' ');
       const { matches, foreground, shared } = matchCodexProcesses([pane, other], files, ps, commands, dir);
       const started = new Map([['6', 1000], ['7', 1000]]);
       expect(matches.size).toBe(0);

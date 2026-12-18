@@ -111,6 +111,7 @@ write_runner() {
   esac
   {
     agc_env review
+    printf 'ctl_bin=%q\nkeep_open=%q\n' "$AGTERMCTL" "${AG_REVIEW_KEEP_OPEN:-0}"
     printf 'repo=%q\ndir=%q\nadir=%q\njson=%q\nbin=%q\nresult=%q\nallowed=%q\ndenied=%q\n' \
       "$repo" "$dir" "$adir" "$json" "$bin" "$(msg 'результат' 'result')" "$REVIEW_ALLOWED" "$REVIEW_DENIED"
     echo 'cd "$repo" || exit 1'
@@ -133,6 +134,12 @@ if [ -n "$json" ]; then perl "$dir/extract.pl" "$adir/review.md" > "$json.tmp"; 
 echo $code > "$adir/exit"
 echo
 echo "REVIEW_EXIT=$(cat "$adir/exit") — $result: $adir/review.md"
+if [[ "$code" == 0 && -s "$adir/review.md" && -z "$json" && "$keep_open" != 1 && -n "$AGTERM_SESSION_ID" ]]; then
+  sleep 60
+  if "$ctl_bin" session text --target "$AGTERM_SESSION_ID" --window "$AGTERM_WINDOW_ID" --all > "$adir/auto.log" 2>/dev/null; then
+    mv "$adir/auto.log" "$adir/log.txt" && exit 0
+  fi
+fi
 exec zsh -l
 EOF
   } > "$adir/run.sh"
@@ -440,7 +447,11 @@ cmd_close() {
       printf 'kept\t%s\t%s\trunning\n' "$a" "$id"
       continue
     fi
-    ctl session text --target "$id" --all > "$adir/log.txt" 2>/dev/null
+    if ctl session text --target "$id" --all > "$adir/close.log" 2>/dev/null; then
+      mv "$adir/close.log" "$adir/log.txt"
+    else
+      rm -f "$adir/close.log"
+    fi
     if ctl session close --target "$id" >/dev/null 2>&1; then
       rm -f "$adir/session"
       printf 'closed\t%s\t%s\t%s\n' "$a" "$id" "${adir%/}/log.txt"

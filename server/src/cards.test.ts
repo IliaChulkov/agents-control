@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import type { Card, CardDetail, CardTask, StreamEvent } from '../../shared/types.js';
 import { parseTrees } from './agterm.js';
+import { ChatLog } from './chat.js';
 import type { GitRunner } from './git.js';
 import { setup, tick } from '../test/helpers.js';
 
@@ -501,6 +502,60 @@ describe('agterm-kind cards and stream', () => {
     });
   });
 
+  it('keeps new child registrations across a stale agterm scan during a batch launch', async () => {
+    const t = setup();
+    const { sessions } = t.services;
+    const parent = 'agterm:S0:left';
+    const scan = (last: number, scanStartedAt: number) => {
+      const tabs = Array.from({ length: last + 1 }, (_, i) => ({ id: 'S' + i, cwd: '/work/repo', foreground: ['codex'] }));
+      return parseTrees([tree(tabs)], [], scanStartedAt);
+    };
+    const register = (i: number, at: number) => sessions.registerAgtermChild({
+      agtermSessionId: 'S' + i, pane: 'left', parentSessionId: parent, role: 'review', taskExtId: 'S' + i,
+    }, at);
+    await sessions.syncAgterm(scan(0, 100), 110);
+    for (const i of [1, 2, 3]) register(i, 110 + i);
+    const stale = scan(3, 120);
+    register(4, 120);
+    register(5, 121);
+    await sessions.syncAgterm(stale, 150);
+    register(6, 160);
+    await sessions.syncAgterm(scan(6, 170), 180);
+    expect((await cards(t)).map((c) => c.id)).toEqual([parent]);
+    const children = (await t.json<CardDetail>('GET', '/api/cards/' + encodeURIComponent(parent))).body.children;
+    expect(children.map((child) => child.taskExtId).sort()).toEqual(['S1', 'S2', 'S3', 'S4', 'S5', 'S6']);
+
+    const partial = parseTrees([tree([{ id: 'S1', cwd: '/work/repo', foreground: ['codex'] }]), { ok: true, result: {} }], [], 190);
+    await sessions.syncAgterm(partial, 200);
+    expect(sessions.row(parent)?.status).toBe('idle');
+    expect(sessions.row('agterm:S4:left')?.parent_session_id).toBe(parent);
+    await sessions.syncAgterm(scan(6, 210), 220);
+    expect((await cards(t)).map((c) => c.id)).toEqual([parent]);
+    await sessions.syncAgterm({ ...scan(0, 221), partial: true, closedTabs: new Set(['S5']) }, 225);
+    expect(sessions.row('agterm:S5:left')).toBeNull();
+    expect(t.db.prepare('SELECT task_ext_id FROM agterm_children ORDER BY task_ext_id').pluck().all()).toEqual(['S1', 'S2', 'S3', 'S4', 'S6']);
+    await sessions.syncAgterm(scan(0, 230), 240);
+    expect(t.db.prepare('SELECT * FROM agterm_children').all()).toEqual([]);
+  });
+
+  it('uses a registration received during project resolution before publishing the card', async () => {
+    const t = setup();
+    const { sessions } = t.services;
+    const snap = (child: string) => {
+      const state = parseTrees([tree(['P', child].map((id) => ({ id, cwd: '/work/repo', foreground: ['codex'] })))]);
+      state.panes[1].thread = { path: '/missing/shared-history.jsonl', name: null, turn: new ChatLog().turn };
+      return state;
+    };
+    await sessions.syncAgterm(snap('OLD'));
+    await sessions.syncAgterm(parseTrees([tree([{ id: 'P', cwd: '/work/repo', foreground: ['codex'] }])]));
+    const sync = sessions.syncAgterm(snap('C'));
+    sessions.registerAgtermChild({ agtermSessionId: 'C', pane: 'left', parentSessionId: 'agterm:P:left', role: 'review', taskExtId: 'S1' });
+    await sync;
+    expect(sessions.row('agterm:OLD:left')).toMatchObject({ status: 'ended', parent_session_id: null });
+    expect((await cards(t)).map((c) => c.id)).not.toContain('agterm:C:left');
+    expect(sessions.row('agterm:C:left')?.task_ext_id).toBe('S1');
+  });
+
   it('registered agterm child tabs (codex reviewers) are hidden and roll up into the parent', async () => {
     const t = setup();
     await hook(t, 'SessionStart', 'p1');
@@ -520,7 +575,7 @@ describe('agterm-kind cards and stream', () => {
     expect((await cards(t)).map((c) => c.id)).not.toContain('agterm:TAB-M:left');
     expect(await card(t, 'p1')).toMatchObject({ activeChildren: 1, childRoles: ['testing'] });
 
-    await t.services.sessions.syncAgterm(parseTrees([tree([])]));
+    await t.services.sessions.syncAgterm(parseTrees([tree([])], [], Date.now() + 1));
     expect(t.services.db.prepare('SELECT count(*) AS n FROM agterm_children').get()).toEqual({ n: 0 });
     expect((await t.req('POST', '/api/agterm-children', { agtermSessionId: 'TAB-M' })).status).toBe(400);
   });

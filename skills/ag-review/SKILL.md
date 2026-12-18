@@ -97,13 +97,15 @@ To the user, in short: how many findings and of which severity, and which sessio
 
 ## Closing the tabs
 
+If you miss `close`, the runner saves the log and exits one minute after a successful review. This timer skips failures and `--json` runs. If the user asks to keep the tab, set `AG_REVIEW_KEEP_OPEN=1` at launch.
+
 ```bash
 bash ~/.claude/skills/ag-review/scripts/ag-review.sh close <dir>
 ```
 
 Closes the tabs of the reviewers that finished. Before closing, it saves the full text of the tab to `<dir>/<agent>/log.txt`. The output is one line per reviewer:
 - `closed` - the tab is closed, the log is saved;
-- `gone` - the tab was already closed by hand;
+- `gone` - the tab already closed manually or on timeout;
 - `kept` - the reviewer still works (`timeout`), the tab stays open so that the process is not killed. Tell the user about it.
 
 When to close: in 3a, as soon as you have read the `review.md` files; in 3b, after `send`; with all `no-findings`, at once. With `failed`, first look at the tab and name the cause, then close. Leave the tabs open only if the user directly asked to keep them.

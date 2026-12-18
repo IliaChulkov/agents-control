@@ -51,20 +51,20 @@ describe('launch', () => {
     const cmd = agentCommand('claude', 'claude-opus-5-5', 'high', `сделай 'это' && rm -rf $HOME`);
     expect(cmd.startsWith(SHELL)).toBe(true);
     const inner = execFileSync('/bin/sh', ['-c', `printf '%s' ${cmd.slice(SHELL.length)}`], { encoding: 'utf8' });
-    expect(inner).toBe(`claude --model 'claude-opus-5-5' --effort 'high' -- 'сделай '\\''это'\\'' && rm -rf $HOME'; exec /bin/zsh -l`);
-    const argv = execFileSync('/bin/sh', ['-c', `set -- ${inner.replace('; exec /bin/zsh -l', '').replace(/^claude /, '')}; for a in "$@"; do printf '%s\\n' "$a"; done`], { encoding: 'utf8' });
+    expect(inner).toBe(`claude --model 'claude-opus-5-5' --effort 'high' -- 'сделай '\\''это'\\'' && rm -rf $HOME'`);
+    const argv = execFileSync('/bin/sh', ['-c', `set -- ${inner.replace(/^claude /, '')}; for a in "$@"; do printf '%s\\n' "$a"; done`], { encoding: 'utf8' });
     expect(argv.trim().split('\n')).toEqual(['--model', 'claude-opus-5-5', '--effort', 'high', '--', `сделай 'это' && rm -rf $HOME`]);
     expect(agentCommand('codex', 'gpt-b', 'xhigh', null)).toContain(`codex -m '\\''gpt-b'\\'' -c '\\''model_reasoning_effort="xhigh"'\\''`);
   });
 
   it('starts the agent with the defaults of its CLI when no model and no effort are given', () => {
     const inner = (cmd: string) => execFileSync('/bin/sh', ['-c', `printf '%s' ${cmd.slice(SHELL.length)}`], { encoding: 'utf8' });
-    expect(inner(agentCommand('claude', null, null, null))).toBe('claude; exec /bin/zsh -l');
-    expect(inner(agentCommand('claude', null, null, 'привет'))).toBe(`claude -- 'привет'; exec /bin/zsh -l`);
-    expect(inner(agentCommand('codex', null, null, null))).toBe('codex; exec /bin/zsh -l');
-    expect(inner(agentCommand('claude', 'claude-opus-5-5', null, null))).toBe(`claude --model 'claude-opus-5-5'; exec /bin/zsh -l`);
-    expect(inner(agentCommand('claude', null, 'low', null))).toBe(`claude --effort 'low'; exec /bin/zsh -l`);
-    expect(inner(agentCommand('codex', null, 'low', null))).toBe(`codex -c 'model_reasoning_effort="low"'; exec /bin/zsh -l`);
+    expect(inner(agentCommand('claude', null, null, null))).toBe('claude');
+    expect(inner(agentCommand('claude', null, null, 'привет'))).toBe(`claude -- 'привет'`);
+    expect(inner(agentCommand('codex', null, null, null))).toBe('codex');
+    expect(inner(agentCommand('claude', 'claude-opus-5-5', null, null))).toBe(`claude --model 'claude-opus-5-5'`);
+    expect(inner(agentCommand('claude', null, 'low', null))).toBe(`claude --effort 'low'`);
+    expect(inner(agentCommand('codex', null, 'low', null))).toBe(`codex -c 'model_reasoning_effort="low"'`);
   });
 
   it('serves options with defaults, recent dirs and codex models from its config', async () => {
@@ -192,10 +192,10 @@ describe('launch', () => {
     // No model: the CLI default. An effort that came without a model is still passed.
     const plain = await t.json<LaunchResult>('POST', '/api/launch', { cwd: '~/projects/app', agent: 'claude' });
     expect(plain.body).toMatchObject({ agent: 'claude', model: null, effort: null });
-    expect(t.agterm.created[2].command).toContain(`'claude; exec /bin/zsh -l'`);
+    expect(t.agterm.created[2].command).toContain(`'claude'`);
     const plainCodex = await t.json<LaunchResult>('POST', '/api/launch', { cwd: '~/projects/app', agent: 'codex', model: null });
     expect(plainCodex.body).toMatchObject({ agent: 'codex', model: null, effort: null });
-    expect(t.agterm.created[3].command).toContain(`'codex; exec /bin/zsh -l'`);
+    expect(t.agterm.created[3].command).toContain(`'codex'`);
     const onlyEffort = await t.json<LaunchResult>('POST', '/api/launch', { cwd: '~/projects/app', agent: 'claude', effort: 'low' });
     expect(onlyEffort.body).toMatchObject({ model: null, effort: 'low' });
     expect(t.agterm.created[4].command).toContain('claude --effort');

@@ -18,6 +18,10 @@ export interface AgtermTab {
   name: string;
   cwd: string;
   foreground?: Partial<Record<PaneName, string | null>>;
+  windowId?: string;
+  idleShell?: boolean;
+  repurposed?: boolean;
+  lastSelectedAt?: number;
 }
 
 export interface AgtermPane {
@@ -33,6 +37,9 @@ export interface AgtermPane {
 }
 
 export interface AgtermSnapshot {
+  scanStartedAt: number;
+  partial?: boolean;
+  closedTabs?: ReadonlySet<string>;
   tabs: Map<string, AgtermTab>;
   panes: AgtermPane[];
 }
@@ -64,6 +71,7 @@ export interface Agterm {
   cursor?(agtermSessionId: string, pane: string | null): Promise<number>;
   createSession?(input: { cwd: string; command?: string; name: string; after?: string | null }): Promise<string>;
   closeSession?(agtermSessionId: string): Promise<void>;
+  closeIdleSession?(id: string, since: number): Promise<boolean>;
   focusSession?(agtermSessionId: string, pane: string | null): Promise<void>;
   markSeen?(agtermSessionId: string): Promise<void>;
   paneForeground?(agtermSessionId: string, pane: string | null): string | null;
@@ -133,6 +141,16 @@ interface TreeSession {
   cwd?: string;
   splitCwd?: string;
   foreground?: unknown;
+  foregroundShell?: string;
+  active?: boolean;
+  lastSelectedAt?: number;
+  realized?: boolean;
+  flagged?: boolean;
+  remoteHost?: string;
+  scratch?: boolean;
+  overlay?: boolean;
+  ask?: unknown;
+  surfaces?: { kind?: string }[];
   splitForeground?: unknown;
   hasSplit?: boolean;
   status?: unknown;
@@ -140,19 +158,37 @@ interface TreeSession {
   statusChangedAt?: number;
 }
 
-export function parseTrees(trees: unknown[]): AgtermSnapshot {
+export function parseTrees(trees: unknown[], windows: (string | null)[] = [], scanStartedAt = Date.now()): AgtermSnapshot {
   const tabs = new Map<string, AgtermTab>();
   const panes: AgtermPane[] = [];
-  for (const raw of trees) {
-    const tree = (raw as { result?: { tree?: { workspaces?: { sessions?: TreeSession[] }[] } } })?.result?.tree;
-    for (const ws of tree?.workspaces ?? []) {
-      for (const s of ws.sessions ?? []) {
-        if (!s.id) continue;
+  let partial = false;
+  for (const [index, raw] of trees.entries()) {
+    const response = raw as { ok?: boolean; result?: { tree?: { workspaces?: { sessions?: TreeSession[] }[] } } };
+    const workspaces = response?.result?.tree?.workspaces;
+    if (response?.ok === false || !Array.isArray(workspaces)) {
+      partial = true;
+      continue;
+    }
+    for (const ws of workspaces) {
+      if (!Array.isArray(ws?.sessions)) {
+        partial = true;
+        continue;
+      }
+      for (const s of ws.sessions) {
+        if (typeof s?.id !== 'string' || !s.id) {
+          partial = true;
+          continue;
+        }
         const name = s.name ?? '';
         const cwd = s.cwd ?? '';
         const foreground: Partial<Record<PaneName, string | null>> = { left: foregroundName(s.foreground) };
         if (s.hasSplit) foreground.right = foregroundName(s.splitForeground);
-        tabs.set(s.id, { id: s.id, name, cwd, foreground });
+        const single = s.surfaces?.length === 1 && s.surfaces[0].kind === 'left' && !s.hasSplit && !s.scratch && !s.overlay;
+        const shell = s.realized === true && !s.foreground && !!s.foregroundShell;
+        const repurposed = !!(s.remoteHost || s.flagged || s.hasSplit || s.scratch || (shell && s.active) ||
+          (s.foreground && !isAgentName(foreground.left ?? null)));
+        const idleShell = shell && single && !repurposed && s.active === false && !s.ask && s.status !== 'active' && s.status !== 'blocked';
+        tabs.set(s.id, { id: s.id, name, cwd, foreground, windowId: windows[index] ?? undefined, idleShell, repurposed, lastSelectedAt: s.lastSelectedAt == null ? undefined : s.lastSelectedAt * 1000 });
         const status = normalizeStatus(s.status);
         const statusPane = typeof s.statusPane === 'string' ? s.statusPane : 'left';
         const sides: [PaneName, unknown, string][] = [['left', s.foreground, cwd]];
@@ -174,7 +210,7 @@ export function parseTrees(trees: unknown[]): AgtermSnapshot {
       }
     }
   }
-  return { tabs, panes };
+  return { tabs, panes, scanStartedAt, partial };
 }
 
 interface ExecResult {
@@ -208,6 +244,7 @@ export interface WatcherOptions {
 
 export class AgtermWatcher implements Agterm {
   private snapshot: AgtermSnapshot | null = null;
+  private readonly closedTabs = new Map<string, number>();
   private child: ChildProcess | null = null;
   private debounce: NodeJS.Timeout | null = null;
   private poll: NodeJS.Timeout | null = null;
@@ -459,6 +496,26 @@ export class AgtermWatcher implements Agterm {
     void this.refresh();
   }
 
+  async closeIdleSession(id: string, since: number): Promise<boolean> {
+    const bin = this.opts.bin;
+    const windowId = this.snapshot?.tabs.get(id)?.windowId;
+    if (!bin || !windowId || this.stopped) return false;
+    try {
+      const tree = await run(bin, ['tree', '--json', '--window', windowId]);
+      if (tree.code !== 0 || this.stopped) return false;
+      const tab = parseTrees([JSON.parse(tree.stdout)]).tabs.get(id);
+      if (!tab?.idleShell || (tab.lastSelectedAt ?? 0) >= since) return false;
+      const result = await run(bin, ['session', 'close', '--target', id, '--window', windowId, '--undoable']);
+      if (result.code !== 0) throw new Error(result.stderr.trim() || 'close failed');
+      this.log(`closed idle agent tab ${id}`);
+      this.scheduleRefresh();
+      return true;
+    } catch (err) {
+      this.log(`idle tab ${id}: ${(err as Error).message}`);
+      return false;
+    }
+  }
+
   private log(msg: string): void {
     this.opts.log?.(`[agterm] ${msg}`);
   }
@@ -466,24 +523,31 @@ export class AgtermWatcher implements Agterm {
   private async doRefresh(): Promise<void> {
     const bin = this.opts.bin;
     if (!bin || this.stopped) return;
+    const scanStartedAt = Date.now();
+    const closed = new Map(this.closedTabs);
     const trees: unknown[] = [];
+    const windows: (string | null)[] = [];
     const list = await run(bin, ['window', 'list', '--json']);
     let windowIds: string[] = [];
     if (list.code === 0) {
       try {
         const parsed = JSON.parse(list.stdout) as { result?: { windows?: { id?: string }[] } };
-        windowIds = (parsed.result?.windows ?? []).map((w) => w.id).filter((id): id is string => typeof id === 'string');
+        const ids = parsed.result?.windows?.map((w) => w.id);
+        if (ids?.every((id): id is string => typeof id === 'string' && !!id)) windowIds = ids;
       } catch {
         windowIds = [];
       }
     }
     const targets: (string | null)[] = windowIds.length ? windowIds : [null];
     const results = await Promise.all(targets.map((id) => run(bin, id ? ['tree', '--json', '--window', id] : ['tree', '--json'])));
-    for (const r of results) {
+    for (const [index, r] of results.entries()) {
       if (r.code !== 0) continue;
       try {
         const parsed = JSON.parse(r.stdout) as { ok?: boolean };
-        if (parsed.ok !== false) trees.push(parsed);
+        if (parsed.ok !== false) {
+          trees.push(parsed);
+          windows.push(targets[index]);
+        }
       } catch {
         continue;
       }
@@ -500,7 +564,8 @@ export class AgtermWatcher implements Agterm {
     }
     if (!this.snapshot) this.log('connected');
     this.lastError = null;
-    this.snapshot = parseTrees(trees);
+    this.snapshot = parseTrees(trees, windows, scanStartedAt);
+    this.snapshot.partial ||= !windowIds.length || trees.length !== targets.length;
     if (this.opts.codex) {
       const panes = this.snapshot.panes.filter((p) => p.agent === 'codex');
       const threads = await this.opts.codex.find(panes).catch(() => new Map<AgtermPane, CodexThread>());
@@ -513,7 +578,12 @@ export class AgtermWatcher implements Agterm {
     }
     if (this.stopped) return;
     try {
+      const confirmed = [...closed].filter(([id, seq]) => this.closedTabs.get(id) === seq);
+      this.snapshot.closedTabs = new Set(confirmed.map(([id]) => id));
       await this.opts.onSnapshot(this.snapshot);
+      for (const [id, seq] of confirmed) {
+        if (this.closedTabs.get(id) === seq) this.closedTabs.delete(id);
+      }
     } catch (err) {
       this.log(`sync failed: ${(err as Error).message}`);
     }
@@ -527,7 +597,17 @@ export class AgtermWatcher implements Agterm {
     this.child = child;
     child.on('error', () => undefined);
     createInterface({ input: child.stdout }).on('line', (line) => {
-      if (line.trim()) this.scheduleRefresh();
+      if (!line.trim()) return;
+      try {
+        const event = JSON.parse(line);
+        if (typeof event.session === 'string') {
+          if (event.kind === 'session.closed') this.closedTabs.set(event.session, event.seq);
+          if (event.kind === 'session.created') this.closedTabs.delete(event.session);
+        }
+      } catch {
+        this.log('invalid agterm event');
+      }
+      this.scheduleRefresh();
     });
     child.stderr.on('data', () => undefined);
     child.on('exit', (code) => {

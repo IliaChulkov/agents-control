@@ -500,7 +500,7 @@ export class Cards {
       canCompact: canMessage && !compacting && (r.agent !== 'codex' || r.status === 'idle'),
       tabOpen: this.sessions.ownsTab(r),
       contextTokens: r.context_tokens ?? null,
-      contextWindow: r.context_window,
+      contextWindow: r.context_window ?? (r.kind === 'claude' && r.context_tokens != null ? 1_000_000 : null),
       contextCompactedAt: r.context_compacted_at,
       contextModel: r.context_model ?? null,
       contextCompacted: r.context_at != null && r.context_tokens == null,

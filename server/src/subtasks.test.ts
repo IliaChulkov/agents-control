@@ -39,11 +39,29 @@ describe('context usage', () => {
     expect(await contextUsage('/nope/missing.jsonl')).toBeNull();
   });
 
+  it('uses the status line limit on Claude cards without changing activity or creating sessions', async () => {
+    const { dir, path } = workspace();
+    const t = setup();
+    const report = (size: unknown) => t.json('POST', '/api/hooks/StatusLine', { session_id: 'p1', context_window_size: size });
+    await report(200000);
+    expect(t.services.sessions.row('p1')).toBeNull();
+    await t.json('POST', '/api/hooks/SessionStart', { session_id: 'p1', cwd: dir, transcript_path: path }, TAB);
+    const before = t.services.sessions.row('p1');
+    await report(200000);
+    expect(t.services.sessions.row('p1')).toEqual({ ...before, context_window: 200000 });
+    expect((await t.json<Card[]>('GET', '/api/cards')).body).toContainEqual(expect.objectContaining({ id: 'p1', contextTokens: 42510, contextWindow: 200000 }));
+    for (const invalid of [null, -10, 0, 1.5, '10000']) await report(invalid);
+    expect(t.services.cards.card('p1').contextWindow).toBe(200000);
+    await report(500000);
+    appendFileSync(path, JSON.stringify({ type: 'system', subtype: 'compact_boundary' }) + '\n');
+    expect(await t.services.cards.detail('p1')).toMatchObject({ contextWindow: 500000, contextTokens: null, contextCompacted: true });
+  });
+
   it('stores context on hooks, refreshes on detail and sends /compact', async () => {
     const { dir, path } = workspace();
     const t = setup();
     await t.json('POST', '/api/hooks/SessionStart', { session_id: 'p1', cwd: dir, transcript_path: path, hook_event_name: 'SessionStart' }, TAB);
-    expect((await t.json<Card>('GET', '/api/cards/p1')).body).toMatchObject({ contextTokens: 42510, contextModel: 'claude-opus-5-5' });
+    expect((await t.json<Card>('GET', '/api/cards/p1')).body).toMatchObject({ contextTokens: 42510, contextWindow: 1_000_000, contextModel: 'claude-opus-5-5' });
     appendFileSync(path, JSON.stringify({ type: 'assistant', message: { role: 'assistant', model: 'claude-opus-5-5', content: 'ok', usage: { input_tokens: 5, cache_read_input_tokens: 60000, output_tokens: 100 } } }) + '\n');
     expect((await t.json<CardDetail>('GET', '/api/cards/p1')).body.contextTokens).toBe(60105);
     appendFileSync(path, JSON.stringify({ type: 'system', subtype: 'compact_boundary' }) + '\n');

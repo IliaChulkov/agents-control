@@ -23,6 +23,7 @@ import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
 import { t, setLang, addEnglish, isLang } from '../bin/i18n.mjs'
 import { EN } from './en.mjs'
+import { configureStatusLine } from './statusline.mjs'
 
 addEnglish(EN)
 
@@ -78,6 +79,7 @@ const REPO_RULES = join(REPO, 'rules')
 const SKILL_FILES = ['SKILL.md', 'SKILL.ru.md']
 const BOARD_SKILLS = ['ag-review', 'ag-test', 'release-note']
 const SETTINGS = join(CLAUDE_DIR, 'settings.json')
+const AGC_BIN = join(AGC_HOME, 'bin', 'agc')
 const PLIST = join(HOME, 'Library', 'LaunchAgents', 'com.agents-control.plist')
 const TUNNEL_PLIST = join(HOME, 'Library', 'LaunchAgents', 'com.agents-control.tunnel.plist')
 const LABEL = 'com.agents-control'
@@ -779,7 +781,7 @@ async function install() {
     if (isDir(scripts)) for (const f of readdirSync(scripts)) if (/\.(sh|py)$/.test(f)) chmodExec(join(scripts, f))
   }
 
-  ensureLink(join(REPO, 'bin', 'agc'), join(AGC_HOME, 'bin', 'agc'), 'bin/agc')
+  ensureLink(join(REPO, 'bin', 'agc'), AGC_BIN, 'bin/agc')
 
   linkSkills()
   linkRules()
@@ -788,7 +790,8 @@ async function install() {
 
   const state = readSettings()
   const changed = patchHooks(state.data)
-  if (changed || !state.exists) writeSettings(state, state.data, t('хуки добавлены/обновлены'))
+  const statusChanged = configureStatusLine(state.data, AGC_BIN)
+  if (changed || statusChanged || !state.exists) writeSettings(state, state.data, t('хуки и statusLine добавлены/обновлены'))
   else log(t('ок хуки в settings.json'))
 
   const plist = renderPlist()
@@ -843,13 +846,14 @@ function linksOnly() {
 async function uninstall() {
   unlinkSkills()
   dropRuleLinks()
-  removeOurs(join(AGC_HOME, 'bin', 'agc'), 'bin/agc')
+  removeOurs(AGC_BIN, 'bin/agc')
   updateCodexInstructions(false)
 
   const state = readSettings()
   if (state.exists) {
     const changed = stripHooks(state.data)
-    if (changed) writeSettings(state, state.data, t('хуки agents-control удалены'))
+    const statusChanged = configureStatusLine(state.data, AGC_BIN, true)
+    if (changed || statusChanged) writeSettings(state, state.data, t('хуки и интеграция statusLine agents-control удалены'))
     else log(t('хуков agents-control в settings.json нет'))
   }
 

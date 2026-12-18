@@ -37,6 +37,7 @@ const HELP = t(
   agc shot add <file.png> --before|--after [--label <экран>] [--task <S1>]
   agc artifact add <file|url> [--title ..]
   agc sessions
+  agc statusline [--pipe]
   agc child-register
   agc ask-parent "<вопрос>" [--option "<вариант>"]...
   agc child reply <S1> "<ответ>"
@@ -639,6 +640,23 @@ async function cmdLang(args) {
   return 0
 }
 
+async function cmdStatusLine(pipe) {
+  const input = readFileSync(0)
+  if (pipe) {
+    await new Promise((resolve) => {
+      process.stdout.once('error', resolve)
+      process.stdout.end(input, resolve)
+    })
+  }
+  if (process.env.AGC_INTERNAL === '1') return
+  try {
+    const { session_id, context_window } = JSON.parse(input.toString('utf8'))
+    const size = context_window?.context_window_size
+    if (typeof session_id !== 'string' || !session_id || !Number.isSafeInteger(size) || size <= 0) return
+    await request('POST', '/api/hooks/StatusLine', { session_id, context_window_size: size }, 300)
+  } catch {}
+}
+
 async function main(argv) {
   const [cmd, sub, ...rest] = argv
   if (!cmd || cmd === '--help' || cmd === '-h' || cmd === 'help') {
@@ -652,6 +670,8 @@ async function main(argv) {
       return cmdOpen(sub ? [sub, ...rest] : [])
     case 'sessions':
       return cmdSessions()
+    case 'statusline':
+      return cmdStatusLine(sub === '--pipe')
     case 'launch':
       return cmdLaunch(sub === undefined ? [] : [sub, ...rest])
     case 'card':

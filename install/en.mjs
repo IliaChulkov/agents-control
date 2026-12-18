@@ -77,7 +77,7 @@ export const EN = {
   'окружение не готово, поправь и запусти снова (или --force, чтобы ставить все равно)':
     'the environment is not ready, fix it and run again (or use --force to install anyway)',
   'нет {file}. Сначала собери проект: npm run build': '{file} is missing. Build the project first: npm run build',
-  'хуки добавлены/обновлены': 'hooks added/updated',
+  'хуки и statusLine добавлены/обновлены': 'hooks and statusLine added/updated',
   'ок хуки в settings.json': 'ok hooks in settings.json',
   'launchd пропущен (--no-launchd)': 'launchd skipped (--no-launchd)',
   'launchd: сервис {label} загружен': 'launchd: service {label} loaded',
@@ -88,7 +88,7 @@ export const EN = {
   '  репо:   {path}': '  repo:   {path}',
   '  данные: {path}': '  data:   {path}',
   '  бэкап:  {path}': '  backup: {path}',
-  'хуки agents-control удалены': 'agents-control hooks removed',
+  'хуки и интеграция statusLine agents-control удалены': 'agents-control hooks and statusLine integration removed',
   'хуков agents-control в settings.json нет': 'no agents-control hooks in settings.json',
   'туннель остановлен, удален {path}. Сайт на сервере остался: до удаления его убирает agc remote remove':
     'tunnel stopped, removed {path}. The site on the server stays: agc remote remove deletes it, run it before the uninstall',

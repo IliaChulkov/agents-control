@@ -31,6 +31,8 @@ export PATH="$HOME/.agents-control/bin:$PATH"
 
 ## Cards
 
+`agc statusline` reads Claude Code status line JSON from stdin and reports only the session ID and context window size. With `--pipe` it also forwards the original input to the next command, even when the service is offline. The installer configures this automatically.
+
 | Command | What it does |
 | --- | --- |
 | `agc sessions` | Prints a table of the sessions that the board knows. |

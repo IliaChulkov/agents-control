@@ -352,6 +352,10 @@ export function createApp(services: Services, opts: AppOptions): Hono {
     const event = c.req.param('event');
     try {
       const payload = asObject(await body(c));
+      if (event === 'StatusLine') {
+        sessions.updateClaudeWindow(payload);
+        return c.body(null, 204);
+      }
       await sessions.handleHook(event, payload, {
         agtermSessionId: optStr(c.req.header('x-agterm-session')),
         agtermPane: optStr(c.req.header('x-agterm-pane')),

@@ -691,6 +691,14 @@ export class Sessions {
     void this.agterm.refresh().catch(() => undefined);
   }
 
+  updateClaudeWindow(body: HookBody): void {
+    const id = str(body.session_id);
+    const size = body.context_window_size;
+    if (!id || typeof size !== 'number' || !Number.isSafeInteger(size) || size <= 0) return;
+    const result = this.db.prepare("UPDATE sessions SET context_window = ? WHERE id = ? AND kind = 'claude' AND context_window IS NOT ?").run(size, id, size);
+    if (result.changes) this.touchCard(id);
+  }
+
   async handleHook(event: string, body: HookBody, ctx: HookContext, now = Date.now()): Promise<boolean> {
     if (!(HOOK_EVENTS as readonly string[]).includes(event)) return false;
     const id = str(body.session_id);

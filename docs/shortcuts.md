@@ -6,7 +6,7 @@ The interface is driven from the keyboard. `?` opens the list for the current pa
 
 - Shortcuts work on any keyboard layout: the service reads the key, not the letter.
 - Shortcuts are off while the cursor is in an input field.
-- A combination like `G then B` is two keys one after another. The first key waits 1.2 s for the second one, then resets.
+- A combination like `G then B` is two keys one after another. The first key waits 1.2 s for the second one, then resets. After `N`, press the second key within 0.4 s or the single-key action runs.
 - On the boards and in the card the actions on `R` and `C` are two-key only: one letter does nothing.
 - A row marked "YouTrack" works only with the `youtrack` block in `config.json`, a row marked "KB" only with `kb.prompt`. See [settings](config.md).
 - The buttons in the card header are chosen in the "Buttons" menu. A hidden button still works by its shortcut.
@@ -27,6 +27,8 @@ The source of this list is `web/src/shortcuts.ts`.
 | G then J | Journal of the day |
 | G then L | Backlog: tasks for later |
 | N | New session |
+| N then A | New Claude session with the cursor in the task field |
+| N then O | New Codex session with the cursor in the task field |
 | N then M | New session preset to Sonnet, medium effort, with the cursor in the task field |
 | Esc | Close the dialog, drop focus, go back |
 

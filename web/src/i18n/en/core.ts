@@ -98,6 +98,8 @@ const dict: Record<string, string> = {
   'G затем I': 'G then I',
   'G затем J': 'G then J',
   'G затем L': 'G then L',
+  'N затем A': 'N then A',
+  'N затем O': 'N then O',
   'N затем M': 'N then M',
   'J K или ↑ ↓': 'J K or ↑ ↓',
   'H L или ← →': 'H L or ← →',
@@ -125,6 +127,8 @@ const dict: Record<string, string> = {
   'Журнал дня': 'Journal of the day',
   'Бэклог: задачи на потом': 'Backlog: tasks for later',
   'Новая сессия': 'New session',
+  'Новая сессия Claude с курсором в поле задачи': 'New Claude session with the cursor in the task field',
+  'Новая сессия Codex с курсором в поле задачи': 'New Codex session with the cursor in the task field',
   'Новая сессия сразу с Sonnet, effort medium и курсором в поле задачи': 'New session preset to Sonnet, medium effort, with the cursor in the task field',
   'Закрыть окно, снять фокус, вернуться назад': 'Close the dialog, drop focus, go back',
 

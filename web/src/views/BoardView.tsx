@@ -160,7 +160,7 @@ export function BoardView() {
 
   return (
     <div className="kb">
-      {f.launching && <LaunchForm quick={f.launching === 'quick'} onClose={() => f.setLaunching(false)} />}
+      {f.launching && <LaunchForm mode={f.launching} onClose={() => f.setLaunching(false)} />}
       <BoardBar f={f} waiting={waiting} onSearchDone={nav.selectFirst}>
         <RepoChips cards={visible} repos={repos} update={update} />
       </BoardBar>

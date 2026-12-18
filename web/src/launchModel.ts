@@ -7,6 +7,23 @@ import { t } from './i18n.ts';
  */
 export const CLI_DEFAULT = '@cli';
 
+export type LaunchMode = 'default' | 'claude' | 'codex' | 'quick';
+
+export function sonnetOf(opts: LaunchOptions) {
+  return opts.agents.claude?.models.find((m) => /sonnet/i.test(m.id));
+}
+
+export function initialChoice(opts: LaunchOptions | null, mode: LaunchMode = 'default'): { agent: LaunchAgent; model: string; effort: string } {
+  const agent = mode === 'default' ? opts?.defaults.agent ?? 'claude' : mode === 'quick' ? 'claude' : mode;
+  const o = opts?.agents[agent];
+  const sonnet = mode === 'quick' && opts ? sonnetOf(opts) : undefined;
+  return {
+    agent,
+    model: sonnet?.id ?? defaultModel(o),
+    effort: sonnet && o?.efforts.includes('medium') ? 'medium' : defaultEffort(o),
+  };
+}
+
 export interface Chip {
   id: string;
   label: string;

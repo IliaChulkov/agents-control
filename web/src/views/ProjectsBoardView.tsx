@@ -380,7 +380,7 @@ export function ProjectsBoardView() {
 
   return (
     <div className="kb pb">
-      {f.launching && <LaunchForm quick={f.launching === 'quick'} onClose={() => f.setLaunching(false)} />}
+      {f.launching && <LaunchForm mode={f.launching} onClose={() => f.setLaunching(false)} />}
       {launchCol && <LaunchForm column={launchCol} onClose={() => setLaunchCol(null)} />}
       <BoardBar f={f} waiting={waiting} onSearchDone={nav.selectFirst}>
         <HiddenColumns hidden={hiddenColumns} />

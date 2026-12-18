@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LaunchAgentOptions, LaunchOptions } from '../../shared/types.js';
-import { CLI_DEFAULT, commandPreview, defaultEffort, defaultModel, launchChoice, modelChips, needsEffort, templateChoice } from '../../web/src/launchModel.ts';
+import { CLI_DEFAULT, commandPreview, defaultEffort, defaultModel, initialChoice, launchChoice, modelChips, needsEffort, templateChoice } from '../../web/src/launchModel.ts';
 import { SHORTCUTS, visibleShortcuts } from '../../web/src/shortcuts.ts';
 
 const MODELS = [
@@ -19,6 +19,21 @@ const options = (c: LaunchAgentOptions): LaunchOptions => ({
 });
 
 describe('launch form: model choice', () => {
+  it('opens each agent preset with its own model and effort without changing the default', () => {
+    const opts = options(claude('claude-opus-5-5'));
+    opts.agents.codex = { ...opts.agents.codex!, model: 'gpt-6.3-astra', effort: 'high' };
+    const opus = { agent: 'claude', model: 'claude-opus-5-5', effort: 'high' };
+    const astra = { agent: 'codex', model: 'gpt-6.3-astra', effort: 'high' };
+    expect(initialChoice(null, 'codex').agent).toBe('codex');
+    expect(initialChoice(opts, 'codex')).toEqual(astra);
+    expect(initialChoice(opts)).toEqual(opus);
+    opts.defaults = { cwd: '~', agent: 'codex', model: astra.model, effort: astra.effort };
+    expect(initialChoice(opts, 'claude')).toEqual(opus);
+    expect(initialChoice(opts, 'quick')).toEqual({ agent: 'claude', model: 'claude-sonnet-5-5', effort: 'medium' });
+    expect(initialChoice(opts)).toEqual(astra);
+    expect(initialChoice(options(claude(null)), 'codex').model).toBe(CLI_DEFAULT);
+  });
+
   it('starts with the CLI default unless config.json names a model', () => {
     expect(defaultModel(claude(null))).toBe(CLI_DEFAULT);
     expect(defaultModel(claude('claude-sonnet-5-5'))).toBe('claude-sonnet-5-5');

@@ -74,7 +74,7 @@ export function BoardBar({ f, waiting, onSearchDone, children }: { f: BoardFilte
       <button
         type="button"
         className="btn btn-sm kb-new"
-        onClick={() => f.setLaunching(true)}
+        onClick={() => f.setLaunching('default')}
         title={t('Новая сессия claude, codex или kilo во вкладке agterm (N)')}
         aria-keyshortcuts="n"
         data-testid="board-new-session"

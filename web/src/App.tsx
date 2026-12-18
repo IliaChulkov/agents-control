@@ -16,6 +16,7 @@ import { JournalView } from './views/JournalView.tsx';
 import { BacklogView } from './views/BacklogView.tsx';
 import { ProjectsBoardView } from './views/ProjectsBoardView.tsx';
 import { boardPaths } from './shortcuts.ts';
+import type { LaunchMode } from './launchModel.ts';
 import { VoteForm } from './views/VoteForm.tsx';
 import { YtBoardView } from './views/YtBoardView.tsx';
 import { YtIssueView } from './views/YtIssueView.tsx';
@@ -48,6 +49,11 @@ export function App() {
   const toast = useToast();
   const { pathname, search } = useLocation();
   const onBoard = pathname === '/' || pathname === '/board' || pathname === '/projects';
+  const openLaunch = (mode: LaunchMode) => {
+    const params = new URLSearchParams(onBoard ? search : '');
+    params.set('new', mode === 'default' ? '1' : mode);
+    navigate(`${onBoard ? pathname : '/'}?${params}`, { replace: onBoard });
+  };
   const [help, setHelp] = useState(false);
   const attention = Object.values(cards).filter((c) => !c.hidden && c.activity === 'attention').length;
 
@@ -82,8 +88,10 @@ export function App() {
     { keys: 'g i', run: () => navigate('/inbox') },
     { keys: 'g j', run: () => navigate('/journal') },
     { keys: 'g l', run: () => navigate('/backlog') },
-    { keys: 'n', run: () => navigate(`${onBoard ? pathname : '/'}?new=1`, { replace: onBoard }), when: !/^\/cards\/[^/]+\/diff$/.test(pathname) },
-    { keys: 'n m', run: () => navigate(`${onBoard ? pathname : '/'}?new=quick`, { replace: onBoard }) },
+    { keys: 'n', run: () => openLaunch('default'), when: !/^\/cards\/[^/]+\/diff$/.test(pathname) },
+    { keys: 'n a', run: () => openLaunch('claude') },
+    { keys: 'n o', run: () => openLaunch('codex') },
+    { keys: 'n m', run: () => openLaunch('quick') },
   ]);
 
   return (

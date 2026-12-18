@@ -9,6 +9,7 @@ import { isTouch } from './viewport.ts';
 import { setAllMode, storeAll, storedAll, updateHome, upsertCard, useAppState } from './store.ts';
 import { showToast } from './toast.ts';
 import { t } from './i18n.ts';
+import type { LaunchMode } from './launchModel.ts';
 
 const RANK: Record<Activity, number> = {
   attention: 0,
@@ -96,11 +97,11 @@ export function useBoardFilters(now: number, extra?: (c: Card) => boolean) {
     });
   };
 
-  const [launching, setLaunching] = useState<boolean | 'quick'>(false);
+  const [launching, setLaunching] = useState<LaunchMode | false>(false);
   useEffect(() => {
     const mode = params.get('new');
-    if (mode !== '1' && mode !== 'quick') return;
-    setLaunching(mode === 'quick' ? 'quick' : true);
+    if (mode !== '1' && mode !== 'quick' && mode !== 'claude' && mode !== 'codex') return;
+    setLaunching(mode === '1' ? 'default' : mode);
     const next = new URLSearchParams(params);
     next.delete('new');
     setParams(next, { replace: true });

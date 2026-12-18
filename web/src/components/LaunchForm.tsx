@@ -13,7 +13,7 @@ import { isTouch } from '../viewport.ts';
 import { ChatInput } from './ChatInput.tsx';
 import { VoiceButton, useVoiceInput } from './VoiceButton.tsx';
 import { AttachButton, AttachStrip, useImageAttach } from './ImageAttach.tsx';
-import { commandPreview, defaultEffort, defaultModel, launchChoice, modelChips, needsEffort, templateChoice } from '../launchModel.ts';
+import { commandPreview, defaultEffort, defaultModel, initialChoice, launchChoice, modelChips, needsEffort, sonnetOf, templateChoice, type LaunchMode } from '../launchModel.ts';
 
 export { commandPreview, modelChips, needsEffort };
 
@@ -25,13 +25,6 @@ export function agentChips(opts: LaunchOptions): { id: string; label: string }[]
   return (['claude', 'codex', 'kilo'] as LaunchAgent[])
     .filter((a) => a !== 'kilo' || (opts.agents.kilo?.models.length ?? 0) > 0)
     .map((a) => ({ id: a, label: AGENT_LABEL[a] }));
-}
-
-/** Agent, model and effort a form opens with. Without `launch.<agent>.model` in config.json the model is the CLI default. */
-export function initialChoice(opts: LaunchOptions | null): { agent: LaunchAgent; model: string; effort: string } {
-  const agent = opts?.defaults.agent ?? 'claude';
-  const o = opts?.agents[agent];
-  return { agent, model: defaultModel(o), effort: defaultEffort(o) };
 }
 
 export function ChipGroup({
@@ -114,10 +107,6 @@ export function effortChips(efforts: string[]): { id: string; label: string; tit
   return efforts.map((x) => ({ id: x, label: x, title: QUICK_TITLE[x] }));
 }
 
-function sonnetOf(opts: LaunchOptions): { id: string } | undefined {
-  return opts.agents.claude?.models.find((m) => /sonnet/i.test(m.id));
-}
-
 export function quickPick(
   e: ReactKeyboardEvent,
   opts: LaunchOptions | null,
@@ -179,16 +168,16 @@ export interface LaunchInitial {
   onLaunched?: (cardId: string | null) => void;
 }
 
-export function LaunchForm({ onClose, column, initial, quick = false }: { onClose: () => void; column?: { id: number; name: string; cwd: string | null }; initial?: LaunchInitial; quick?: boolean }) {
+export function LaunchForm({ onClose, column, initial, mode = 'default' }: { onClose: () => void; column?: { id: number; name: string; cwd: string | null }; initial?: LaunchInitial; mode?: LaunchMode }) {
   const initialDir = initial?.cwd ?? column?.cwd ?? null;
   const [opts, setOpts] = useState<LaunchOptions | null>(cached);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [dir, setDir] = useState(initialDir ?? cached?.defaults.cwd ?? '');
   const [picked, setPicked] = useState<string[]>(initialDir ? [initialDir] : []);
   const [picking, setPicking] = useState<string | null>(null);
-  const [agent, setAgent] = useState<LaunchAgent>(() => initialChoice(cached).agent);
-  const [model, setModel] = useState(() => initialChoice(cached).model);
-  const [effort, setEffort] = useState(() => initialChoice(cached).effort);
+  const [agent, setAgent] = useState<LaunchAgent>(() => initialChoice(cached, mode).agent);
+  const [model, setModel] = useState(() => initialChoice(cached, mode).model);
+  const [effort, setEffort] = useState(() => initialChoice(cached, mode).effort);
   const [name, setName] = useState(initial?.name.slice(0, 40) ?? '');
   const [prompt, setPrompt] = useState(initial?.prompt ?? '');
   const [autoRun, setAutoRun] = useState(initial?.autoRun ?? false);
@@ -221,7 +210,7 @@ export function LaunchForm({ onClose, column, initial, quick = false }: { onClos
         setOpts(o);
         if (hadCache) return;
         setDir(initialDir ?? o.defaults.cwd);
-        const first = initialChoice(o);
+        const first = initialChoice(o, mode);
         setAgent(first.agent);
         setModel(first.model);
         setEffort(first.effort);
@@ -238,21 +227,9 @@ export function LaunchForm({ onClose, column, initial, quick = false }: { onClos
   const ready = opts !== null;
   useLayoutEffect(() => {
     if (!ready) return;
-    boxRef.current?.querySelector<HTMLButtonElement>('[role="radio"][tabindex="0"]')?.focus();
-  }, [ready]);
-
-  const quickDone = useRef(false);
-  useEffect(() => {
-    if (!quick || !opts || quickDone.current) return;
-    quickDone.current = true;
-    const sonnet = sonnetOf(opts);
-    if (sonnet) {
-      setAgent('claude');
-      setModel(sonnet.id);
-      if (opts.agents.claude?.efforts.includes('medium')) setEffort('medium');
-    }
-    window.setTimeout(() => promptRef.current?.focus(), 0);
-  }, [quick, opts]);
+    if (mode === 'default') boxRef.current?.querySelector<HTMLButtonElement>('[role="radio"][tabindex="0"]')?.focus();
+    else promptRef.current?.focus();
+  }, [ready, mode]);
 
   const agentOpts = opts?.agents[agent];
   const cwd = dir;

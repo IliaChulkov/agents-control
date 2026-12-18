@@ -6,8 +6,8 @@ import { ApiError, api } from '../api.ts';
 import { showToast } from '../toast.ts';
 import { AutoRunCheck } from './AutoRunCheck.tsx';
 import { AttachButton, AttachStrip, useImageAttach } from './ImageAttach.tsx';
-import { defaultEffort, defaultModel, launchChoice, modelChips, needsEffort } from '../launchModel.ts';
-import { ChipGroup, PROMPT_HINT, QUICK_HINT, agentChips, cachedLaunchOptions, initialChoice, jumpToPrompt, effortChips, loadLaunchOptions, quickPick } from './LaunchForm.tsx';
+import { defaultEffort, defaultModel, initialChoice, launchChoice, modelChips, needsEffort } from '../launchModel.ts';
+import { ChipGroup, PROMPT_HINT, QUICK_HINT, agentChips, cachedLaunchOptions, jumpToPrompt, effortChips, loadLaunchOptions, quickPick } from './LaunchForm.tsx';
 
 export function SubtaskForm({ cardId, onDone, kind = 'task' }: { cardId: string; onDone: () => void; kind?: 'task' | 'question' }) {
   const isQuestion = kind === 'question';

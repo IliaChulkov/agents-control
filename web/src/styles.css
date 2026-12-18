@@ -6149,7 +6149,7 @@ a.btn {
   width: 14px;
 }
 
-@media (hover: none), (max-width: 760px) {
+@media (hover: none), (max-width: 760px), (max-height: 540px) {
   .vm-menu {
     max-height: calc(var(--app-h, 100dvh) - 56px);
     overflow-y: auto;
@@ -6242,10 +6242,27 @@ a.btn {
   color: var(--faint);
 }
 
-.vm-sessions {
+.vm-section {
   margin-top: 4px;
   padding-top: 10px;
   border-top: 1px solid var(--line);
+}
+
+.vm-language {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px 6px 6px;
+}
+
+.vm-language .seg-btn {
+  min-width: 40px;
+  min-height: var(--tap, 30px);
+}
+
+.vm-language .seg-btn.is-on {
+  background: var(--accent);
+  color: var(--panel);
 }
 
 .vm-item[aria-disabled='true'] {

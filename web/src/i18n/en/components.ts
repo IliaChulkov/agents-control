@@ -1,8 +1,11 @@
 /** Russian interface text -> English. */
 const dict: Record<string, string> = {
   // Header, navigation
-  'Язык интерфейса, агентов и CLI. Сейчас русский, нажми для английского': 'Language of the interface, the agents and the CLI. English now, click for Russian',
-  'Сменить язык': 'Switch language',
+  'Общие': 'General',
+  'Язык': 'Language',
+  'Русский': 'Russian',
+  'Английский': 'English',
+  'Интерфейс, агенты и CLI': 'Interface, agents and CLI',
   'Пуши ntfy включены': 'ntfy push notifications are on',
   'Пуши ntfy выключены': 'ntfy push notifications are off',
   'Пуши ntfy на телефон включены, нажми чтобы выключить': 'ntfy push notifications to your phone are on, click to turn them off',
@@ -34,11 +37,9 @@ const dict: Record<string, string> = {
   'Бэклог': 'Backlog',
   'Задач в бэклоге': 'Tasks in the backlog',
   'Новая сессия': 'New session',
-  'Уведомления заблокированы в настройках браузера': 'Notifications are blocked in the browser settings',
-  'Уведомления включены, нажмите чтобы выключить': 'Notifications are on, click to turn them off',
-  'Уведомлять, когда карточка ждет тебя': 'Notify when a card is waiting for you',
-  '✓ Уведомления': '✓ Notifications',
-  'Уведомления': 'Notifications',
+  'Уведомления в браузере': 'Browser notifications',
+  'Заблокированы в настройках браузера': 'Blocked in browser settings',
+  'Когда карточка ждет тебя': 'When a card is waiting for you',
   'Шорткаты (?)': 'Shortcuts (?)',
   'Шорткаты': 'Shortcuts',
   'Разделы': 'Sections',

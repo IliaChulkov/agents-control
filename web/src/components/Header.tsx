@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { lang, locale, switchLang, t } from '../i18n.ts';
+import { locale, t } from '../i18n.ts';
 import { api, type AwakeState, type PushState } from '../api.ts';
 import { usePopover } from '../popover.ts';
 import { Icon } from './Icon.tsx';
@@ -8,13 +8,6 @@ import { Link, useLocation, useNavigate } from 'react-router';
 import { boardPaths } from '../shortcuts.ts';
 import { useAppState } from '../store.ts';
 import { appName } from '../favicon.ts';
-import {
-  disableNotifications,
-  enableNotifications,
-  notificationsDenied,
-  notificationsEnabled,
-  notificationsSupported,
-} from '../notifications.ts';
 import { SettingsMenu } from './SettingsMenu.tsx';
 
 function PushToggle() {
@@ -154,34 +147,10 @@ function AwakeToggle() {
   );
 }
 
-function LangToggle() {
-  const next = lang === 'ru' ? 'en' : 'ru';
-  const [busy, setBusy] = useState(false);
-  const flip = () => {
-    setBusy(true);
-    switchLang(next).catch(() => setBusy(false));
-  };
-  return (
-    <button
-      type="button"
-      className="btn btn-sm lang-btn"
-      onClick={flip}
-      disabled={busy}
-      title={t('Язык интерфейса, агентов и CLI. Сейчас русский, нажми для английского')}
-      aria-label={t('Сменить язык')}
-      data-testid="lang-toggle"
-    >
-      {lang.toUpperCase()}
-    </button>
-  );
-}
-
 export function Header({ attention }: { attention: number }) {
   const { votes, connected, loaded, home, backlog } = useAppState();
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const [notify, setNotify] = useState(notificationsEnabled);
-  const [denied, setDenied] = useState(notificationsDenied);
   const openVotes = votes.filter((v) => v.status === 'open').length;
   const backlogOpen = backlog.filter((i) => i.state === 'open').length;
   const onVotes = pathname.startsWith('/votes');
@@ -197,17 +166,6 @@ export function Header({ attention }: { attention: number }) {
     { to: paths.projects, label: home?.title ?? t('Проекты'), testId: 'nav-projects-link' },
   ];
   if (start) boards.reverse();
-
-  const toggleNotify = async () => {
-    if (notify) {
-      disableNotifications();
-      setNotify(false);
-      return;
-    }
-    const ok = await enableNotifications();
-    setNotify(ok);
-    setDenied(notificationsDenied());
-  };
 
   const conn = !loaded ? 'connecting' : connected ? 'online' : 'offline';
   const connLabel = conn === 'online' ? t('на связи') : conn === 'offline' ? t('нет связи') : t('подключение');
@@ -259,26 +217,6 @@ export function Header({ attention }: { attention: number }) {
         <AwakeToggle />
         <PushToggle />
         <SettingsMenu artifactsEnabled={home?.artifactsEnabled} />
-        <LangToggle />
-        {notificationsSupported() && (
-          <button
-            type="button"
-            className={notify ? 'btn btn-sm is-on' : 'btn btn-sm'}
-            onClick={toggleNotify}
-            disabled={denied && !notify}
-            title={
-              denied && !notify
-                ? t('Уведомления заблокированы в настройках браузера')
-                : notify
-                  ? t('Уведомления включены, нажмите чтобы выключить')
-                  : t('Уведомлять, когда карточка ждет тебя')
-            }
-            aria-pressed={notify}
-            data-testid="notifications-toggle"
-          >
-            {notify ? t('✓ Уведомления') : t('Уведомления')}
-          </button>
-        )}
         <button
           type="button"
           className="btn btn-sm hk-btn"

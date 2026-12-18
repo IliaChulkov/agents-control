@@ -124,7 +124,7 @@ Full removal: after the uninstall run `rm -rf ~/.agents-control` and delete the 
 
 The service speaks Russian or English. The setting is `lang` in `~/.agents-control/config.json`. The installer takes the first of: `--lang`, the variable `AGC_LANG`, `lang` in `config.json`, the system language. Three ways to switch:
 
-- the RU/EN button in the header of the board
+- **Settings → General → Language** on the board
 - `agc lang ru` or `agc lang en`
 - `node install/install.mjs --lang ru` or `--lang en`
 

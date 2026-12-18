@@ -234,7 +234,7 @@ Expected: a table with the new session.
 ## Report to the user
 
 - What was installed, and the board address that the installer printed.
-- The language, and how to switch it: the RU/EN button in the header or `agc lang ru|en`.
+- The language, and how to switch it: **Settings → General → Language** or `agc lang ru|en`.
 - Whether the style rules are on, and how to change that: `node install/install.mjs --links-only --with-style-rules` or `--no-style-rules`.
 - The backup folder, if the installer moved or replaced anything.
 - Every environment warning from step 4 and from the installer output, with the command that fixes it.

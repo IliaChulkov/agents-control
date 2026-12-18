@@ -124,7 +124,7 @@ node install/install.mjs --links-only --no-style-rules
 
 Сервис говорит по-русски или по-английски. Настройка - `lang` в `~/.agents-control/config.json`. Установщик берет первое из: `--lang`, переменная `AGC_LANG`, `lang` в `config.json`, язык системы. Три способа переключить:
 
-- кнопка RU/EN в шапке доски
+- **Настройки → Общие → Язык** на доске
 - `agc lang ru` или `agc lang en`
 - `node install/install.mjs --lang ru` или `--lang en`
 

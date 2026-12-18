@@ -184,7 +184,7 @@ function saveConfig(withDefaults) {
     }
     log(changed.length ? `${CONFIG}: ${changed.join(', ')}` : t('ок {path}', { path: CONFIG }))
   }
-  log(t('Язык: {lang}. Сменить: кнопка RU/EN в шапке, agc lang ru|en или node install/install.mjs --lang ru|en', { lang: LANG }))
+  log(t('Язык: {lang}. Сменить: Настройки → Общие → Язык, agc lang ru|en или node install/install.mjs --lang ru|en', { lang: LANG }))
   if (ENV_LANG && ENV_LANG !== LANG) log(t('внимание: в окружении AGC_LANG={env}, сервис и agc берут язык оттуда, а не из config.json', { env: ENV_LANG }))
 }
 

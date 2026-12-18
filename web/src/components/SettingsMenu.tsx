@@ -1,4 +1,11 @@
-import { t } from '../i18n.ts';
+import { lang, switchLang, t } from '../i18n.ts';
+import {
+  disableNotifications,
+  enableNotifications,
+  notificationsDenied,
+  notificationsEnabled,
+  notificationsSupported,
+} from '../notifications.ts';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { api } from '../api.ts';
@@ -62,6 +69,67 @@ function Switch({ on, name, hint, onToggle, testId, disabled }: {
   );
 }
 
+function LanguageChoice() {
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="vm-language" role="group" aria-label={t('Язык')} data-testid="lang-toggle">
+      <span className="tm-text">
+        <span className="tm-name">{t('Язык')}</span>
+        <span className="tm-hint">{t('Интерфейс, агенты и CLI')}</span>
+      </span>
+      <span className="seg">
+        {(['ru', 'en'] as const).map((id) => (
+          <button
+            key={id}
+            type="button"
+            className={`seg-btn vm-top${lang === id ? ' is-on' : ''}`}
+            role="menuitemradio"
+            aria-checked={lang === id}
+            aria-label={id === 'ru' ? t('Русский') : t('Английский')}
+            aria-disabled={busy}
+            onClick={() => {
+              if (busy || lang === id) return;
+              setBusy(true);
+              switchLang(id).catch(() => setBusy(false));
+            }}
+          >
+            {id.toUpperCase()}
+          </button>
+        ))}
+      </span>
+    </div>
+  );
+}
+
+function BrowserNotifications() {
+  const [enabled, setEnabled] = useState(notificationsEnabled);
+  const [busy, setBusy] = useState(false);
+  const denied = notificationsDenied();
+  const toggle = async () => {
+    if (enabled) {
+      disableNotifications();
+      setEnabled(false);
+      return;
+    }
+    setBusy(true);
+    try {
+      setEnabled(await enableNotifications());
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Switch
+      name={t('Уведомления в браузере')}
+      hint={denied ? t('Заблокированы в настройках браузера') : t('Когда карточка ждет тебя')}
+      on={enabled}
+      disabled={busy || (denied && !enabled)}
+      onToggle={toggle}
+      testId="notifications-toggle"
+    />
+  );
+}
+
 export function SettingsMenu({ artifactsEnabled }: { artifactsEnabled: boolean | undefined }) {
   const [saving, setSaving] = useState(false);
   const toggleArtifacts = async () => {
@@ -73,7 +141,7 @@ export function SettingsMenu({ artifactsEnabled }: { artifactsEnabled: boolean |
   const highlight = useHighlight();
   const hideEmpty = useHideEmptyColumns();
   const showAgentIcons = useShowAgentIcons();
-  const { open, setOpen, pos, btnRef, popRef } = usePopover(320, 350);
+  const { open, setOpen, pos, btnRef, popRef } = usePopover(320, 460);
   const [sub, setSub] = useState(false);
   const closeTimer = useRef<number | undefined>(undefined);
   const pointer = useRef('');
@@ -138,7 +206,10 @@ export function SettingsMenu({ artifactsEnabled }: { artifactsEnabled: boolean |
       </button>
       {open && (
         <div ref={popRef} className="af-pop tm vm-menu" role="menu" aria-label={t('Настройки')} style={pos} data-testid="settings-menu">
-          <div className="tm-title" role="presentation">{t('Вид')}</div>
+          <div className="tm-title" role="presentation">{t('Общие')}</div>
+          <LanguageChoice />
+          {notificationsSupported() && <BrowserNotifications />}
+          <div className="tm-title vm-section" role="presentation">{t('Вид')}</div>
           <div
             className="vm-sub-wrap"
             onPointerEnter={(e) => e.pointerType === 'mouse' && (keepSub(), setSub(true))}
@@ -229,7 +300,7 @@ export function SettingsMenu({ artifactsEnabled }: { artifactsEnabled: boolean |
             onToggle={() => setHideEmptyColumns(!hideEmpty)}
             testId="view-hide-empty"
           />
-          <div className="tm-title vm-sessions" role="presentation">{t('Все сессии')}</div>
+          <div className="tm-title vm-section" role="presentation">{t('Все сессии')}</div>
           <Switch
             on={artifactsEnabled === true}
             disabled={artifactsEnabled == null || saving}

@@ -33,7 +33,7 @@ Personal rules for a skill go to `~/.agents-control/overrides/<skill>.md`. They 
 
 `~/.agents-control/config.json` is one JSON object. Every key is optional. The service skips folders that do not exist and values of a wrong type silently.
 
-After an edit restart the service: `~/.agents-control/bin/agc service restart`. Two keys need no restart: `lang` (switch it with `agc lang` or the RU/EN button) and `rules.style` (switch it with the installer).
+After an edit restart the service: `~/.agents-control/bin/agc service restart`. Two keys need no restart: `lang` (switch it with `agc lang` or **Settings → General → Language**) and `rules.style` (switch it with the installer).
 
 On the first install the installer writes this file:
 

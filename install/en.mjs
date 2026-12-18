@@ -25,8 +25,8 @@ export const EN = {
   '{file} не JSON объект, ничего не изменено': '{file} is not a JSON object, nothing changed',
   'создан {path}': 'created {path}',
   'ок {path}': 'ok {path}',
-  'Язык: {lang}. Сменить: кнопка RU/EN в шапке, agc lang ru|en или node install/install.mjs --lang ru|en':
-    'Language: {lang}. To change it: the RU/EN button in the header, agc lang ru|en or node install/install.mjs --lang ru|en',
+  'Язык: {lang}. Сменить: Настройки → Общие → Язык, agc lang ru|en или node install/install.mjs --lang ru|en':
+    'Language: {lang}. To change it: Settings → General → Language, agc lang ru|en or node install/install.mjs --lang ru|en',
   'внимание: в окружении AGC_LANG={env}, сервис и agc берут язык оттуда, а не из config.json':
     'warning: AGC_LANG={env} is set in the environment, the service and agc take the language from it, not from config.json',
   'ошибка: {msg}': 'error: {msg}',

@@ -14,6 +14,7 @@ import { blurActive } from '../hotkeys.ts';
 import { t } from '../i18n.ts';
 import { useAppState } from '../store.ts';
 import { CardTile } from './BoardView.tsx';
+import { useShowAgentIcons } from '../viewPrefs.ts';
 
 const ALL = 'all';
 const DRAG_TYPE = 'application/x-agc-card';
@@ -275,6 +276,7 @@ export function ProjectsBoardView() {
   const { home } = useAppState();
   const now = useNow();
   const f = useBoardFilters(now);
+  const showAgentIcons = useShowAgentIcons();
   const { loaded, visible, shown, all } = f;
   const [drag, setDrag] = useState<{ id: string; from: string } | null>(null);
   const [overCol, setOverCol] = useState<string | null>(null);
@@ -374,6 +376,7 @@ export function ProjectsBoardView() {
         column={columnOf(c, now)}
         now={now}
         selected={nav.isSelected(key, c.id)}
+        showAgentIcons={showAgentIcons}
       />
     </div>
   );

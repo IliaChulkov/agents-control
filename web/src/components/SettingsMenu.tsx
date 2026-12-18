@@ -8,7 +8,7 @@ import { setHighlight, useHighlight } from '../highlight.ts';
 import { usePopover } from '../popover.ts';
 import { THEMES, applyTheme, setTheme, themeChoice, useThemeChoice } from '../theme.ts';
 import type { ThemeChoice, ThemeId } from '../theme.ts';
-import { setHideEmptyColumns, useHideEmptyColumns } from '../viewPrefs.ts';
+import { setHideEmptyColumns, setShowAgentIcons, useHideEmptyColumns, useShowAgentIcons } from '../viewPrefs.ts';
 
 function Swatch({ theme }: { theme: ThemeId }) {
   return (
@@ -72,7 +72,8 @@ export function SettingsMenu({ artifactsEnabled }: { artifactsEnabled: boolean |
   const theme = useThemeChoice();
   const highlight = useHighlight();
   const hideEmpty = useHideEmptyColumns();
-  const { open, setOpen, pos, btnRef, popRef } = usePopover(320, 300);
+  const showAgentIcons = useShowAgentIcons();
+  const { open, setOpen, pos, btnRef, popRef } = usePopover(320, 350);
   const [sub, setSub] = useState(false);
   const closeTimer = useRef<number | undefined>(undefined);
   const pointer = useRef('');
@@ -214,6 +215,13 @@ export function SettingsMenu({ artifactsEnabled }: { artifactsEnabled: boolean |
             )}
           </div>
           <Switch on={highlight} name={t('Выделение')} hint={t('Подсвечивать главное в ответах')} onToggle={() => setHighlight(!highlight)} testId="highlight-toggle" />
+          <Switch
+            on={showAgentIcons}
+            name={t('Иконки агентов')}
+            hint={t('Claude и OpenAI на карточках доски')}
+            onToggle={() => setShowAgentIcons(!showAgentIcons)}
+            testId="view-agent-icons"
+          />
           <Switch
             on={hideEmpty}
             name={t('Скрывать пустые колонки')}

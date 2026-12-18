@@ -451,6 +451,8 @@ const dict: Record<string, string> = {
   'Цветовая тема': 'Color theme',
   'Выделение': 'Highlighting',
   'Подсвечивать главное в ответах': 'Highlight the key points in replies',
+  'Иконки агентов': 'Agent icons',
+  'Claude и OpenAI на карточках доски': 'Claude and OpenAI on board cards',
   'Скрывать пустые колонки': 'Hide empty columns',
   'На доске по стадиям': 'On the stage board',
 

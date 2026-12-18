@@ -32,6 +32,8 @@ Buttons in the card header are chosen in the "Buttons" menu at the end of the ro
 
 Click the magnifying glass with a check mark on a session tile to choose review or testing. Click the tile itself to open the card. The Review button opens with Auto selected each time. The agent checks the task in the conversation against the working tree and Git history, reports the chosen changes and starts the review. You can manually select uncommitted changes, the branch or a commit for one run.
 
+Turn on **Settings → View → Agent icons** to show the Claude logo for Claude sessions and the OpenAI logo for Codex sessions before the task title on both boards. Icons are hidden by default. The browser remembers your choice. The open card always shows the icon.
+
 Claude and Codex tiles show the percentage of the context window in use. Open a card to see the token count and window size. The indicator turns amber at 75% and red at 90%. Until Claude Code reports the window size through `statusLine`, the board assumes 1,000,000 tokens. If Codex does not report a window size, the card shows the token count alone.
 
 To compact manually, wait for Codex to finish and click “Compact” (`C P`). Enable it in “Buttons” if hidden. The board sends `/compact` and waits for confirmation in the Codex log. You can retry after two minutes without confirmation. The chat marks both automatic and manual compactions.

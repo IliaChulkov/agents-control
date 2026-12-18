@@ -1992,13 +1992,19 @@ code.h {
   color: var(--faint);
 }
 
-.dh-meta .agent-icon {
+.agent-icon {
+  flex: none;
   align-self: center;
   object-fit: contain;
 }
 
-.dh-meta .agent-icon[data-agent='codex'] {
+.agent-icon[data-agent='codex'] {
   filter: var(--openai-icon-filter, none);
+}
+
+.kc-title .agent-icon {
+  margin-right: 4px;
+  vertical-align: -1px;
 }
 
 .dh-actions {

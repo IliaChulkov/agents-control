@@ -6,8 +6,7 @@ import type { Card, CardDetail, CardShot, PullRequestRef } from '../../../shared
 import { issueUrl, titleIssue } from '../../../shared/issue.ts';
 import { ticketUrl } from '../../../shared/tickets.ts';
 import { ApiError, api } from '../api.ts';
-import claudeIcon from '../assets/claude.svg';
-import openAiIcon from '../assets/openai.svg';
+import { AgentIcon } from '../components/AgentIcon.tsx';
 import { ActionForm } from '../components/ActionForm.tsx';
 import { CommitForm } from '../components/CommitForm.tsx';
 import { KbForm } from '../components/KbForm.tsx';
@@ -54,10 +53,6 @@ import { TicketTitle, useTicketLinks } from '../components/TicketTitle.tsx';
 
 // The word is "no" in the subtask table and "none" here, so this one does not go through the dictionary.
 const NO_COMMITS = lang === 'en' ? 'none' : 'нет'; // i18n-ok
-const AGENT_ICONS = {
-  claude: { src: claudeIcon, name: 'Claude' },
-  codex: { src: openAiIcon, name: 'Codex' },
-};
 
 /** A translated sentence with markup inside: each `{name}` left in the text is replaced by its node. */
 function rich(text: string, nodes: Record<string, ReactNode>): ReactNode {
@@ -745,7 +740,6 @@ export function CardView() {
   }
 
   const card = { ...data, ...(live ?? {}) };
-  const agentIcon = card.agent === 'claude' || card.agent === 'codex' ? AGENT_ICONS[card.agent] : null;
   const target = data.board?.targetBranch ?? null;
   const tasks = data.taskList;
   const unmerged = countUnmerged(tasks, data.git, target);
@@ -814,9 +808,7 @@ export function CardView() {
                 {t('саммари {ago}, {by}', { ago: ago(card.summaryAt, now), by: summaryBy })}
               </span>
             )}
-            {agentIcon
-              ? <img className="agent-icon" data-agent={card.agent} src={agentIcon.src} width={16} height={16} alt={agentIcon.name} title={agentIcon.name} />
-              : <span>{card.agent}</span>}
+            <AgentIcon agent={card.agent} />
             {card.agtermTabName && <span>{t('вкладка {name}', { name: card.agtermTabName })}</span>}
             <ContextIndicator card={card} />
             {card.compacting && (

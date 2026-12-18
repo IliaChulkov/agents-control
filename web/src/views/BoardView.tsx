@@ -6,6 +6,7 @@ import { byActivity, useBoardFilters, useBoardNav } from '../board.ts';
 import { ActionMenu } from '../components/ActionForm.tsx';
 import { ContextIndicator } from '../components/ContextIndicator.tsx';
 import { ActivityDot } from '../components/ActivityDot.tsx';
+import { AgentIcon } from '../components/AgentIcon.tsx';
 import { BoardBar } from '../components/BoardBar.tsx';
 import { RepoChips, useRepoParam } from '../components/RepoChips.tsx';
 import { CardSignals } from '../components/CardSignals.tsx';
@@ -29,9 +30,9 @@ import type { ColumnKey } from '../format.ts';
 import { useNow } from '../hooks.ts';
 import { t } from '../i18n.ts';
 import { TicketTitle } from '../components/TicketTitle.tsx';
-import { useHideEmptyColumns } from '../viewPrefs.ts';
+import { useHideEmptyColumns, useShowAgentIcons } from '../viewPrefs.ts';
 
-export function CardTile({ card, column, now, selected }: { card: Card; column: ColumnKey; now: number; selected: boolean }) {
+export function CardTile({ card, column, now, selected, showAgentIcons = false }: { card: Card; column: ColumnKey; now: number; selected: boolean; showAgentIcons?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (selected) ref.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -78,6 +79,7 @@ export function CardTile({ card, column, now, selected }: { card: Card; column: 
         </div>
       )}
       <Link to={`/cards/${encodeURIComponent(card.id)}`} className="kc-title" title={card.summary ? `${card.title}\n\n${card.summary}` : card.title}>
+        {showAgentIcons && <AgentIcon agent={card.agent} tile />}
         <TicketTitle title={card.title} />
       </Link>
       {card.ask ? (
@@ -146,6 +148,7 @@ export function BoardView() {
   }, [shown, now]);
 
   const hideEmpty = useHideEmptyColumns();
+  const showAgentIcons = useShowAgentIcons();
   const columns = hideEmpty ? COLUMNS.filter((c) => (byColumn.get(c.key)?.length ?? 0) > 0) : COLUMNS;
 
   const waiting = byColumn.get('attention')?.length ?? 0;
@@ -191,7 +194,7 @@ export function BoardView() {
                 {list.length > 0 && (
                   <div className="kb-list">
                     {list.map((c) => (
-                      <CardTile key={c.id} card={c} column={col.key} now={now} selected={nav.isSelected(col.key, c.id)} />
+                      <CardTile key={c.id} card={c} column={col.key} now={now} selected={nav.isSelected(col.key, c.id)} showAgentIcons={showAgentIcons} />
                     ))}
                   </div>
                 )}

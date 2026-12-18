@@ -83,8 +83,8 @@ const dict: Record<string, string> = {
   'PR #{n} на GitHub: {state}': 'PR #{n} on GitHub: {state}',
   'черновик': 'draft',
   'Переименовать (E)': 'Rename (E)',
-  'Подтяни свежий {base} в текущую ветку: rebase или merge, как принято в этом репо. Перед этим закоммить или отложи свои правки. Если будут конфликты, не решай их наугад, покажи мне.':
-    'Bring the latest {base} into the current branch: rebase or merge, whichever this repo uses. Commit or stash your changes first. If there are conflicts, do not guess, show them to me.',
+  'Подтяни {base} в текущую ветку командой `git pull --autostash origin {branch}`. Если локальные правки всё же мешают, временно убери их в stash, повтори pull и верни правки. Все конфликты разреши самостоятельно.':
+    'Bring {base} into the current branch with `git pull --autostash origin {branch}`. If local changes still block the pull, stash them manually, retry the pull and restore the changes. Resolve all conflicts yourself.',
   'Попросил агента подтянуть ветку': 'Asked the agent to update the branch',
   'вкладка не ответила': 'the tab did not answer',
   'Ветка отстает от {base} на {n} {commits}': 'The branch is {n} {commits} behind {base}',

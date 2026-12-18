@@ -245,7 +245,10 @@ function Section({
 }
 
 const PULL_PROMPT = (base: string) =>
-  t('Подтяни свежий {base} в текущую ветку: rebase или merge, как принято в этом репо. Перед этим закоммить или отложи свои правки. Если будут конфликты, не решай их наугад, покажи мне.', { base });
+  t('Подтяни {base} в текущую ветку командой `git pull --autostash origin {branch}`. Если локальные правки всё же мешают, временно убери их в stash, повтори pull и верни правки. Все конфликты разреши самостоятельно.', {
+    base,
+    branch: base.replace(/^origin\//, ''),
+  });
 
 function BehindHint({ card, behind }: { card: Card; behind: NonNullable<CardDetail['git']>['behind'] }) {
   const [busy, setBusy] = useState(false);

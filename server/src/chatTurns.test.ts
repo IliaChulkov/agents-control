@@ -1,0 +1,64 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { afterEach, expect, it, vi } from 'vitest';
+import type { ChatItem } from '../../shared/types.js';
+import { chatMessageRoles, chatRows } from '../../web/src/chatTurns.ts';
+import { setAutoCollapseProgress, useAutoCollapseProgress } from '../../web/src/viewPrefs.ts';
+
+afterEach(() => vi.unstubAllGlobals());
+
+const assistant = (i: number): ChatItem => ({ i, kind: 'assistant', text: 'update', ts: null });
+
+it('keeps live updates visible until an answer arrives and leaves the answer outside the group', () => {
+  const items: ChatItem[] = [assistant(32), { i: 33, kind: 'tools', tools: [], ts: null }, assistant(34)];
+  expect(chatMessageRoles(items, true)).toEqual(new Map([[32, 'live'], [33, 'live'], [34, 'live']]));
+  expect(chatMessageRoles([...items, assistant(35)], false)).toEqual(new Map([[32, 'progress'], [33, 'progress'], [34, 'progress'], [35, 'final']]));
+});
+
+it('keeps previous replies separate across prompts, questions and plans during a new turn', () => {
+  const items: ChatItem[] = [
+    assistant(0),
+    { i: 1, kind: 'question', questions: [], ts: null },
+    assistant(2),
+    { i: 3, kind: 'plan', text: 'plan', ts: null },
+    assistant(4),
+    { i: 5, kind: 'user', text: 'next', ts: null },
+    assistant(6),
+  ];
+  expect(chatMessageRoles(items, true)).toEqual(new Map([[0, 'final'], [2, 'final'], [4, 'final'], [6, 'live']]));
+});
+
+it('groups tool calls with no intermediate text and keeps the final reply separate', () => {
+  const tools: ChatItem = { i: 4, kind: 'tools', tools: [{ name: 'Read', count: 2 }], ts: null };
+  expect(chatRows([tools], true)).toEqual([{ kind: 'progress', live: true, items: [tools] }]);
+  expect(chatRows([tools, assistant(5)], false)).toEqual([{ kind: 'progress', live: false, items: [tools] }, assistant(5)]);
+});
+
+it('keeps a long pause inside one progress group and starts a new group after a user prompt', () => {
+  const steps: ChatItem[] = [
+    { ...assistant(0), ts: '2026-12-19T10:00:00Z' },
+    { i: 1, kind: 'tools', tools: [], ts: '2026-12-19T10:50:00Z' },
+    assistant(2),
+  ];
+  const prompt: ChatItem = { i: 4, kind: 'user', text: 'next', ts: null };
+  expect(chatRows([...steps, assistant(3), prompt, assistant(5)], true)).toEqual([
+    { kind: 'progress', live: false, items: steps },
+    assistant(3),
+    prompt,
+    { kind: 'progress', live: true, items: [assistant(5)] },
+  ]);
+});
+
+it('starts expanded and persists auto-collapse only when enabled', () => {
+  const items = new Map<string, string>();
+  vi.stubGlobal('window', new EventTarget());
+  vi.stubGlobal('localStorage', { setItem: items.set.bind(items), removeItem: items.delete.bind(items) });
+  const read = () => renderToStaticMarkup(createElement(() => String(useAutoCollapseProgress())));
+  expect(read()).toBe('false');
+  setAutoCollapseProgress(true);
+  expect(read()).toBe('true');
+  expect(items.get('agc:auto-collapse-progress')).toBe('on');
+  setAutoCollapseProgress(false);
+  expect(read()).toBe('false');
+  expect(items.has('agc:auto-collapse-progress')).toBe(false);
+});

@@ -1,24 +1,19 @@
 import { t } from '../i18n.ts';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import type { Card, CardLastMessage, CardMessageKind, SentMessage } from '../../../shared/types.ts';
-import { ApiError, api } from '../api.ts';
+import { api } from '../api.ts';
 import { ago, clock, relTime } from '../format.ts';
-import { showToast } from '../toast.ts';
-import { AttachButton, AttachStrip, SentImages, useImageAttach } from './ImageAttach.tsx';
+import { MessageForm } from './MessageForm.tsx';
+import { SentImages } from './ImageAttach.tsx';
 import { useNow, useScreenPoll } from '../hooks.ts';
 import { Md } from './Md.tsx';
 import { QuestionForm } from './QuestionForm.tsx';
 import { DialogForm } from './DialogForm.tsx';
 import { Chat } from './Chat.tsx';
-import { ChatInput } from './ChatInput.tsx';
 import { ChatResizer } from './ChatResizer.tsx';
 import { Icon } from './Icon.tsx';
 import type { ChatLayout } from '../chatLayout.ts';
-import { rememberSent } from '../inputHistory.ts';
-import { HintBubble, useSuggestionHint } from './HintBubble.tsx';
-import { VoiceButton, useVoiceInput } from './VoiceButton.tsx';
 
-const DRAFT_KEY = 'agc:draft:';
 const QUEUE_STALE_MS = 2 * 60 * 1000;
 
 const KIND_LABEL: Record<CardMessageKind, string> = {
@@ -27,23 +22,6 @@ const KIND_LABEL: Record<CardMessageKind, string> = {
   plan: t('Агент предлагает план'),
   permission: t('Агент просит разрешение'),
 };
-
-function readDraft(id: string): string {
-  try {
-    return localStorage.getItem(DRAFT_KEY + id) ?? '';
-  } catch {
-    return '';
-  }
-}
-
-function writeDraft(id: string, text: string) {
-  try {
-    if (text) localStorage.setItem(DRAFT_KEY + id, text);
-    else localStorage.removeItem(DRAFT_KEY + id);
-  } catch {
-    return;
-  }
-}
 
 function taskText(text: string): string {
   const image = ` ${t('[картинка]')}`;
@@ -79,11 +57,6 @@ function TabScreen({ cardId }: { cardId: string }) {
   );
 }
 
-function whyNot(card: Card): string {
-  if (card.activity === 'ended') return t('Сессия завершена, написать в нее нельзя');
-  return t('Сессия не открыта во вкладке agterm, написать в нее отсюда нельзя');
-}
-
 export function SessionSide({
   card,
   last,
@@ -99,67 +72,11 @@ export function SessionSide({
   onSent: (m: SentMessage) => void;
   layout: ChatLayout;
 }) {
-  const [text, setText] = useState(() => readDraft(card.id));
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const inputId = useId();
   const msgRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLTextAreaElement>(null);
-  const att = useImageAttach();
-  const clearAtt = att.clear;
-  const { hint, markUsed, suggestionFor } = useSuggestionHint(card, 'card-message-input', (h) => void send(h));
-
-  useEffect(() => {
-    setText(readDraft(card.id));
-    setError(null);
-    clearAtt();
-  }, [card.id, clearAtt]);
-
   useEffect(() => {
     msgRef.current?.scrollTo({ top: 0 });
   }, [last?.text]);
 
-  const change = (v: string) => {
-    setText(v);
-    writeDraft(card.id, v);
-  };
-  const voice = useVoiceInput({ inputRef, onChange: change, onError: setError, resetKey: card.id, hotkey: card.canMessage });
-
-  const send = async (picked?: string) => {
-    const value = picked ?? text.trim();
-    if ((!value && !att.ids.length) || busy) return;
-    if (!picked && att.pending) {
-      setError(t('Картинка еще загружается, секунду'));
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      const m = await api.message(card.id, value, picked ? [] : att.ids, picked ? suggestionFor : undefined);
-      if (m.delivered) {
-        rememberSent(value);
-        inputRef.current?.blur();
-        if (picked) markUsed(picked);
-        else {
-          change('');
-          att.clear();
-        }
-        showToast(t('Отправлено в сессию'));
-      } else {
-        setError(m.error ? t('Не дошло: {error}', { error: m.error }) : t('Не дошло до вкладки'));
-      }
-      onSent(m);
-    } catch (e) {
-      if (picked && suggestionFor && e instanceof ApiError && e.status === 409) {
-        markUsed(picked);
-        setError(t('Подсказка устарела'));
-      } else setError(e instanceof ApiError && e.status === 409 ? whyNot(card) : e instanceof ApiError ? e.message : t('Не удалось отправить'));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const waitingDialog = card.activity === 'attention' && (card.attention === 'question' || card.attention === 'plan' || card.attention === 'permission');
   const work = currentWork(card, last, sent);
   const tick = useNow(5000);
   const liveNow = Math.max(now, tick);
@@ -280,45 +197,7 @@ export function SessionSide({
         </section>
       )}
 
-      <form
-        className={att.dragging ? 'dside-form is-drop' : 'dside-form'}
-        {...(card.canMessage ? att.dropProps : {})}
-        onSubmit={(e) => {
-          e.preventDefault();
-          void send();
-        }}
-        data-testid="card-message-form"
-        data-agent={card.agent}
-      >
-        <label className="dside-title" htmlFor={inputId}>
-          {t('Написать в сессию')}
-        </label>
-        {card.canMessage ? (
-          <>
-            {waitingDialog && <div className="dside-warn">{t('Агент сейчас в диалоге выбора, текст уйдет прямо в него')}</div>}
-            <ChatInput id={inputId} inputRef={inputRef} source={{ card: card.id, agent: card.agent }} value={text} onChange={change} onSend={() => void send()} onPaste={att.onPaste} testid="card-message-input" />
-            <AttachStrip items={att.items} onRemove={att.remove} testid="card-message-images" />
-            {att.hint && <div className="sub">{att.hint}</div>}
-            <div className="dside-foot">
-              {hint ? (
-                <HintBubble hint={hint} busy={busy} onSend={(h) => void send(h)} testid="card-suggestion" />
-              ) : (
-                <span className="sub">
-                  {t('Enter отправить, Shift+Enter новая строка, ↑ прошлое сообщение, ⌘V вставит скриншот')}
-                </span>
-              )}
-              <AttachButton onFiles={att.add} testid="card-message-attach" />
-              <VoiceButton voice={voice} testid="card-voice" />
-              <button type="submit" className="btn btn-primary btn-sm" disabled={busy || (!text.trim() && !att.ids.length)} data-testid="card-message-send">
-                {busy ? t('Отправляю') : t('Отправить')}
-              </button>
-            </div>
-            {error && <div className="sent-err">{error}</div>}
-          </>
-        ) : (
-          <div className="empty dside-off">{whyNot(card)}</div>
-        )}
-      </form>
+      <MessageForm key={card.id} card={card} scope="card" onSent={onSent} />
     </aside>
   );
 }

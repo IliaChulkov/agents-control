@@ -148,7 +148,6 @@ export function AttachButton({ onFiles, testid }: { onFiles: (files: File[]) => 
   return (
     <>
       <button type="button" className="icon-btn att-btn" onClick={() => ref.current?.click()} title={t('Прикрепить картинку')} aria-label={t('Прикрепить картинку')} data-testid={testid}>
-        <span aria-hidden="true">+</span>
         <Icon name="image" />
       </button>
       <input

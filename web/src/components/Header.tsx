@@ -148,7 +148,7 @@ function AwakeToggle() {
 }
 
 export function Header({ attention }: { attention: number }) {
-  const { votes, connected, loaded, home, backlog } = useAppState();
+  const { votes, connected, home, backlog } = useAppState();
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const openVotes = votes.filter((v) => v.status === 'open').length;
@@ -166,9 +166,6 @@ export function Header({ attention }: { attention: number }) {
     { to: paths.projects, label: home?.title ?? t('Проекты'), testId: 'nav-projects-link' },
   ];
   if (start) boards.reverse();
-
-  const conn = !loaded ? 'connecting' : connected ? 'online' : 'offline';
-  const connLabel = conn === 'online' ? t('на связи') : conn === 'offline' ? t('нет связи') : t('подключение');
 
   return (
     <header className="topbar">
@@ -228,10 +225,12 @@ export function Header({ attention }: { attention: number }) {
         >
           ?
         </button>
-        <span className={`conn conn-${conn}`} title={connLabel} data-testid="sse-indicator">
-          <span className="conn-dot" />
-          <span className="conn-text">{connLabel}</span>
-        </span>
+        {connected === false && (
+          <span className="conn" role="status" aria-label={t('нет связи')} title={t('нет связи')} data-testid="sse-indicator">
+            <span className="conn-dot" />
+            <span className="conn-text">{t('нет связи')}</span>
+          </span>
+        )}
       </div>
     </header>
   );

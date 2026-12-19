@@ -1,0 +1,164 @@
+import { useEffect, useId, useRef, useState } from 'react';
+import type { Card, SentMessage } from '../../../shared/types.ts';
+import { ApiError, api } from '../api.ts';
+import { t } from '../i18n.ts';
+import { rememberSent } from '../inputHistory.ts';
+import { showToast } from '../toast.ts';
+import { MOBILE } from '../viewport.ts';
+import { ChatInput } from './ChatInput.tsx';
+import { HintBubble, useSuggestionHint } from './HintBubble.tsx';
+import { Icon } from './Icon.tsx';
+import { AttachButton, AttachStrip, useImageAttach } from './ImageAttach.tsx';
+import { VoiceButton, useVoiceInput } from './VoiceButton.tsx';
+
+const DRAFT_KEY = 'agc:draft:';
+
+function readDraft(id: string): string {
+  try {
+    return localStorage.getItem(DRAFT_KEY + id) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function writeDraft(id: string, text: string) {
+  try {
+    if (text) localStorage.setItem(DRAFT_KEY + id, text);
+    else localStorage.removeItem(DRAFT_KEY + id);
+  } catch {
+    return;
+  }
+}
+
+function whyNot(card: Card): string {
+  if (card.activity === 'ended') return t('Сессия завершена, написать в нее нельзя');
+  return t('Сессия не открыта во вкладке agterm, написать в нее отсюда нельзя');
+}
+
+export function MessageForm({ card, scope, onSent }: {
+  card: Card;
+  scope: 'card' | 'inbox';
+  onSent?: (message: SentMessage) => void;
+}) {
+  const inbox = scope === 'inbox';
+  const [text, setText] = useState(() => inbox ? '' : readDraft(card.id));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [collapsed, setCollapsed] = useState(false);
+  const inputId = useId();
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const att = useImageAttach();
+  const inputTestId = `${scope}-message-input`;
+  const { hint, markUsed, suggestionFor } = useSuggestionHint(card, inputTestId, (h) => void send(h));
+
+  useEffect(() => {
+    if (!collapsed) return;
+    const media = window.matchMedia(MOBILE);
+    const expand = () => setCollapsed(false);
+    media.addEventListener('change', expand);
+    return () => media.removeEventListener('change', expand);
+  }, [collapsed]);
+
+  const change = (v: string) => {
+    setText(v);
+    if (!inbox) writeDraft(card.id, v);
+  };
+  const voice = useVoiceInput({ inputRef, onChange: change, onError: setError, hotkey: card.canMessage && !collapsed });
+
+  const send = async (picked?: string) => {
+    const value = picked ?? text.trim();
+    if (collapsed || (!value && !att.ids.length) || busy) return;
+    if (!picked && att.pending) {
+      setError(t('Картинка еще загружается, секунду'));
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const m = await api.message(card.id, value, picked ? [] : att.ids, picked ? suggestionFor : undefined);
+      if (m.delivered) {
+        rememberSent(value);
+        inputRef.current?.blur();
+        if (picked) markUsed(picked);
+        else {
+          change('');
+          att.clear();
+        }
+        showToast(t('Отправлено в сессию'));
+      } else {
+        setError(m.error ? t('Не дошло: {error}', { error: m.error }) : t('Не дошло до вкладки'));
+      }
+      onSent?.(m);
+    } catch (e) {
+      if (picked && suggestionFor && e instanceof ApiError && e.status === 409) {
+        markUsed(picked);
+        setError(t('Подсказка устарела'));
+      } else setError(e instanceof ApiError && e.status === 409 && !inbox ? whyNot(card) : e instanceof ApiError ? e.message : t('Не удалось отправить'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const dialog = (card.attention === 'question' && (!inbox || !card.childAsk)) || card.attention === 'plan' || card.attention === 'permission';
+  const toggleLabel = collapsed ? t('Развернуть поле ввода') : t('Свернуть поле ввода');
+
+  return (
+    <form
+      className={`message-form${att.dragging ? ' is-drop' : ''}${collapsed && card.canMessage ? ' is-collapsed' : ''}`}
+      {...(card.canMessage && !collapsed ? att.dropProps : {})}
+      onSubmit={(e) => {
+        e.preventDefault();
+        void send();
+      }}
+      data-testid={`${scope}-message-form`}
+      data-agent={card.agent}
+    >
+      <label className="dside-title" htmlFor={inputId}>
+        {inbox ? t('Написать агенту') : t('Написать в сессию')}
+      </label>
+      {card.canMessage ? (
+        <>
+          {dialog && <div className="dside-warn">{t('Агент сейчас в диалоге выбора, текст уйдет прямо в него')}</div>}
+          <ChatInput id={inputId} inputRef={inputRef} source={{ card: card.id, agent: card.agent }} value={text} onChange={change} onSend={() => void send()} onPaste={att.onPaste} testid={inputTestId} />
+          <AttachStrip items={att.items} onRemove={att.remove} testid={`${scope}-message-images`} />
+          {att.hint && <div className="sub">{att.hint}</div>}
+          <div className="dside-foot">
+            {hint ? (
+              <HintBubble hint={hint} busy={busy} onSend={(h) => void send(h)} testid={`${scope}-suggestion`} />
+            ) : (
+              <span className="sub">
+                {t('Enter отправить, Shift+Enter новая строка, ↑ прошлое сообщение, ⌘V вставит скриншот')}
+              </span>
+            )}
+            <AttachButton onFiles={att.add} testid={`${scope}-message-attach`} />
+            <VoiceButton voice={voice} testid={`${scope}-voice`} />
+            {voice.state === 'idle' && (
+              <button
+                type="button"
+                className="icon-btn message-toggle"
+                aria-label={toggleLabel}
+                aria-expanded={!collapsed}
+                aria-controls={inputId}
+                title={toggleLabel}
+                onClick={() => {
+                  inputRef.current?.blur();
+                  setCollapsed(!collapsed);
+                }}
+                data-testid={`${scope}-message-toggle`}
+              >
+                <Icon name="chevron" />
+                {collapsed && toggleLabel}
+              </button>
+            )}
+            <button type="submit" className="btn btn-primary btn-sm" disabled={busy || att.pending || (!text.trim() && !att.ids.length)} data-testid={`${scope}-message-send`}>
+              {busy ? t('Отправляю') : t('Отправить')}
+            </button>
+          </div>
+          {error && <div className="sent-err">{error}</div>}
+        </>
+      ) : (
+        <div className="empty dside-off">{whyNot(card)}</div>
+      )}
+    </form>
+  );
+}

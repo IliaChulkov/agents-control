@@ -32,7 +32,9 @@ Buttons in the card header are chosen in the "Buttons" menu at the end of the ro
 
 Click the magnifying glass with a check mark on a session tile to choose review or testing. Click the tile itself to open the card. The Review button opens with Auto selected each time. The agent checks the task in the conversation against the working tree and Git history, reports the chosen changes and starts the review. You can manually select uncommitted changes, the branch or a commit for one run.
 
-Turn on **Settings → View → Agent icons** to show the Claude logo for Claude sessions and the OpenAI logo for Codex sessions before the task title on both boards. Icons are hidden by default. The browser remembers your choice. The open card always shows the icon.
+Turn on **Settings → View → Agent icons** to show the Claude logo for Claude sessions and the OpenAI logo for Codex sessions before the task title on both boards and in the Inbox. Icons are hidden by default. The browser remembers your choice. The open card always shows the icon.
+
+The chat shows progress updates and their tool calls by default. Use the arrow to expand or collapse each group. A group with only tool calls is labeled “Expand tool calls”. Long pauses keep their timestamps inside the group. Turn on **Settings → View → Auto-collapse progress updates** to fold the group when the agent finishes. The final reply stays visible.
 
 Claude and Codex tiles show the percentage of the context window in use. Open a card to see the token count and window size. The indicator turns amber at 75% and red at 90%. Until Claude Code reports the window size through `statusLine`, the board assumes 1,000,000 tokens. If Codex does not report a window size, the card shows the token count alone.
 
@@ -56,6 +58,8 @@ The `home` block of `config.json` sets the start page, the tab name and the star
 The "Update KB" button (`b`) exists only when `config.json` has `kb.prompt`: it sends this text to the agent. In the columns listed in `home.kbColumns`, closing the tab (`x`) asks for confirmation first if nobody pressed "Update KB" for this card. See [kb](config.md#kb).
 
 ## Inbox
+
+You can attach images to a reply or send them without text. On phones, the message input starts open in the Inbox and on session cards. Tap the arrow next to the microphone to make more room for reading. Tap “Expand message input” to return to your draft and attachments.
 
 The "Inbox" tab (`/inbox`, `g i`) lets you clear the queue without opening cards. On the left are all cards that wait for you: first permissions, questions and plans, then votes and answers. Inside a group older ones are higher. On the right is the current card: the agent's question with options, the terminal dialog, the plan or the last answer, and the "Write to the agent" field. When you answer, the card leaves the queue and the next one opens. `j k` move through the queue, `v` marks the answer as seen, `Enter` opens the card, `i` opens its diff. The "Waiting for you" counter in the header sits on this tab.
 

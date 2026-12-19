@@ -1,20 +1,20 @@
 import { useSyncExternalStore } from 'react';
 
-function visibilityPreference(key: string) {
+function booleanPreference(key: string, enabledValue = 'show') {
   const change = `${key}-change`;
   const read = () => {
     try {
-      return localStorage.getItem(key) === 'show';
+      return localStorage.getItem(key) === enabledValue;
     } catch {
       return false;
     }
   };
-  let shown = read();
+  let enabled = read();
 
   function set(next: boolean) {
-    shown = next;
+    enabled = next;
     try {
-      if (next) localStorage.setItem(key, 'show');
+      if (next) localStorage.setItem(key, enabledValue);
       else localStorage.removeItem(key);
     } catch {}
     window.dispatchEvent(new Event(change));
@@ -23,7 +23,7 @@ function visibilityPreference(key: string) {
   function subscribe(fn: () => void) {
     const onStorage = (e: StorageEvent) => {
       if (e.key !== key && e.key !== null) return;
-      shown = read();
+      enabled = read();
       fn();
     };
     window.addEventListener(change, fn);
@@ -34,24 +34,27 @@ function visibilityPreference(key: string) {
     };
   }
 
-  const snapshot = () => shown;
-  function useShown() {
+  const snapshot = () => enabled;
+  function useEnabled() {
     return useSyncExternalStore(subscribe, snapshot, snapshot);
   }
 
-  return { set, useShown };
+  return { set, useEnabled };
 }
 
-const emptyColumns = visibilityPreference('agc:empty-cols');
-const agentIcons = visibilityPreference('agc:agent-icons');
+const emptyColumns = booleanPreference('agc:empty-cols');
+const agentIcons = booleanPreference('agc:agent-icons');
+const autoCollapse = booleanPreference('agc:auto-collapse-progress', 'on');
 
 export function setHideEmptyColumns(next: boolean) {
   emptyColumns.set(!next);
 }
 
 export function useHideEmptyColumns(): boolean {
-  return !emptyColumns.useShown();
+  return !emptyColumns.useEnabled();
 }
 
 export const setShowAgentIcons = agentIcons.set;
-export const useShowAgentIcons = agentIcons.useShown;
+export const useShowAgentIcons = agentIcons.useEnabled;
+export const setAutoCollapseProgress = autoCollapse.set;
+export const useAutoCollapseProgress = autoCollapse.useEnabled;

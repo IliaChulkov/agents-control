@@ -3,6 +3,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import type { Card, CardLastMessage, ChatItem, MessageOrigin, SentMessage } from '../../../shared/types.ts';
 import { Link } from 'react-router';
 import { api } from '../api.ts';
+import { chatRows } from '../chatTurns.ts';
+import { useAutoCollapseProgress } from '../viewPrefs.ts';
 import { ago, clock, rolesLabel } from '../format.ts';
 import { useNow } from '../hooks.ts';
 import { SentImages } from './ImageAttach.tsx';
@@ -145,6 +147,7 @@ export function Chat({
   const itemsRef = useRef<ChatItem[]>([]);
   itemsRef.current = items;
   const now = useNow(5000);
+  const autoCollapse = useAutoCollapseProgress();
 
   useEffect(() => {
     let dead = false;
@@ -210,7 +213,7 @@ export function Chat({
     }
   });
 
-  const onScroll = () => {
+  const updateStick = () => {
     const el = box.current;
     if (!el) return;
     const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
@@ -219,7 +222,11 @@ export function Chat({
       setAway(!atEnd);
     }
     stick.current = atEnd;
-    if (el.scrollTop < 80) loadOlder();
+  };
+
+  const onScroll = () => {
+    updateStick();
+    if (box.current && box.current.scrollTop < 80) loadOlder();
   };
 
   const toEnd = () => {
@@ -268,50 +275,46 @@ export function Chat({
     .slice()
     .reverse();
 
-  const finals = new Set<number>();
-  let turnAnswer: number | null = null;
-  for (const item of items) {
-    if (item.kind === 'assistant') turnAnswer = item.i;
-    else if (item.kind === 'user' || item.kind === 'question' || item.kind === 'plan') {
-      if (turnAnswer != null) finals.add(turnAnswer);
-      turnAnswer = null;
-    }
-  }
-  if (turnAnswer != null && !card.busy) finals.add(turnAnswer);
-
   const rows: ReactNode[] = [];
-  let tech: ReactNode[] = [];
-  const flush = () => {
-    if (!tech.length) return;
-    rows.push(
-      <div key={`g${rows.length}`} className="chat-tech">
-        {tech}
-      </div>,
-    );
-    tech = [];
-  };
   let prevTs = 0;
-  for (const item of items) {
+  const addTime = (item: ChatItem, target: ReactNode[]) => {
     const at = ts(item);
     if (at && (!prevTs || at - prevTs > GAP_MS)) {
-      flush();
-      rows.push(<div key={`t${item.i}`} className="chat-time">{clock(at)}</div>);
+      target.push(<div key={`t${item.i}`} className="chat-time">{clock(at)}</div>);
     }
     if (at) prevTs = at;
-    const key = item.i;
-    if (item.kind === 'tools') {
-      tech.push(<Tools key={key} tools={item.tools} />);
-      continue;
-    }
-    if (item.kind === 'assistant' && !finals.has(item.i)) {
-      tech.push(
-        <div key={key} className="chat-asst" title={clock(item.ts)}>
-          <Md text={item.text} />
-        </div>,
+  };
+  for (const item of chatRows(items, card.busy)) {
+    if (item.kind === 'progress') {
+      const content: ReactNode[] = [];
+      const first = item.items[0];
+      let toolsOnly = true;
+      for (const step of item.items) {
+        addTime(step, step === first ? rows : content);
+        if (step.kind === 'tools') {
+          content.push(<Tools key={step.i} tools={step.tools} />);
+        } else {
+          toolsOnly = false;
+          content.push(
+            <div key={step.i} className="chat-asst" title={clock(step.ts)}>
+              <Md text={step.text} />
+            </div>,
+          );
+        }
+      }
+      rows.push(
+        <details key={`g${first.i}`} className="chat-progress" open={!autoCollapse || item.live} onToggle={updateStick}>
+          <summary>
+            <span className="progress-expand">{toolsOnly ? t('Развернуть вызовы инструментов') : t('Развернуть рассуждения')}</span>
+            <span className="progress-collapse">{t('Свернуть')}</span>
+          </summary>
+          <div className="chat-tech">{content}</div>
+        </details>,
       );
       continue;
     }
-    flush();
+    addTime(item, rows);
+    const key = item.i;
     if (item.kind === 'user') rows.push(<UserBubble key={key} cardId={card.id} item={item} />);
     else if (item.kind === 'assistant')
       rows.push(
@@ -330,7 +333,6 @@ export function Chat({
       );
     else if (item.kind === 'question' && !(askInline && item === tail)) rows.push(<QuestionView key={key} item={item} />);
   }
-  flush();
 
   return (
     <OpenPathContext.Provider value={openPath}>

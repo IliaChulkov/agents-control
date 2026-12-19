@@ -9,7 +9,7 @@ export interface AppState {
   home: HomeBoard | null;
   backlog: BacklogItem[];
   all: boolean;
-  connected: boolean;
+  connected: boolean | null;
   loaded: boolean;
   epoch: number;
   cardRev: Record<string, number>;
@@ -51,7 +51,7 @@ let state: AppState = {
   home: null,
   backlog: [],
   all: initialAll(),
-  connected: false,
+  connected: null,
   loaded: false,
   epoch: 0,
   cardRev: {},

@@ -97,7 +97,7 @@ const PATHS: Record<IconName, ReactNode> = {
   moon: <path d="M13.5 9.5A5.5 5.5 0 1 1 6.5 2.5a4.5 4.5 0 0 0 7 7z" />,
   mic: (
     <>
-      <rect x="5.5" y="1.5" width="5" height="8" rx="2.5" />
+      <rect x="5.25" y="1" width="5.5" height="9" rx="2.75" fill="currentColor" stroke="none" />
       <path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2" />
     </>
   ),

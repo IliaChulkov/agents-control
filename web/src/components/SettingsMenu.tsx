@@ -15,7 +15,7 @@ import { setHighlight, useHighlight } from '../highlight.ts';
 import { usePopover } from '../popover.ts';
 import { THEMES, applyTheme, setTheme, themeChoice, useThemeChoice } from '../theme.ts';
 import type { ThemeChoice, ThemeId } from '../theme.ts';
-import { setHideEmptyColumns, setShowAgentIcons, useHideEmptyColumns, useShowAgentIcons } from '../viewPrefs.ts';
+import { setAutoCollapseProgress, setHideEmptyColumns, setShowAgentIcons, useAutoCollapseProgress, useHideEmptyColumns, useShowAgentIcons } from '../viewPrefs.ts';
 
 function Swatch({ theme }: { theme: ThemeId }) {
   return (
@@ -141,7 +141,8 @@ export function SettingsMenu({ artifactsEnabled }: { artifactsEnabled: boolean |
   const highlight = useHighlight();
   const hideEmpty = useHideEmptyColumns();
   const showAgentIcons = useShowAgentIcons();
-  const { open, setOpen, pos, btnRef, popRef } = usePopover(320, 460);
+  const autoCollapse = useAutoCollapseProgress();
+  const { open, setOpen, pos, btnRef, popRef } = usePopover(320, 510);
   const [sub, setSub] = useState(false);
   const closeTimer = useRef<number | undefined>(undefined);
   const pointer = useRef('');
@@ -289,9 +290,16 @@ export function SettingsMenu({ artifactsEnabled }: { artifactsEnabled: boolean |
           <Switch
             on={showAgentIcons}
             name={t('Иконки агентов')}
-            hint={t('Claude и OpenAI на карточках доски')}
+            hint={t('Claude и OpenAI на доске и во входящих')}
             onToggle={() => setShowAgentIcons(!showAgentIcons)}
             testId="view-agent-icons"
+          />
+          <Switch
+            on={autoCollapse}
+            name={t('Автосворачивание рассуждений')}
+            hint={t('После итогового ответа агента')}
+            onToggle={() => setAutoCollapseProgress(!autoCollapse)}
+            testId="view-auto-collapse-progress"
           />
           <Switch
             on={hideEmpty}

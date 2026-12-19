@@ -1,21 +1,20 @@
 import { ActionMenu } from '../components/ActionForm.tsx';
 import { ChildAskForm } from '../components/ChildAskForm.tsx';
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import type { AttentionReason, Card, CardDetail } from '../../../shared/types.ts';
 import { ApiError, api } from '../api.ts';
 import { CardSignals } from '../components/CardSignals.tsx';
-import { ChatInput } from '../components/ChatInput.tsx';
+import { AgentIcon } from '../components/AgentIcon.tsx';
+import { MessageForm } from '../components/MessageForm.tsx';
+import { useShowAgentIcons } from '../viewPrefs.ts';
 import { DialogForm } from '../components/DialogForm.tsx';
-import { HintBubble, useSuggestionHint } from '../components/HintBubble.tsx';
 import { Md } from '../components/Md.tsx';
-import { VoiceButton, useVoiceInput } from '../components/VoiceButton.tsx';
 import { QuestionForm, focusQuestion } from '../components/QuestionForm.tsx';
 import { ATTENTION_LABEL, ago, clock, plural, relTime, repoOf } from '../format.ts';
 import { useNow } from '../hooks.ts';
 import { t } from '../i18n.ts';
 import { blurActive, clickByTestId, focusByTestId, isTyping, useHotkeys } from '../hotkeys.ts';
-import { rememberSent } from '../inputHistory.ts';
 import { upsertCard, useAppState } from '../store.ts';
 import { showToast } from '../toast.ts';
 import { isTouch } from '../viewport.ts';
@@ -49,73 +48,10 @@ function swipe(stage: HTMLElement, gone: HTMLElement, next: HTMLElement) {
   next.animate([{ transform: 'translateX(105%)' }, { transform: 'translateX(0)' }], timing);
 }
 
-function Reply({ card, onDone }: { card: Card; onDone: () => void }) {
-  const [text, setText] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const inputId = useId();
-  const inputRef = useRef<HTMLTextAreaElement>(null);
-  const voice = useVoiceInput({ inputRef, onChange: setText, onError: setError });
-  const dialog = (card.attention === 'question' && !card.childAsk) || card.attention === 'plan' || card.attention === 'permission';
-  const { hint, markUsed, suggestionFor } = useSuggestionHint(card, 'inbox-message-input', (h) => void send(h));
-
-  const send = async (picked?: string) => {
-    const value = picked ?? text.trim();
-    if (!value || busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const m = await api.message(card.id, value, [], picked ? suggestionFor : undefined);
-      if (m.delivered) {
-        rememberSent(value);
-        if (picked) markUsed(picked);
-        else setText('');
-        showToast(t('Отправлено в сессию'));
-        onDone();
-      } else setError(m.error ? t('Не дошло: {error}', { error: m.error }) : t('Не дошло до вкладки'));
-    } catch (e) {
-      if (picked && suggestionFor && e instanceof ApiError && e.status === 409) {
-        markUsed(picked);
-        setError(t('Подсказка устарела'));
-      } else setError(e instanceof ApiError ? e.message : t('Не удалось отправить'));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <form
-      className="inbox-reply"
-      data-agent={card.agent}
-      onSubmit={(e) => {
-        e.preventDefault();
-        void send();
-      }}
-    >
-      <label className="dside-title" htmlFor={inputId}>
-        {t('Написать агенту')}
-      </label>
-      {dialog && <div className="dside-warn">{t('Агент сейчас в диалоге выбора, текст уйдет прямо в него')}</div>}
-      <ChatInput id={inputId} inputRef={inputRef} source={{ card: card.id, agent: card.agent }} value={text} onChange={setText} onSend={() => void send()} testid="inbox-message-input" />
-      <div className="dside-foot">
-        {hint ? (
-          <HintBubble hint={hint} busy={busy} onSend={(h) => void send(h)} testid="inbox-suggestion" />
-        ) : (
-          <span className="sub">{t('Enter отправить, Shift+Enter новая строка')}</span>
-        )}
-        <VoiceButton voice={voice} testid="inbox-voice" />
-        <button type="submit" className="btn btn-primary btn-sm" disabled={busy || !text.trim()} data-testid="inbox-message-send">
-          {busy ? t('Отправляю') : t('Отправить')}
-        </button>
-      </div>
-      {error && <div className="sent-err">{error}</div>}
-    </form>
-  );
-}
-
 export function InboxView() {
   const { cards, cardRev, loaded } = useAppState();
   const now = useNow();
+  const showAgentIcons = useShowAgentIcons();
   const navigate = useNavigate();
   const queue = useMemo(() => Object.values(cards).filter((c) => c.activity === 'attention' && !c.hidden).sort(byUrgency), [cards]);
   const [curId, setCurId] = useState<string | null>(null);
@@ -252,12 +188,10 @@ export function InboxView() {
                 {relTime(c.lastEventAt, now)}
               </span>
             </span>
-            <span className="inbox-row-title">{c.ask ?? <TicketTitle title={c.title} />}</span>
-            {c.ask && (
-              <span className="inbox-row-sub">
-                <TicketTitle title={c.title} />
-              </span>
-            )}
+            <span className="inbox-row-title">
+              {showAgentIcons && <AgentIcon agent={c.agent} tile />}
+              {c.ask ?? <TicketTitle title={c.title} />}
+            </span>
           </button>
         ))}
       </aside>
@@ -275,16 +209,12 @@ export function InboxView() {
               <CardSignals card={cur} now={now} />
             </div>
             <h1 className="inbox-title">
+              {showAgentIcons && <AgentIcon agent={cur.agent} tile />}
               {cur.emoji && <span aria-hidden="true">{cur.emoji} </span>}
               <Link to={`/cards/${encodeURIComponent(cur.id)}`} data-testid="inbox-card-link">
                 {cur.title}
               </Link>
             </h1>
-            {cur.prompt && !cur.prompt.startsWith('/') && (
-              <div className="inbox-prompt" title={cur.prompt}>
-                <span className="sub">{t('Ты просил:')}</span> {cur.prompt}
-              </div>
-            )}
           </header>
 
           <div className="inbox-body" data-testid="inbox-body">
@@ -318,7 +248,7 @@ export function InboxView() {
             )}
           </div>
 
-          {cur.canMessage ? <Reply key={cur.id} card={cur} onDone={() => undefined} /> : <div className="empty dside-off">{t('Сессия не открыта во вкладке agterm, написать в нее отсюда нельзя')}</div>}
+          {cur.canMessage ? <MessageForm key={cur.id} card={cur} scope="inbox" /> : <div className="empty dside-off">{t('Сессия не открыта во вкладке agterm, написать в нее отсюда нельзя')}</div>}
 
           <footer className="inbox-foot">
             {reason === 'answered' && (

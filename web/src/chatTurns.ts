@@ -1,0 +1,42 @@
+import type { ChatItem } from '../../shared/types.ts';
+
+type MessageRole = 'live' | 'progress' | 'final';
+
+export function chatMessageRoles(items: ChatItem[], busy: boolean) {
+  const roles = new Map<number, MessageRole>();
+  let role: MessageRole = busy ? 'live' : 'final';
+  for (let i = items.length - 1; i >= 0; i--) {
+    const item = items[i];
+    if (item.kind === 'user' || item.kind === 'question' || item.kind === 'plan') {
+      role = 'final';
+    } else if (item.kind === 'tools') {
+      roles.set(item.i, role === 'live' ? 'live' : 'progress');
+    } else if (item.kind === 'assistant') {
+      roles.set(item.i, role);
+      if (role === 'final') role = 'progress';
+    }
+  }
+  return roles;
+}
+
+type ProgressGroup = {
+  kind: 'progress';
+  live: boolean;
+  items: Extract<ChatItem, { kind: 'assistant' | 'tools' }>[];
+};
+
+export function chatRows(items: ChatItem[], busy: boolean) {
+  const roles = chatMessageRoles(items, busy);
+  const rows: (Exclude<ChatItem, { kind: 'tools' }> | ProgressGroup)[] = [];
+  for (const item of items) {
+    const role = roles.get(item.i);
+    if (item.kind === 'tools' || (item.kind === 'assistant' && role !== 'final')) {
+      const previous = rows.at(-1);
+      if (previous?.kind === 'progress') previous.items.push(item);
+      else rows.push({ kind: 'progress', live: role === 'live', items: [item] });
+    } else {
+      rows.push(item);
+    }
+  }
+  return rows;
+}

@@ -277,7 +277,7 @@ export function ProjectsBoardView() {
   const now = useNow();
   const f = useBoardFilters(now);
   const showAgentIcons = useShowAgentIcons();
-  const { loaded, visible, shown, all } = f;
+  const { loaded, shown } = f;
   const [drag, setDrag] = useState<{ id: string; from: string } | null>(null);
   const [overCol, setOverCol] = useState<string | null>(null);
   const [editing, setEditing] = useState<number | null>(null);
@@ -402,11 +402,7 @@ export function ProjectsBoardView() {
             {sorted.map((c) => tile(c, ALL))}
             {loaded && sorted.length === 0 && (
               <div className="empty" data-testid="board-empty">
-                {visible.length > 0
-                  ? t('По выбранным фильтрам карточек нет')
-                  : all
-                    ? t('Карточек нет. Запусти claude в любом репо, и сессия появится здесь')
-                    : t('На доске пусто. Запусти claude в любом репо, или включи "все", чтобы увидеть скрытые и старые')}
+                {f.emptyText()}
               </div>
             )}
           </Column>

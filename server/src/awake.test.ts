@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setup } from '../test/helpers.js';
 import { Awake, type AwakeChild } from './awake.js';
 
@@ -84,5 +84,77 @@ describe('awake', () => {
     const off = setup();
     expect((await off.json('GET', '/api/awake')).body).toMatchObject({ available: false });
     expect((await off.json('PUT', '/api/awake', { on: true })).status).toBe(400);
+  });
+});
+
+describe('awake reminders', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('reschedules for the new deadline and fires once even across restarts', () => {
+    vi.useFakeTimers();
+    const stateFile = join(mkdtempSync(join(tmpdir(), 'agc-awake-')), 'awake.json');
+    const onExpiring = vi.fn();
+    const { spawn, runs } = fake();
+    const create = () => new Awake({ bin: '/usr/bin/caffeinate', stateFile, spawn, onExpiring });
+    const first = create();
+    first.start(60);
+    vi.advanceTimersByTime(30 * 60_000);
+    first.start(60);
+    runs[0].exit();
+    vi.advanceTimersByTime(21 * 60_000);
+    first.shutdown();
+    const second = create();
+    second.resume();
+    vi.advanceTimersByTime(29 * 60_000 - 1);
+    expect(onExpiring).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(onExpiring).toHaveBeenCalledExactlyOnceWith(10);
+    second.shutdown();
+    const third = create();
+    third.resume();
+    vi.advanceTimersByTime(10 * 60_000);
+    expect(onExpiring).toHaveBeenCalledTimes(1);
+    third.stop();
+  });
+
+  it('catches up once when a restart spans the reminder time', () => {
+    vi.useFakeTimers();
+    const stateFile = join(mkdtempSync(join(tmpdir(), 'agc-awake-')), 'awake.json');
+    const onExpiring = vi.fn();
+    const create = () => new Awake({ bin: '/usr/bin/caffeinate', stateFile, spawn: fake().spawn, onExpiring });
+    const first = create();
+    first.start(60);
+    vi.advanceTimersByTime(48 * 60_000);
+    first.shutdown();
+    vi.advanceTimersByTime(3 * 60_000);
+    const second = create();
+    second.resume();
+    vi.advanceTimersByTime(1);
+    expect(onExpiring).toHaveBeenCalledExactlyOnceWith(9);
+    second.shutdown();
+    const third = create();
+    third.resume();
+    vi.advanceTimersByTime(1);
+    expect(onExpiring).toHaveBeenCalledTimes(1);
+    third.stop();
+  });
+
+  it('skips stopped, interrupted, short and indefinite timers', () => {
+    vi.useFakeTimers();
+    const { runs, spawn } = fake();
+    const onExpiring = vi.fn();
+    const awake = new Awake({ bin: '/usr/bin/caffeinate', spawn, onExpiring });
+    awake.start(60);
+    awake.stop();
+    awake.start(60);
+    runs[1].exit();
+    awake.start(5);
+    vi.advanceTimersByTime(5 * 60_000);
+    awake.start(null);
+    vi.advanceTimersByTime(60 * 60_000);
+    expect(onExpiring).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

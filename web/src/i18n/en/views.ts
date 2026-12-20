@@ -26,6 +26,7 @@ const dict: Record<string, string> = {
   'голосование|голосования|голосований': 'vote|votes',
   'сессия|сессии|сессий': 'session|sessions',
   'карточка|карточки|карточек': 'card|cards',
+  'Открытых сессий нет. Закрытые за последние сутки видны в «Недавних».': 'No open sessions. Select Recent to see sessions closed in the last 24 hours.',
   'По выбранным фильтрам карточек нет': 'No cards match the filters',
   'Карточек нет. Запусти claude в любом репо, и сессия появится здесь': 'No cards. Run claude in any repo and the session will show up here',
   'На доске пусто. Запусти claude в любом репо, или включи "все", чтобы увидеть скрытые и старые':

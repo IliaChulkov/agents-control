@@ -138,7 +138,7 @@ export function BoardView() {
   const now = useNow();
   const { repos, match } = useRepoParam();
   const f = useBoardFilters(now, match);
-  const { loaded, visible, shown, all, update } = f;
+  const { loaded, visible, shown, update } = f;
 
   const byColumn = useMemo(() => {
     const m = new Map<ColumnKey, Card[]>(COLUMNS.map((c) => [c.key, []]));
@@ -170,11 +170,7 @@ export function BoardView() {
 
       {loaded && shown.length === 0 ? (
         <div className="empty empty-big" data-testid="board-empty">
-          {visible.length > 0
-            ? t('По выбранным фильтрам карточек нет')
-            : all
-              ? t('Карточек нет. Запусти claude в любом репо, и сессия появится здесь')
-              : t('На доске пусто. Запусти claude в любом репо, или включи "все", чтобы увидеть скрытые и старые')}
+          {f.emptyText()}
         </div>
       ) : (
         <div className="kb-cols" style={{ '--tpl': template } as CSSProperties}>

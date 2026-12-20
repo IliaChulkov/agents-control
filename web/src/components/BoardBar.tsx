@@ -6,7 +6,7 @@ import { blurActive, focusByTestId, useHotkeys } from '../hotkeys.ts';
 
 export function BoardBar({ f, waiting, onSearchDone, children }: { f: BoardFilters; waiting: number; onSearchDone: () => void; children?: ReactNode }) {
   useHotkeys([
-    { keys: 'a', run: () => f.toggleAll() },
+    { keys: 'a', run: f.toggleAll },
     { keys: '/', run: () => focusByTestId('board-search', true) },
   ]);
 
@@ -50,7 +50,7 @@ export function BoardBar({ f, waiting, onSearchDone, children }: { f: BoardFilte
             {!f.all && (
               <>
                 ,{' '}
-                <button type="button" className="linkbtn" onClick={f.toggleAll}>
+                <button type="button" className="linkbtn" onClick={() => f.setMode('all')}>
                   {t('искать во всех')}
                 </button>
               </>
@@ -59,18 +59,40 @@ export function BoardBar({ f, waiting, onSearchDone, children }: { f: BoardFilte
         )}
       </div>
       {children}
-      <button
-        type="button"
-        className={f.onlyOpen ? 'fchip is-on' : 'fchip'}
-        aria-pressed={f.onlyOpen}
-        onClick={f.toggleOpen}
-        title={t('Показать только карточки с открытой вкладкой agterm')}
-        data-testid="board-open-toggle"
-      >
-        <span className="tab-open" />
-        {t('открытые')}
-        <span className="fchip-n">{f.openCount}</span>
-      </button>
+      <div className="seg kb-mode" role="group" aria-label={t('Фильтр сессий')}>
+        <button
+          type="button"
+          className={f.mode === 'open' ? 'seg-btn is-on' : 'seg-btn'}
+          aria-pressed={f.mode === 'open'}
+          onClick={() => f.setMode('open')}
+          title={t('Показать только карточки с открытой вкладкой agterm')}
+          data-testid="board-open-toggle"
+        >
+          <span className="tab-open" />
+          {t('открытые')} {f.openCount}
+        </button>
+        <button
+          type="button"
+          className={f.mode === 'recent' ? 'seg-btn is-on' : 'seg-btn'}
+          aria-pressed={f.mode === 'recent'}
+          onClick={() => f.setMode('recent')}
+          title={t('Открытые и завершенные за последние сутки без скрытых')}
+          data-testid="board-recent-toggle"
+        >
+          {t('недавние')}
+        </button>
+        <button
+          type="button"
+          className={f.all ? 'seg-btn is-on' : 'seg-btn'}
+          aria-pressed={f.all}
+          onClick={() => f.setMode('all')}
+          title={t('Показать скрытые карточки и завершенные старше суток (A)')}
+          aria-keyshortcuts="a"
+          data-testid="board-all-toggle"
+        >
+          {t('все')}
+        </button>
+      </div>
       <button
         type="button"
         className="btn btn-sm kb-new"
@@ -80,17 +102,6 @@ export function BoardBar({ f, waiting, onSearchDone, children }: { f: BoardFilte
         data-testid="board-new-session"
       >
         {t('+ Новая сессия')}
-      </button>
-      <button
-        type="button"
-        className={f.all ? 'fchip is-on' : 'fchip'}
-        aria-pressed={f.all}
-        onClick={f.toggleAll}
-        title={t('Показать скрытые карточки и завершенные старше суток (A)')}
-        aria-keyshortcuts="a"
-        data-testid="board-all-toggle"
-      >
-        {t('все')}
       </button>
     </div>
   );

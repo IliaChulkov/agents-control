@@ -100,6 +100,8 @@ What a push sends to the ntfy server: the card title, the first 300 characters o
 
 The moon button in the header turns on `caffeinate -d -i` for 1, 3 or 8 hours, or until you turn it off. The Mac does not sleep and the screen does not go dark. The button shows the time left. The timer survives a service restart. This does not wake a sleeping Mac: set the timer while it is online. A MacBook with a closed lid sleeps anyway.
 
+With ntfy enabled, you get a reminder 10 minutes before the timer ends. Tap it to open the board and extend the timer. There is no reminder when you keep the Mac awake indefinitely.
+
 ## Voice input
 
 The microphone button is next to the answer field in the inbox, in the card and in the new session form. On the desktop there is also `⌥M`. The browser records the sound, the Mac recognizes it locally through `whisper-cli` and puts the text into the field. The sound does not leave the Mac.

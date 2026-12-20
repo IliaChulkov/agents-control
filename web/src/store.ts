@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { BacklogItem, Card, HomeBoard, StreamEvent, VoteSummary } from '../../shared/types.ts';
+import { boardMode } from './boardPrefs.ts';
 import { api } from './api.ts';
 import { handleCardChange } from './notifications.ts';
 
@@ -17,40 +18,12 @@ export interface AppState {
   voteRev: Record<string, number>;
 }
 
-const ALL_KEY = 'agc.board.all';
-
-export function storedAll(): boolean {
-  try {
-    return localStorage.getItem(ALL_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
-export function storeAll(value: boolean) {
-  try {
-    if (value) localStorage.setItem(ALL_KEY, '1');
-    else localStorage.removeItem(ALL_KEY);
-  } catch {
-    return;
-  }
-}
-
-function initialAll(): boolean {
-  try {
-    const params = new URLSearchParams(window.location.search);
-    return params.has('all') ? params.get('all') === '1' : storedAll();
-  } catch {
-    return false;
-  }
-}
-
 let state: AppState = {
   cards: {},
   votes: [],
   home: null,
   backlog: [],
-  all: initialAll(),
+  all: typeof window !== 'undefined' && boardMode(new URLSearchParams(window.location?.search)) === 'all',
   connected: null,
   loaded: false,
   epoch: 0,

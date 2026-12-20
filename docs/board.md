@@ -10,6 +10,8 @@ The examples write `agc` for `~/.agents-control/bin/agc`.
 
 ## Board
 
+On the board and in Projects, Open shows sessions you can message, excluding hidden sessions. Recent includes sessions closed in the last 24 hours. All also shows older and hidden cards. Press `A` to show all cards and press it again to return to the previous mode. Phones start on Open and desktops start on Recent. Your browser remembers the selection for both boards and the repository filters on the stage board.
+
 A card is a top-level session: repo and branch, title, summary, stage, and what happens now. Columns: Waiting for you, Planning, In progress, Testing, Review, Done. The stage, the title and the summary are set automatically. The summarizer does this through your own `claude` or `codex` command, see [summarizer](config.md#summarizer). The first auto summary sets the title once. After that only the agent (`agc card --title`) or you (`e`) change it.
 
 - Ticket number. If the task has a ticket number (`ABC-12`, `#123`), the title starts with it. The number is clickable and opens the issue in the tracker if `config.json` has a link for its prefix: `"tickets": { "ABC": "https://jira.example.com/browse/{id}", "#": "https://github.com/org/repo/issues/{n}" }`. `{id}` is the whole number, `{n}` is the digits only. Each machine has its own links. This works with any tracker, see [tickets](config.md#tickets).

@@ -48,6 +48,7 @@ import { blurActive, clickByTestId, focusByTestId, isTyping, useHotkeys } from '
 import { lang, t } from '../i18n.ts';
 import { showToast } from '../toast.ts';
 import { upsertCard, useAppState } from '../store.ts';
+import { isMobile } from '../viewport.ts';
 import { VOTE_STATUS_LABEL } from './VotesList.tsx';
 import { TicketTitle, useTicketLinks } from '../components/TicketTitle.tsx';
 
@@ -650,7 +651,7 @@ export function CardView() {
   const working = (data?.taskList ?? []).filter((t) => isWorking(t, endedByTask)).length;
   const taskFilter: TaskFilter = taskFilterSet ?? (working > 0 ? 'work' : 'all');
   const activeVotes = (data?.votes ?? []).filter((v) => v.status === 'open').length;
-  const defaults: Record<string, boolean> = { tasks: working > 0, votes: activeVotes > 0, commits: false };
+  const defaults: Record<string, boolean> = { tasks: working > 0, shots: !isMobile(), votes: activeVotes > 0, commits: false };
   const shotCounts: Record<string, number> = {};
   for (const s of data?.shots ?? []) if (s.taskExtId) shotCounts[s.taskExtId] = (shotCounts[s.taskExtId] ?? 0) + 1;
   const isOpen = (key: string) => folds[key] ?? defaults[key] ?? true;

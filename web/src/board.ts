@@ -6,7 +6,8 @@ import { OPEN_ACTION_MENU, clickByTestId, useHotkeys } from './hotkeys.ts';
 import { ApiError, api } from './api.ts';
 import { useFocusTab } from './components/FocusButton.tsx';
 import { isTouch } from './viewport.ts';
-import { setAllMode, storeAll, storedAll, updateHome, upsertCard, useAppState } from './store.ts';
+import { boardMode, setBoardMode, toggleBoardAll, type BoardMode } from './boardPrefs.ts';
+import { setAllMode, updateHome, upsertCard, useAppState } from './store.ts';
 import { showToast } from './toast.ts';
 import { t } from './i18n.ts';
 import type { LaunchMode } from './launchModel.ts';
@@ -45,14 +46,16 @@ function haystack(c: Card): string {
 export function useBoardFilters(now: number, extra?: (c: Card) => boolean) {
   const { cards, loaded } = useAppState();
   const [params, setParams] = useSearchParams();
-  const all = params.has('all') ? params.get('all') === '1' : storedAll();
-  const onlyOpen = params.get('open') === '1';
+  const mode = boardMode(params);
+  const all = mode === 'all';
 
   useEffect(() => {
     setAllMode(all);
   }, [all]);
 
-  const visible = useMemo(() => Object.values(cards).filter((c) => all || onDefaultBoard(c, now)), [cards, all, now]);
+  const available = useMemo(() => Object.values(cards).filter((c) => all || onDefaultBoard(c, now)), [cards, all, now]);
+  const open = useMemo(() => available.filter((c) => c.canMessage && !c.hidden), [available]);
+  const visible = mode === 'open' ? open : available;
 
   const urlQuery = params.get('q') ?? '';
   const [query, setQuery] = useState(urlQuery);
@@ -73,9 +76,9 @@ export function useBoardFilters(now: number, extra?: (c: Card) => boolean) {
   }, [query, setParams]);
   const terms = norm(query).split(/\s+/).filter(Boolean);
   const shown = visible.filter(
-    (c) => (!extra || extra(c)) && (!onlyOpen || c.canMessage) && (!terms.length || terms.every((t) => haystack(c).includes(t))),
+    (c) => (!extra || extra(c)) && (!terms.length || terms.every((t) => haystack(c).includes(t))),
   );
-  const openCount = useMemo(() => visible.filter((c) => c.canMessage).length, [visible]);
+  const openCount = open.length;
 
   const update = (mut: (p: URLSearchParams) => void) => {
     const next = new URLSearchParams(params);
@@ -83,18 +86,13 @@ export function useBoardFilters(now: number, extra?: (c: Card) => boolean) {
     setParams(next, { replace: true });
   };
 
-  const toggleOpen = () =>
-    update((p) => {
-      if (onlyOpen) p.delete('open');
-      else p.set('open', '1');
-    });
+  const setMode = (next: BoardMode) => update((p) => setBoardMode(p, next));
 
-  const toggleAll = () => {
-    storeAll(!all);
-    update((p) => {
-      if (all) p.delete('all');
-      else p.set('all', '1');
-    });
+  const emptyText = () => {
+    if (visible.length) return t('По выбранным фильтрам карточек нет');
+    if (mode === 'open' && available.length) return t('Открытых сессий нет. Закрытые за последние сутки видны в «Недавних».');
+    if (all) return t('Карточек нет. Запусти claude в любом репо, и сессия появится здесь');
+    return t('На доске пусто. Запусти claude в любом репо, или включи "все", чтобы увидеть скрытые и старые');
   };
 
   const [launching, setLaunching] = useState<LaunchMode | false>(false);
@@ -107,7 +105,7 @@ export function useBoardFilters(now: number, extra?: (c: Card) => boolean) {
     setParams(next, { replace: true });
   }, [params, setParams]);
 
-  return { loaded, params, update, all, onlyOpen, query, setQuery, terms, visible, shown, openCount, toggleOpen, toggleAll, launching, setLaunching };
+  return { loaded, params, update, all, mode, setMode, toggleAll: () => update(toggleBoardAll), emptyText, query, setQuery, terms, visible, shown, openCount, launching, setLaunching };
 }
 
 export type BoardFilters = ReturnType<typeof useBoardFilters>;

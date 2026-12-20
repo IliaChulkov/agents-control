@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import type { AttentionReason, Card } from '../../shared/types.js';
-import { t } from '../../shared/i18n.js';
+import { plural, t } from '../../shared/i18n.js';
 
 export interface NtfyTarget {
   server: string;
@@ -199,6 +199,23 @@ export class Push {
   async send(card: Card): Promise<void> {
     const ntfy = this.opts.config.ntfy;
     if (ntfy) await this.publish(pushMessage(card, this.opts.baseUrl, ntfy.topic, this.opts.machine ?? null));
+  }
+
+  async awakeExpiring(minutes: number): Promise<void> {
+    const ntfy = this.opts.config.ntfy;
+    if (!ntfy || !this.on) return;
+    const title = t('Не засыпать');
+    await this.publish({
+      topic: ntfy.topic,
+      title: this.opts.machine ? `${title} · ${this.opts.machine}` : title,
+      message: t('Через {minutes} {unit} таймер закончится, и Мак сможет уснуть. Нажми, чтобы открыть доску и продлить таймер.', {
+        minutes,
+        unit: plural(minutes, 'минуту', 'минуты', 'минут'),
+      }),
+      click: `${this.opts.baseUrl.replace(/\/+$/, '')}/board`,
+      priority: 3,
+      tags: ['alarm_clock'],
+    });
   }
 
   async test(): Promise<boolean> {

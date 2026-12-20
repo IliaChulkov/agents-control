@@ -1511,8 +1511,11 @@ code.h {
   color: inherit;
 }
 
-.kb-all {
-  margin-left: auto;
+.kb-mode .seg-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
 }
 
 .kb-cols {

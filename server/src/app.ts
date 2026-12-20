@@ -203,7 +203,7 @@ export function createServices(opts: ServicesOptions): Services {
   cards.pipeline = pipeline;
   const journal = new JournalService(opts.db, opts.git, cards);
   const transcriber = new Transcriber(opts.voice ?? VOICE_OFF, { tmpDir: opts.tmpDir, run: opts.voiceRunner, log: opts.log });
-  const awake = new Awake({ bin: opts.awake?.bin ?? null, stateFile: opts.awake?.stateFile, spawn: opts.awake?.spawn, now: opts.awake?.now, log: opts.log });
+  const awake = new Awake({ bin: opts.awake?.bin ?? null, stateFile: opts.awake?.stateFile, spawn: opts.awake?.spawn, now: opts.awake?.now, onExpiring: (minutes) => void push.awakeExpiring(minutes), log: opts.log });
   const prereview = new Prereview(cards, { dir: opts.prereview?.dir ?? join(opts.tmpDir ?? tmpdir(), 'agc-prereview'), runner: opts.prereview?.runner ?? null, log: opts.log });
   return { prereview, childAsks, shots, artifacts, terminals, backlog, transcriber, db: opts.db, bus, agterm: opts.agterm, projects, sessions, votes, tasks, feed, cards, dialogs, pipeline, journal, summarizer, naming, launcher, subtasks, uploads, kiloChat, youtrack, home, fileOpener: opts.fileOpener ?? appFileOpener, push, awake };
 }

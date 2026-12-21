@@ -1136,7 +1136,7 @@ code.h {
 .vitem {
   --tone: var(--line);
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
   column-gap: 12px;
   row-gap: 6px;
   align-items: start;
@@ -1224,7 +1224,7 @@ code.h {
 
 @media (min-width: 761px) {
   .vitem.is-standard {
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     column-gap: 8px;
   }
 
@@ -1251,35 +1251,6 @@ code.h {
 
 .vitem .vtitle {
   flex: 0 1 auto;
-}
-
-.vitem .vseg-note {
-  grid-area: 1 / -2;
-  width: 28px;
-  height: 28px;
-}
-
-.vitem .vseg-note.is-on {
-  color: var(--accent);
-  background: var(--accent-soft);
-}
-
-.vnote {
-  padding: 2px 0 2px;
-  cursor: default;
-}
-
-.vnote-label {
-  margin-bottom: 4px;
-  font-size: 12px;
-  color: var(--mut);
-}
-
-.vnote .vcomment {
-  margin-top: 0;
-  background: var(--panel);
-  border-color: var(--accent);
-  border-radius: 8px;
 }
 
 .vid {
@@ -1430,10 +1401,10 @@ code.h {
 .vcomment {
   display: block;
   width: 100%;
-  margin-top: 6px;
-  background: var(--bg);
+  padding-block: 4px;
+  min-height: 30px;
   resize: vertical;
-  min-height: 34px;
+  scroll-margin-block: 112px 80px;
 }
 
 .toast {
@@ -2139,12 +2110,6 @@ code.h {
 }
 .table-tasks tr.is-done .t {
   color: var(--mut);
-}
-
-.sent-hint {
-  flex-basis: 100%;
-  color: var(--mut);
-  font-size: 12px;
 }
 
 @media (max-width: 760px) {

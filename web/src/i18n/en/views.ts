@@ -352,7 +352,6 @@ const dict: Record<string, string> = {
   'сделано': 'done',
   'показать целиком': 'show all',
   'Решение по {id}': 'Decision on {id}',
-  'Комментарий (Enter)': 'Comment (Enter)',
   'Комментарий к {id}': 'Comment on {id}',
   'Комментарий (необязательно)': 'Comment (optional)',
   'JSON скопирован': 'JSON copied',
@@ -376,8 +375,8 @@ const dict: Record<string, string> = {
   'Точно сбросить?': 'Really reset?',
   'Сбросить': 'Reset',
   'Удалить голосование совсем (нажать дважды)': 'Delete the vote for good (press twice)',
+  'Ответ сохранён в {time}': 'Answer saved at {time}',
   'Отправлено агенту в {time}. Ответ можно поправить и отправить заново': 'Sent to the agent at {time}. You can change the answer and send it again',
-  'Одобренные пункты агент превратит в подзадачи': 'The agent will turn the approved items into subtasks of',
   'Голосование закрыто, ответ уже не принимается': 'The vote is closed, answers are no longer accepted',
   'ответил {n} из {total}': 'answered {n} of {total}',
 

@@ -21,6 +21,7 @@ import { blurActive, focusByTestId, isTyping, useHotkeys } from '../hotkeys.ts';
 import { t } from '../i18n.ts';
 import { usePopover } from '../popover.ts';
 import { useAppState } from '../store.ts';
+import { showToast } from '../toast.ts';
 import { VOTE_STATUS_LABEL } from './VotesList.tsx';
 
 interface Entry {
@@ -248,51 +249,12 @@ interface ItemViewProps {
   tones: Record<string, string>;
   placeholder: string;
   selected: boolean;
-  editing: boolean;
   onDecide: (id: string, key: string) => void;
   onComment: (id: string, text: string) => void;
   onSelect: (id: string) => void;
-  onEdit: (id: string | null) => void;
 }
 
 const LEAD_EMOJI = /^(\p{Extended_Pictographic}\uFE0F?)\s*(.+)$/u;
-
-function AutoTextarea({
-  value,
-  placeholder,
-  onChange,
-  testId,
-  autoFocus,
-  onBlur,
-}: {
-  value: string;
-  placeholder: string;
-  onChange: (v: string) => void;
-  testId: string;
-  autoFocus?: boolean;
-  onBlur?: () => void;
-}) {
-  const ref = useRef<HTMLTextAreaElement>(null);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${el.scrollHeight + 2}px`;
-  }, [value]);
-  return (
-    <textarea
-      ref={ref}
-      className="input vcomment"
-      rows={1}
-      value={value}
-      placeholder={placeholder}
-      onChange={(e) => onChange(e.target.value)}
-      autoFocus={autoFocus}
-      onBlur={onBlur}
-      data-testid={testId}
-    />
-  );
-}
 
 const ItemView = memo(function ItemView({
   item,
@@ -301,15 +263,13 @@ const ItemView = memo(function ItemView({
   tones,
   placeholder,
   selected,
-  editing,
   onDecide,
   onComment,
   onSelect,
-  onEdit,
 }: ItemViewProps) {
   const [expanded, setExpanded] = useState(false);
   const ref = useRef<HTMLElement>(null);
-  const wasEditing = useRef(false);
+  const commentRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     if (!selected) return;
     setExpanded(true);
@@ -317,6 +277,12 @@ const ItemView = memo(function ItemView({
   }, [selected]);
   const decision = entry?.decision ?? '';
   const comment = entry?.comment ?? '';
+  useLayoutEffect(() => {
+    const el = commentRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    if (comment) el.style.height = `${el.scrollHeight + 2}px`;
+  }, [comment]);
   const body = item.body || '';
   const long = body.length > 260 && !/```|!\[/.test(body);
   const tid = item.id.replace(/[^A-Za-z0-9_-]/g, '-');
@@ -333,7 +299,6 @@ const ItemView = memo(function ItemView({
     const slot = tones[key] ?? 't4';
     return { '--tone': `var(--${slot})`, '--tone-bg': `var(--${slot}-bg)` } as CSSProperties;
   };
-  const showNote = editing || comment.trim() !== '';
   const decisionButton = (d: VoteOption, n: number, seg: boolean) => {
     const m = seg ? LEAD_EMOJI.exec(d.label) : null;
     return (
@@ -368,14 +333,10 @@ const ItemView = memo(function ItemView({
       ref={ref}
       className={cls}
       style={style}
-      onMouseDown={() => {
-        wasEditing.current = editing;
-      }}
       onClick={(e) => {
-        if ((e.target as HTMLElement).closest('a, button, textarea, input, .vchoices, .vnote')) return;
+        if ((e.target as HTMLElement).closest('a, button, textarea, input, .vchoices')) return;
         if (window.getSelection()?.toString()) return;
-        onSelect(item.id);
-        onEdit(wasEditing.current ? null : item.id);
+        commentRef.current?.focus();
       }}
       title={t('Клик: комментарий')}
       data-testid={`vote-item-${tid}`}
@@ -409,20 +370,6 @@ const ItemView = memo(function ItemView({
           {plain.map(({ d, n }) => decisionButton(d, n, true))}
         </div>
       )}
-      <button
-        type="button"
-        className={showNote ? 'icon-btn vseg-note is-on' : 'icon-btn vseg-note'}
-        aria-pressed={editing}
-        aria-label={t('Комментарий к {id}', { id: item.id })}
-        title={t('Комментарий (Enter)')}
-        onClick={(e) => {
-          onSelect(item.id);
-          onEdit((e.detail === 0 ? editing : wasEditing.current) ? null : item.id);
-        }}
-        data-testid={`vote-item-${tid}-comment-button`}
-      >
-        <Icon name="edit" />
-      </button>
       {choices.length > 0 && (
         <div className="vchoices vrow-wide" data-testid={`vote-item-${tid}-choices`}>
           {choices.map(({ d, n }) => (
@@ -446,21 +393,17 @@ const ItemView = memo(function ItemView({
           ))}
         </div>
       )}
-      {showNote && (
-        <div className="vnote vrow-wide">
-          <div className="vnote-label">{t('Комментарий к {id}', { id: item.id })}</div>
-          <AutoTextarea
-            value={comment}
-            placeholder={item.placeholder || placeholder}
-            onChange={(v) => onComment(item.id, v)}
-            autoFocus={editing}
-            onBlur={() => {
-              if (editing) onEdit(null);
-            }}
-            testId={`vote-item-${tid}-comment-input`}
-          />
-        </div>
-      )}
+      <textarea
+        ref={commentRef}
+        className="input vcomment vrow-wide"
+        rows={1}
+        value={comment}
+        placeholder={item.placeholder || placeholder}
+        aria-label={t('Комментарий к {id}', { id: item.id })}
+        onFocus={() => onSelect(item.id)}
+        onChange={(e) => onComment(item.id, e.target.value)}
+        data-testid={`vote-item-${tid}-comment-input`}
+      />
     </article>
   );
 });
@@ -502,14 +445,13 @@ function VoteFormBody({ vote, onSaved }: { vote: Vote; onSaved: (v: Vote) => voi
     setPanelOpen(true);
     requestAnimationFrame(() => focusByTestId(testId, select));
   };
+  const formRef = useRef<HTMLDivElement>(null);
   const [sending, setSending] = useState(false);
-  const [sentAt, setSentAt] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [armed, arm, disarm] = useArmed();
   const [delArmed, delArm, delDisarm] = useArmed();
   const [selId, setSelId] = useState<string | null>(null);
-  const [editId, setEditId] = useState<string | null>(null);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -575,8 +517,13 @@ function VoteFormBody({ vote, onSaved }: { vote: Vote; onSaved: (v: Vote) => voi
     setError(null);
     try {
       const saved = await api.answer(vote.id, buildAnswer(config, stateRef.current));
-      onSaved(saved);
-      setSentAt(Date.now());
+      if (!formRef.current) return;
+      if (saved.sessionId) {
+        showToast(t('Ответ отправлен агенту'));
+        navigate(`/cards/${encodeURIComponent(saved.sessionId)}`, { replace: true });
+      } else {
+        onSaved(saved);
+      }
     } catch (e) {
       setError(e instanceof ApiError ? e.message : t('Не удалось отправить'));
     } finally {
@@ -667,9 +614,7 @@ function VoteFormBody({ vote, onSaved }: { vote: Vote; onSaved: (v: Vote) => voi
   };
 
   const focusComment = () => {
-    if (!selItem) return;
-    if (editId === selItem.id) focusByTestId(`vote-item-${selItem.id.replace(/[^A-Za-z0-9_-]/g, '-')}-comment-input`);
-    else setEditId(selItem.id);
+    if (selItem) focusByTestId(`vote-item-${selItem.id.replace(/[^A-Za-z0-9_-]/g, '-')}-comment-input`);
   };
 
   useHotkeys([
@@ -696,7 +641,7 @@ function VoteFormBody({ vote, onSaved }: { vote: Vote; onSaved: (v: Vote) => voi
     },
     ...Array.from({ length: 9 }, (_, n) => ({ keys: String(n + 1), run: () => decideBy(n), when: !!selItem })),
   ]);
-  const sentLabel = sentAt ?? (vote.status === 'answered' ? vote.answeredAt : null);
+  const sentLabel = vote.status === 'answered' ? vote.answeredAt : null;
 
   const blocks: React.ReactNode[] = [];
   let curSection: string | null = null;
@@ -742,18 +687,16 @@ function VoteFormBody({ vote, onSaved }: { vote: Vote; onSaved: (v: Vote) => voi
         tones={tones}
         placeholder={placeholder}
         selected={item.id === selId}
-        editing={item.id === editId}
         onDecide={onDecide}
         onComment={onComment}
         onSelect={setSelId}
-        onEdit={setEditId}
       />,
     );
   }
   flush();
 
   return (
-    <div className="vote">
+    <div className="vote" ref={formRef}>
       <div className="vote-head">
         <div className="vote-wrap">
           <div className="vote-title-row">
@@ -859,19 +802,8 @@ function VoteFormBody({ vote, onSaved }: { vote: Vote; onSaved: (v: Vote) => voi
           )}
           <div className="vote-notices">
             {sentLabel && !error && (
-              <span className="sent-note">{t('Отправлено агенту в {time}. Ответ можно поправить и отправить заново', { time: clock(sentLabel) })}</span>
-            )}
-            {sentAt && !error && (
-              <span className="sent-hint" data-testid="vote-sent-hint">
-                {t('Одобренные пункты агент превратит в подзадачи')}
-                {vote.sessionId ? (
-                  <>
-                    {' '}
-                    <Link to={`/cards/${encodeURIComponent(vote.sessionId)}`}>{t('карточки')}</Link>
-                  </>
-                ) : (
-                  ` ${t('карточки')}`
-                )}
+              <span className="sent-note">
+                {vote.sessionId ? t('Отправлено агенту в {time}. Ответ можно поправить и отправить заново', { time: clock(sentLabel) }) : t('Ответ сохранён в {time}', { time: clock(sentLabel) })}
               </span>
             )}
             {closed && <span className="sent-note">{t('Голосование закрыто, ответ уже не принимается')}</span>}

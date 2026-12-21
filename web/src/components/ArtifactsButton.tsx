@@ -8,6 +8,7 @@ import { useArmed, useNow } from '../hooks.ts';
 import { usePopover } from '../popover.ts';
 import { showToast } from '../toast.ts';
 import { isTouch } from '../viewport.ts';
+import { ContentLink } from './ContentLink.tsx';
 import { Icon } from './Icon.tsx';
 
 export function artifactPage(cardId: string, a: CardArtifact): string {
@@ -59,9 +60,9 @@ function ArtifactLink({ cardId, a, className, children, onDone }: { cardId: stri
     );
   const href = a.kind === 'link' ? (a.url ?? '#') : a.kind === 'desktop' ? `${a.file}?download=1` : (a.file ?? '#');
   return (
-    <a href={href} target="_blank" rel="noopener noreferrer" className={className} title={title} onClick={onDone} data-testid={testid}>
+    <ContentLink href={href} className={className} title={title} onClick={onDone} data-testid={testid}>
       {children}
-    </a>
+    </ContentLink>
   );
 }
 

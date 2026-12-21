@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { ChatItem } from '../../shared/types.js';
 import { appendQuote, chatMessageRoles, chatRows } from '../../web/src/chatTurns.ts';
+import { votePath } from '../../web/src/components/ContentLink.tsx';
 import { Md } from '../../web/src/components/Md.tsx';
 import { setAutoCollapseProgress, useAutoCollapseProgress } from '../../web/src/viewPrefs.ts';
 
@@ -80,4 +81,15 @@ it('shares one keyboard quote button across the lines of a reply and omits it wi
   const plain = renderToStaticMarkup(createElement(Md, { text }));
   expect(plain).not.toContain('quote-line');
   expect(plain).not.toContain('md-line');
+});
+
+it('routes vote links from chat within the app and keeps unrelated links external', () => {
+  const route = (href: string) => votePath(href, 'https://board.example.org');
+  expect(route('http://127.0.0.1:7788/votes/abc123')).toBe('/votes/abc123');
+  expect(route('http://localhost:7788/votes/def456')).toBe('/votes/def456');
+  expect(route('/votes/ghi789')).toBe('/votes/ghi789');
+  expect(route('https://board.example.org/votes/mno345?view=all#q1')).toBe('/votes/mno345?view=all#q1');
+  expect(route('https://example.org/votes/abc123')).toBeNull();
+  expect(route('http://127.0.0.1:7788/files/votes/abc123')).toBeNull();
+  expect(route('http://localhost.example.org/votes/abc123')).toBeNull();
 });

@@ -1,6 +1,7 @@
 import { t } from '../i18n.ts';
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { PATH_PLAIN_SOURCE, parsePathRef } from '../../../shared/paths.ts';
+import { ContentLink } from './ContentLink.tsx';
 import { Icon } from './Icon.tsx';
 import { isTouch } from '../viewport.ts';
 import { useDarkTheme } from '../theme.ts';
@@ -8,7 +9,7 @@ import { useDarkTheme } from '../theme.ts';
 export const OpenPathContext = createContext<((path: string, line: number | null) => void) | null>(null);
 
 const INLINE = new RegExp(
-  '(!\\[[^\\]\\n]*\\]\\((?:<[^>\\n]+>|[^)\\s]+)\\)|`[^`\\n]+`|\\*\\*[^*\\n]+\\*\\*|~~[^~\\n]+~~|(?<![\\w*])\\*(?![\\s*])[^*\\n]+?(?<!\\s)\\*(?![\\w*])|\\[[^\\]\\n]+\\]\\(https?:\\/\\/[^)\\s]+\\)|https?:\\/\\/[^\\s<>()]*[^\\s<>().,;:!?]|' + PATH_PLAIN_SOURCE + ')',
+  '(!\\[[^\\]\\n]*\\]\\((?:<[^>\\n]+>|[^)\\s]+)\\)|`[^`\\n]+`|\\*\\*[^*\\n]+\\*\\*|~~[^~\\n]+~~|(?<![\\w*])\\*(?![\\s*])[^*\\n]+?(?<!\\s)\\*(?![\\w*])|\\[[^\\]\\n]+\\]\\((?:https?:\\/\\/|\\/votes\\/)[^)\\s]+\\)|(?:https?:\\/\\/|(?<![\\w/])\\/votes\\/)[^\\s<>()]*[^\\s<>().,;:!?]|' + PATH_PLAIN_SOURCE + ')',
   'g',
 );
 
@@ -63,9 +64,9 @@ function inline(line: string): ReactNode[] {
             <img src={src} alt={img[1]} title={img[1] || undefined} loading="lazy" />
           </a>
         ) : remote ? (
-          <a key={key} href={remote} target="_blank" rel="noopener noreferrer">
+          <ContentLink key={key} href={remote}>
             {img?.[1] || remote}
-          </a>
+          </ContentLink>
         ) : (
           tok
         ),
@@ -80,21 +81,9 @@ function inline(line: string): ReactNode[] {
       out.push(<i key={key}>{inline(tok.slice(1, -1))}</i>);
     } else if (tok.startsWith('[')) {
       const link = /^\[([^\]]+)\]\((.+)\)$/.exec(tok);
-      out.push(
-        link ? (
-          <a key={key} href={link[2]} target="_blank" rel="noopener noreferrer">
-            {link[1]}
-          </a>
-        ) : (
-          tok
-        ),
-      );
-    } else if (/^https?:\/\//.test(tok)) {
-      out.push(
-        <a key={key} href={tok} target="_blank" rel="noopener noreferrer">
-          {tok}
-        </a>,
-      );
+      out.push(link ? <ContentLink key={key} href={link[2]}>{link[1]}</ContentLink> : tok);
+    } else if (/^https?:\/\//.test(tok) || tok.startsWith('/votes/')) {
+      out.push(<ContentLink key={key} href={tok}>{tok}</ContentLink>);
     } else {
       out.push(<PathRef key={key} text={tok} code={false} />);
     }

@@ -841,12 +841,6 @@
     scroll-margin-bottom: 72px;
   }
 
-  .vitem .vseg-note {
-    width: 36px;
-    height: 36px;
-    margin-block: -6px;
-  }
-
   .vseg-btn {
     font-size: 13px;
     min-height: var(--tap);

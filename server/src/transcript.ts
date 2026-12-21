@@ -72,8 +72,8 @@ export function entryFromLine(raw: string): TranscriptEntry | null {
   return { role, text, ts: typeof line.timestamp === 'string' ? line.timestamp : null };
 }
 
-async function scanBackwards(path: string, accept: (entry: TranscriptEntry) => boolean, limit: number): Promise<TranscriptEntry[]> {
-  const result: TranscriptEntry[] = [];
+async function scanBackwards<T>(path: string, parse: (raw: string) => T | null, limit: number): Promise<T[]> {
+  const result: T[] = [];
   if (limit <= 0) return result;
   let handle;
   try {
@@ -96,17 +96,17 @@ async function scanBackwards(path: string, accept: (entry: TranscriptEntry) => b
       let end = data.length;
       for (let i = data.length - 1; i >= 0; i--) {
         if (data[i] !== 10) continue;
-        const entry = entryFromLine(data.subarray(i + 1, end).toString('utf8').trim());
+        const entry = parse(data.subarray(i + 1, end).toString('utf8').trim());
         end = i;
-        if (entry && accept(entry)) {
+        if (entry !== null) {
           result.push(entry);
           if (result.length >= limit) return result.reverse();
         }
       }
       carry = Buffer.from(data.subarray(0, end));
       if (pos === 0 && carry.length) {
-        const entry = entryFromLine(carry.toString('utf8').trim());
-        if (entry && accept(entry)) result.push(entry);
+        const entry = parse(carry.toString('utf8').trim());
+        if (entry !== null) result.push(entry);
       }
     }
     return result.slice(0, limit).reverse();
@@ -117,13 +117,42 @@ async function scanBackwards(path: string, accept: (entry: TranscriptEntry) => b
 
 export function readTranscript(path: string | null | undefined, limit = 40): Promise<TranscriptEntry[]> {
   if (!path) return Promise.resolve([]);
-  return scanBackwards(path, () => true, Math.max(1, Math.min(limit, 500)));
+  return scanBackwards(path, entryFromLine, Math.max(1, Math.min(limit, 500)));
 }
 
 export async function lastAssistantText(path: string | null | undefined): Promise<string | null> {
   if (!path) return null;
-  const [entry] = await scanBackwards(path, (e) => e.role === 'assistant', 1);
+  const [entry] = await scanBackwards(path, (raw) => {
+    const message = entryFromLine(raw);
+    return message?.role === 'assistant' ? message : null;
+  }, 1);
   return entry?.text ?? null;
+}
+
+export async function agentHasPendingWork(path: string | null): Promise<boolean> {
+  if (!path) return false;
+  const finished = new Set<string>();
+  const [pending] = await scanBackwards(path, (raw) => {
+    if (!raw.includes('backgroundTaskId') && !raw.includes('<task-notification>') && !raw.includes('SubagentHandback')) return null;
+    let line: Line & { toolUseResult?: { backgroundTaskId?: string } };
+    try {
+      line = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+    const content = line.message?.content;
+    if (line.type === 'assistant' && Array.isArray(content) && content.some((b) => b?.type === 'tool_use' && b.name === 'SubagentHandback')) return false;
+    if (line.type !== 'user') return null;
+    if (typeof content === 'string') {
+      for (const match of content.matchAll(/<task-notification>([\s\S]*?)<\/task-notification>/g)) {
+        const id = /<task-id>([^<]+)<\/task-id>/.exec(match[1])?.[1];
+        if (id && /<status>(completed|failed|killed|stopped|cancelled)<\/status>/.test(match[1])) finished.add(id);
+      }
+    }
+    const id = line.toolUseResult?.backgroundTaskId;
+    return id && !finished.has(id) ? true : null;
+  }, 1);
+  return pending === true;
 }
 
 export async function firstUserText(path: string | null | undefined, maxScan = 8 * 1024 * 1024): Promise<string | null> {

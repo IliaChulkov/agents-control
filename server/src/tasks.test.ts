@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { BoardResponse, CardDetail, ProjectSummary, StreamEvent, Task } from '../../shared/types.js';
+import { countUnmerged } from '../../shared/board.js';
 import { setup } from '../test/helpers.js';
 import { commitUrl, execGit } from './git.js';
 
@@ -92,6 +93,60 @@ describe('tasks import and patch', () => {
 });
 
 describe('board git', () => {
+  it('derives completion from recent merges in the card and child repos without rewriting manual states', async () => {
+    const repo = (branch: string, target: string) => {
+      const dir = realpathSync(mkdtempSync(join(tmpdir(), 'agc-merge-')));
+      const g = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: dir });
+      g('init', '-q', '-b', 'main');
+      g('commit', '-qm', 'base', '--allow-empty');
+      g('update-ref', 'refs/remotes/origin/main', 'HEAD');
+      g('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
+      if (target !== 'main') g('switch', '-qc', target);
+      g('switch', '-qc', branch);
+      g('commit', '-qm', 'change', '--allow-empty');
+      g('switch', '-q', target);
+      g('merge', '-q', '--no-ff', '-m', 'merge', branch);
+      if (target === 'dev') {
+        g('update-ref', `refs/remotes/origin/${branch}`, branch);
+        g('branch', '-d', branch);
+      }
+      g('switch', '-qc', 'open');
+      g('commit', '-qm', 'pending', '--allow-empty');
+      return dir;
+    };
+    const front = repo('feature/front', 'main');
+    const back = repo('feature/back', 'dev');
+    const t = setup({ git: execGit() });
+    await start(t, 'parent', front);
+    const headers = { 'X-Agc-Parent': 'parent', 'X-Agc-Role': 'review', 'X-Agterm-Session': 'review-tab' };
+    await t.req('POST', '/api/hooks/SessionStart', { session_id: 'review', cwd: back }, headers);
+    const past = Date.now() - 60_000;
+    t.db.prepare('UPDATE sessions SET started_at = ? WHERE id = ?').run(past, 'parent');
+    const task = (extId: string, branch: string, state: string, props = {}, time = past) =>
+      t.services.tasks.patch({ claudeSessionId: 'parent', extId, title: extId, branch, state, ...props }, time);
+    await task('S1', 'feature/back', 'review');
+    await task('S2', 'feature/front', 'testing');
+    await task('S3', 'feature/front', 'review');
+    await task('failed', 'feature/front', 'testing', { browser: false });
+    await task('blocked', 'feature/front', 'blocked');
+    await task('new', 'feature/front', 'review', {}, Date.now() + 1000);
+    await task('open1', 'open', 'review');
+    await task('open2', 'open', 'review');
+    await task('busy', 'feature/front', 'testing');
+    const worker = { 'X-Agc-Parent': 'parent', 'X-Agc-Role': 'worker', 'X-Agc-Task': 'busy', 'X-Agterm-Session': 'busy' };
+    await t.req('POST', '/api/hooks/SessionStart', { session_id: 'worker', cwd: front }, worker);
+    await t.req('POST', '/api/hooks/UserPromptSubmit', { session_id: 'worker', cwd: front, prompt: 'go' }, worker);
+    const card = await t.services.cards.detail('parent');
+    expect(card.git?.branches['feature/back']).toMatchObject({ merged: true, mergedInto: 'dev', repo: back });
+    expect(card.git?.branches['feature/front']).toMatchObject({ merged: true, mergedInto: 'main' });
+    expect(card.tasks).toEqual({ done: 3, total: 9, active: 5 });
+    expect(Object.fromEntries(card.taskList.map((task) => [task.extId, task.state]))).toEqual({
+      S1: 'done', S2: 'done', S3: 'done', failed: 'testing', blocked: 'blocked', new: 'review', open1: 'review', open2: 'review', busy: 'testing',
+    });
+    expect(countUnmerged(card.taskList, card.git, null)).toBe(1);
+    expect(t.services.tasks.cardTasks('parent').find((task) => task.extId === 'S2')?.state).toBe('testing');
+  });
+
   it('computes branch heads, merged state, target log and worktrees', async () => {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), 'agc-git-')));
     const g = (...args: string[]) => execFileSync('git', args, { cwd: dir, env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } }).toString().trim();
@@ -245,6 +300,32 @@ describe('built-in subagents as card subtasks', () => {
     tasks = t.services.tasks.cardTasks('card-1');
     expect(tasks.find((x) => x.extId === 'A2')).toMatchObject({ state: 'blocked', note: 'сессия закрылась, субагент не закончил' });
     expect(tasks.find((x) => x.extId === 'A1')?.state).toBe('done');
+  });
+
+  it('reopens resumed agents and keeps them working across a stop with outstanding background commands', async () => {
+    const t = setup();
+    await start(t, 'card-1', '/work/shop');
+    await post(t, 'PostToolUse', agent('a1', 'test', { status: 'completed' }));
+    await post(t, 'PostToolUse', { tool_name: 'SendMessage', tool_response: { success: true, resumedAgentId: 'a1' } });
+    const current = () => t.services.tasks.cardTasks('card-1')[0];
+    expect(current()).toMatchObject({ state: 'in_progress', note: null });
+    const path = join(mkdtempSync(join(tmpdir(), 'agc-agent-')), 'agent.jsonl');
+    const launch = (id: string) => ({ type: 'user', isSidechain: true, toolUseResult: { backgroundTaskId: id } });
+    const finish = (id: string) => ({ type: 'user', isMeta: true, message: { content: `<task-notification><task-id>${id}</task-id><status>completed</status></task-notification>` } });
+    const write = (...lines: unknown[]) => writeFileSync(path, lines.map((line) => JSON.stringify(line)).join('\n'));
+    const stop = () => post(t, 'SubagentStop', { agent_id: 'a1', agent_transcript_path: path });
+    write(launch('first'), launch('second'), finish('first'));
+    await stop();
+    expect(current().state).toBe('in_progress');
+    write(launch('first'), launch('second'), finish('first'), finish('second'));
+    await post(t, 'PostToolUse', { agent_id: 'a1', tool_name: 'SubagentHandback', tool_input: { message: 'Tests passed' } });
+    await stop();
+    expect(current()).toMatchObject({ state: 'done', note: 'Tests passed' });
+    await post(t, 'PostToolUse', { tool_name: 'SendMessage', tool_response: { success: false, resumedAgentId: 'a1' } });
+    expect(current().state).toBe('done');
+    write(launch('other'), { type: 'assistant', message: { content: [{ type: 'tool_use', name: 'SubagentHandback' }] } });
+    await stop();
+    expect(current().state).toBe('done');
   });
 
   it('ignores Agent runs of unknown sessions', async () => {

@@ -21,7 +21,7 @@ export const EN = {
              [--model ..] [--effort ..] [--no-wait]
   agc backlog add --title .. [--prompt <текст> | --prompt-file <file|->] [--cwd <папка>]
   agc backlog list
-  agc shot add <file.png> --before|--after [--label <экран>] [--task <S1>]
+  agc shot add <file.png> --before|--after [--label <экран>] [--task <S1>] [--card <id>]
   agc artifact add <file|url> [--title ..]
   agc sessions
   agc statusline [--pipe]
@@ -47,7 +47,7 @@ tasks push и task set пишут подзадачи в карточку тек�
 img mark рисует рамки, стрелки и подписи поверх скриншота и пишет svg с картинкой внутри, печатает путь и ![](путь) для ответа или голосования. Координаты в пикселях картинки (img size), а с --frame - в системе координат скриншота ШxВ, например от Claude in Chrome. Работает без сервиса.
 launch запускает новую сессию в отдельной вкладке agterm, как форма "Новая сессия": на доске появится отдельная карточка, не дочерняя. Папка по умолчанию текущая, агент, модель и effort из настроек формы. Задача до 12000 символов, длинную положи в файл и дай агенту путь к нему. Ждет карточку до 45 с и печатает ссылку, --no-wait не ждет.
 backlog add откладывает задачу на потом, ничего не запуская: она появится во вкладке "Бэклог", и пользователь сам решит, запускать ли ее. Так заводи работу, которую заметил по ходу, но она не про твою задачу. Папка по умолчанию - репо текущей сессии. backlog list печатает открытые задачи.
-shot add прикрепляет скриншот к карточке для блока "До / после": --before до правки UI, --after после, с одинаковым --label для одного экрана. Файл копируется, временную папку можно чистить. У дочернего агента --task по умолчанию из AGC_TASK.
+shot add прикрепляет скриншот к карточке для блока "До / после": --before до правки UI, --after после, с одинаковым --label для одного экрана. Файл копируется, временную папку можно чистить. У дочернего агента подзадача определяется автоматически. Если подходят несколько карточек, укажи --card <id>.
 artifact add показывает файл или ссылку в карточке, в списке "Артефакты". Документы (md, html, pdf, pptx, docx, xlsx, csv), которые агент пишет инструментом Write, и страницы Artifact попадают туда сами. Команда нужна для файла, который сделал скрипт, и для внешней ссылки. Файл не копируется.
 remote setup открывает этот мак с телефона: на сервере ставит Caddy с HTTPS и allowlist по IP, на маке поднимает launchd-туннель ssh -R на отдельный вход сервиса, где нужен пароль. У каждой машины свой домен и своя PWA. Сервер: Debian или Ubuntu с apt-get и systemd, вход по ssh под root.
 push test шлет пробный пуш в ntfy, тап по нему открывает входящие.
@@ -57,7 +57,7 @@ ask-parent из подзадачи: вопрос печатается во вк�
 review reply отвечает в тред замечания из диффа: номер - номер замечания в последнем раунде ревью ("1.", "2." в сообщении), --round - раунд постарше. qN - номер вопроса к куску, его пишет сообщение с вопросом. Ответ виден пользователю в диффе под замечанием. Карточка - сессия этой вкладки.
 child-register помечает текущую вкладку agterm служебной (AGC_PARENT_SESSION, AGC_ROLE, AGC_TASK), нужно для агентов без хуков Claude, например codex.
 
-Env: AGC_PORT, AGC_HOME, AGC_LANG, CLAUDE_CODE_SESSION_ID, AGTERM_SESSION_ID, AGTERM_PANE
+Env: AGC_PORT, AGC_HOME, AGC_LANG, CLAUDE_CODE_SESSION_ID, CODEX_THREAD_ID, AGTERM_SESSION_ID, AGTERM_PANE
 Коды выхода: 0 ок, 1 ошибка, 2 таймаут ожидания, 3 нет ответа, 10 сервис недоступен`]: `agc - the agents-control CLI
 
 Usage:
@@ -78,7 +78,7 @@ Usage:
              [--model ..] [--effort ..] [--no-wait]
   agc backlog add --title .. [--prompt <text> | --prompt-file <file|->] [--cwd <dir>]
   agc backlog list
-  agc shot add <file.png> --before|--after [--label <screen>] [--task <S1>]
+  agc shot add <file.png> --before|--after [--label <screen>] [--task <S1>] [--card <id>]
   agc artifact add <file|url> [--title ..]
   agc sessions
   agc statusline [--pipe]
@@ -104,7 +104,7 @@ tasks push and task set write subtasks to the card of the current session (for a
 img mark draws frames, arrows and labels over a screenshot and writes an svg with the image inside; it prints the path and ![](path) for a reply or a vote. Coordinates are in image pixels (img size), and with --frame in the coordinate frame of a WxH screenshot, for example one from Claude in Chrome. Works without the service.
 launch starts a new session in a separate agterm tab, like the "New session" form: the board gets a separate card, not a child one. The default folder is the current one; the agent, the model and the effort come from the form settings. The task is up to 12000 characters; put a longer one in a file and give the agent its path. It waits for the card for up to 45 s and prints the link; --no-wait does not wait.
 backlog add puts a task aside and starts nothing: the task shows up in the "Backlog" tab, and the user decides whether to start it. Use it for work you noticed on the way that is not part of your task. The default folder is the repo of the current session. backlog list prints the open tasks.
-shot add attaches a screenshot to the card for the "Before / after" block: --before before the UI change, --after after it, with the same --label for the same screen. The file is copied, so you can clean the temp folder. For a child agent --task defaults to AGC_TASK.
+shot add attaches a screenshot to the card for the "Before / after" block: --before before the UI change, --after after it, with the same --label for the same screen. The file is copied, so you can clean the temp folder. The subtask is detected automatically for child agents. Use --card <id> to select a card explicitly.
 artifact add shows a file or a link in the card, in the "Artifacts" list. Documents (md, html, pdf, pptx, docx, xlsx, csv) that an agent writes with the Write tool, and Artifact pages, get there by themselves. Use the command for a file made by a script and for an external link. The file is not copied.
 remote setup opens this Mac to your phone: on the server it installs Caddy with HTTPS and an IP allowlist, on the Mac it starts a launchd ssh -R tunnel to a separate entry of the service that asks for a password. Each machine has its own domain and its own PWA. The server: Debian or Ubuntu with apt-get and systemd, ssh login as root.
 push test sends a test push to ntfy; a tap on it opens the inbox.
@@ -114,7 +114,7 @@ ask-parent, from a subtask: the question is typed into the tab of the parent; af
 review reply answers in the thread of a diff comment: the number is the number of the comment in the last review round ("1.", "2." in the message), --round selects an older round. qN is the number of a question about a hunk; the message with the question gives it. The user sees the answer in the diff under the comment. The card is the session of this tab.
 child-register marks the current agterm tab as a service tab (AGC_PARENT_SESSION, AGC_ROLE, AGC_TASK); agents without Claude hooks, for example codex, need it.
 
-Env: AGC_PORT, AGC_HOME, AGC_LANG, CLAUDE_CODE_SESSION_ID, AGTERM_SESSION_ID, AGTERM_PANE
+Env: AGC_PORT, AGC_HOME, AGC_LANG, CLAUDE_CODE_SESSION_ID, CODEX_THREAD_ID, AGTERM_SESSION_ID, AGTERM_PANE
 Exit codes: 0 ok, 1 error, 2 wait timeout, 3 no answer, 10 service unavailable`,
 
   // bin/agc

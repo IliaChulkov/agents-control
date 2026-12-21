@@ -49,6 +49,37 @@ describe('Codex terminal side chats', () => {
     }
   }
 
+  it('routes screenshots from verified side chats and a starting pane without using a stale thread after /new', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'agc-side-shot-'));
+    try {
+      const { main } = await fixture(dir);
+      const { services, json, agterm } = setup({ home: dir, codexHome: dir });
+      await services.sessions.syncAgterm(snapshot());
+      const id = 'agterm:TAB-A:left';
+      const path = join(dir, 'screen.svg');
+      await writeFile(path, '<svg xmlns="http://www.w3.org/2000/svg"/>');
+      const add = (thread: string, pane = true) => json('POST', '/api/shots', {
+        path, phase: 'before', codexThreadId: thread, callerCwd: '/work',
+        ...(pane ? { agtermSessionId: 'TAB-A', agtermPane: 'left' } : {}),
+      });
+      expect((await add(parent)).status).toBe(200);
+      services.sessions.update(id, { transcript_path: main });
+      expect((await add('5' + parent.slice(1), false)).status).toBe(200);
+      expect((await add('4' + parent.slice(1))).status).toBe(404);
+      expect((await add(other)).status).toBe(404);
+      expect(services.shots.forCard(id)).toHaveLength(2);
+      Object.assign(agterm, { refresh: async () => {
+        services.sessions.update(id, { status: 'ended' });
+        services.sessions.update('agterm:TAB-B:left', { transcript_path: join(dir, `rollout-${other}.jsonl`), agterm_session_id: 'TAB-A' });
+      } });
+      expect((await add(other)).status).toBe(200);
+      expect(services.shots.forCard('agterm:TAB-B:left')).toHaveLength(1);
+      expect(services.shots.forCard(id)).toHaveLength(2);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it('merges only the attached side chat, keeping pagination and main transcript indices intact', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'agc-side-'));
     try {

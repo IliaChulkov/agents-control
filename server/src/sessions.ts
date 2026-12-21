@@ -8,7 +8,7 @@ import { normalizePane, type Agterm, type AgtermPane, type AgtermSnapshot } from
 import type { Bus } from './bus.js';
 import type { CardFeed } from './cards.js';
 import { loadChatLog, type ChatLog } from './chat.js';
-import { codexThreadId } from './codex.js';
+import { codexSideChatParent, codexThreadId } from './codex.js';
 import type { DB } from './db.js';
 import { badRequest, conflict, notFound } from './errors.js';
 import { isDir, shellCommand, shq } from './launch.js';
@@ -1002,24 +1002,39 @@ export class Sessions {
     return { sessionId: rootId, projectId: project?.id ?? root?.project_id ?? row.project_id ?? null };
   }
 
+  tabRows(tab: string, paneName?: string | null, limit = -1): SessionRow[] {
+    const pane = normalizePane(paneName);
+    return this.db.prepare(`SELECT * FROM sessions WHERE status != 'ended' AND agterm_session_id = ? AND (? IS NULL OR agterm_pane = ?)
+      ORDER BY kind = 'claude' DESC, last_event_at DESC LIMIT ?`).all(tab, pane, pane, limit) as SessionRow[];
+  }
+
+  cwdRows(cwd: string, limit = -1): SessionRow[] {
+    return this.db.prepare(`SELECT * FROM sessions WHERE status != 'ended' AND cwd = ? ORDER BY last_event_at DESC LIMIT ?`).all(cwd, limit) as SessionRow[];
+  }
+
+  async codexRows(thread: string, codexHome: string, input: ResolveInput): Promise<SessionRow[]> {
+    const find = (id: string) => {
+      const rows = this.db.prepare("SELECT * FROM sessions WHERE agent = 'codex' AND status != 'ended' AND transcript_path IS NOT NULL").all() as SessionRow[];
+      return rows.filter((row) => codexThreadId(row.transcript_path!) === id);
+    };
+    const direct = find(thread);
+    if (direct.length) return direct;
+    const parent = await codexSideChatParent(codexHome, thread);
+    if (parent) {
+      const owners = find(parent);
+      if (owners.length) return owners;
+    }
+    await this.agterm.refresh?.().catch(() => undefined);
+    const refreshed = find(parent ?? thread);
+    if (refreshed.length || !input.agtermSessionId || !input.agtermPane) return refreshed;
+    const tab = this.tabRows(input.agtermSessionId, input.agtermPane);
+    return tab.length === 1 && tab[0].agent === 'codex' && !tab[0].transcript_path ? tab : [];
+  }
+
   resolveRow(input: ResolveInput): SessionRow | null {
-    let row: SessionRow | null = null;
-    if (input.claudeSessionId) row = this.row(input.claudeSessionId);
-    if (!row && input.agtermSessionId) {
-      const pane = normalizePane(input.agtermPane);
-      row = pane
-        ? ((this.db
-            .prepare(`SELECT * FROM sessions WHERE status != 'ended' AND agterm_session_id = ? AND agterm_pane = ? ORDER BY kind = 'claude' DESC, last_event_at DESC LIMIT 1`)
-            .get(input.agtermSessionId, pane) as SessionRow | undefined) ?? null)
-        : ((this.db
-            .prepare(`SELECT * FROM sessions WHERE status != 'ended' AND agterm_session_id = ? ORDER BY kind = 'claude' DESC, last_event_at DESC LIMIT 1`)
-            .get(input.agtermSessionId) as SessionRow | undefined) ?? null);
-    }
-    if (!row && input.cwd) {
-      row =
-        (this.db.prepare(`SELECT * FROM sessions WHERE status != 'ended' AND cwd = ? ORDER BY last_event_at DESC LIMIT 1`).get(input.cwd) as SessionRow | undefined) ??
-        null;
-    }
+    let row = input.claudeSessionId ? this.row(input.claudeSessionId) : null;
+    if (!row && input.agtermSessionId) row = this.tabRows(input.agtermSessionId, input.agtermPane, 1)[0] ?? null;
+    if (!row && input.cwd) row = this.cwdRows(input.cwd, 1)[0] ?? null;
     return row;
   }
 

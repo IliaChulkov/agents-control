@@ -180,7 +180,7 @@ export function createServices(opts: ServicesOptions): Services {
   home.youtrack = youtrack.enabled;
   cards.home = home;
   const backlog = new Backlog(opts.db, bus, sessions, projects, launcher.homeDir);
-  const shots = new Shots(opts.db, sessions, opts.shotsDir ?? join(tmpdir(), 'agc-shots'), launcher.homeDir);
+  const shots = new Shots(opts.db, sessions, opts.shotsDir ?? join(tmpdir(), 'agc-shots'), launcher.homeDir, launcher.codexHome);
   cards.shots = shots;
   const terminals = new Terminals(opts.db, sessions, opts.agterm, { settleMs: opts.terminalSettleMs, log: opts.log });
   cards.terminals = terminals;

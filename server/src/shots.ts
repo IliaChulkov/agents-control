@@ -4,9 +4,9 @@ import { readFile, stat, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
 import type { CardShot, ShotPhase } from '../../shared/types.js';
 import type { DB } from './db.js';
-import { badRequest, notFound } from './errors.js';
+import { badRequest, conflict, notFound } from './errors.js';
 import { expandHome } from './launch.js';
-import { callerInput, type Sessions } from './sessions.js';
+import { callerInput, type SessionRow, type Sessions } from './sessions.js';
 import { sniffImage } from './uploads.js';
 import { t } from '../../shared/i18n.js';
 
@@ -46,6 +46,7 @@ export class Shots {
     private readonly sessions: Sessions,
     readonly dir: string,
     private readonly homeDir: string,
+    private readonly codexHome: string,
   ) {}
 
   private cardDir(cardId: string): string {
@@ -60,13 +61,42 @@ export class Shots {
     return (this.db.prepare('SELECT * FROM shots WHERE card_id = ? ORDER BY created_at').all(cardId) as ShotRow[]).map((r) => this.toShot(r));
   }
 
+  private async destination(body: Record<string, unknown>) {
+    const input = callerInput(body);
+    const thread = str(body.codexThreadId);
+    let candidates: SessionRow[] = [];
+    if (body.cardId != null) {
+      const id = str(body.cardId);
+      if (!id) throw badRequest('cardId must be a non-empty string');
+      const card = this.sessions.row(id);
+      if (card) candidates = [card];
+    } else if (input.claudeSessionId) {
+      const caller = this.sessions.row(input.claudeSessionId);
+      if (caller?.agent === 'claude' && caller.status !== 'ended') candidates = [caller];
+    } else if (thread) {
+      candidates = await this.sessions.codexRows(thread, this.codexHome, input);
+    } else if (input.agtermSessionId) {
+      candidates = this.sessions.tabRows(input.agtermSessionId, input.agtermPane);
+    } else if (input.cwd) {
+      candidates = this.sessions.cwdRows(input.cwd);
+    }
+    if (!candidates.length) throw notFound('no matching session for this screenshot, specify --card <id>');
+    const sessionId = this.sessions.rootOf(candidates[0].id);
+    if (candidates.some((row) => this.sessions.rootOf(row.id) !== sessionId)) {
+      throw conflict('multiple cards match this screenshot, specify --card <id>');
+    }
+    if (!this.sessions.row(sessionId)) throw notFound('no card for this session');
+    const tasks = new Set(candidates.map((row) => row.task_ext_id));
+    return { sessionId, task: str(body.task) ?? (tasks.size === 1 ? candidates[0].task_ext_id : null) };
+  }
+
   async add(body: unknown, now = Date.now()): Promise<CardShot> {
     if (!isObject(body)) throw badRequest('body must be an object');
     const phase = body.phase;
     if (phase !== 'before' && phase !== 'after') throw badRequest('phase must be before or after');
     const label = str(body.label) ?? t('экран');
     if (label.length > SHOT_LABEL_MAX) throw badRequest(`label is longer than ${SHOT_LABEL_MAX}`);
-    const task = str(body.task);
+    const { sessionId, task } = await this.destination(body);
     if (task && !TASK_RE.test(task)) throw badRequest('task must be a subtask id like S1');
     const raw = str(body.path);
     if (!raw) throw badRequest('path is required');
@@ -79,8 +109,6 @@ export class Shots {
     const data = await readFile(file);
     const type = sniffImage(data) ?? (isSvg(data) ? { ext: 'svg', mime: 'image/svg+xml' } : null);
     if (!type) throw badRequest('only png, jpeg, gif, webp and svg images');
-    const { sessionId } = await this.sessions.resolve(callerInput(body));
-    if (!sessionId || !this.sessions.row(sessionId)) throw notFound('no card for this session');
     let id = '';
     do id = randomBytes(8).toString('base64url').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12);
     while (id.length < 8 || this.db.prepare('SELECT 1 FROM shots WHERE id = ?').get(id));

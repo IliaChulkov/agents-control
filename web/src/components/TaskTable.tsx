@@ -61,15 +61,6 @@ export function PlainList({ items }: { items: ListItem[] }) {
   );
 }
 
-export function countUnmerged(tasks: CardTask[], git: BoardGit | null, target: string | null): number {
-  if (!git) return 0;
-  return tasks.filter((t) => {
-    if (!t.branch || t.branch === target) return false;
-    const bi = git.branches[t.branch];
-    return !!bi && bi.exists && !bi.merged;
-  }).length;
-}
-
 export function TaskTable({
   tasks,
   git,
@@ -117,9 +108,9 @@ export function TaskTable({
       );
       if (git) {
         if (task.branch === target) merge = <span className="tpill muted">{t('это таргет')}</span>;
-        else if (!bi || !bi.exists) merge = <span className="tpill bad">{t('ветки нет')}</span>;
-        else if (bi.merged) merge = <span className="tpill ok">{t('да')}</span>;
-        else merge = <span className="tpill warn">{t('нет')}</span>;
+        else if (bi?.exists === false) merge = <span className="tpill bad">{t('ветки нет')}</span>;
+        else if (bi?.merged) merge = <span className="tpill ok" title={bi.repo}>{target ? t('да') : bi.mergedInto ?? t('да')}</span>;
+        else if (bi?.merged === false) merge = <span className="tpill warn">{t('нет')}</span>;
       }
     }
     let [label, tone] = TASK_STATES[task.state] ?? [task.state, 'muted'];

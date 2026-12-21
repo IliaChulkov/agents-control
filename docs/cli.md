@@ -91,7 +91,7 @@ You see the answer in the diff under the comment, see [Review rounds](board.md#r
 
 | Command | What it does |
 | --- | --- |
-| `agc shot add <file.png> --before\|--after [--label <screen>] [--task <S1>]` | Attaches a screenshot to the card for the "Before / after" section. Use the same `--label` for the same screen. The file is copied. For a child agent `--task` defaults to `AGC_TASK`. |
+| `agc shot add <file.png> --before\|--after [--label <screen>] [--task <S1>] [--card <id>]` | Attaches a screenshot to the card for the "Before / after" section. Use the same `--label` for the same screen. The file is copied. The task defaults to `AGC_TASK` or the registered child task. Codex sends `CODEX_THREAD_ID`. When several cards share the folder and the caller cannot be identified, pass `--card <id>` and optionally `--task <S1>`. |
 | `agc artifact add <file\|url> [--title ..]` | Shows a file or a link in the "Artifacts" list of the card. The file is not copied. Documents that an agent writes with the `Write` tool get there by themselves. |
 | `agc img mark <shot.png> [--rect x,y,w,h[:label]]... [--arrow x1,y1,x2,y2[:label]]... [--text x,y:text]... [--crop x,y,w,h] [--frame WxH] [--color #e5252a] [-o out.svg]` | Draws frames, arrows and labels over a screenshot and writes an svg with the image inside. Prints the path and a ready `![](path)` for an answer or a vote. Works without the service. |
 | `agc img size <file>` | Prints the size of an image in pixels. |

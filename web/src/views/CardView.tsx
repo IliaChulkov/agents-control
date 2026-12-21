@@ -29,7 +29,8 @@ import { ArtifactsButton } from '../components/ArtifactsButton.tsx';
 import { useCardButtons, type CardButton } from '../cardButtons.ts';
 import { focusQuestion } from '../components/QuestionForm.tsx';
 import { useChatLayout } from '../chatLayout.ts';
-import { PlainList, TaskTable, countUnmerged, isWorking, type TaskFilter } from '../components/TaskTable.tsx';
+import { countUnmerged } from '../../../shared/board.ts';
+import { PlainList, TaskTable, isWorking, type TaskFilter } from '../components/TaskTable.tsx';
 import {
   ACTIVITY_LABEL,
   ATTENTION_LABEL,

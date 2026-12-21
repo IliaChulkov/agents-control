@@ -162,6 +162,9 @@ export interface BranchInfo {
   exists: boolean;
   head?: string;
   merged?: boolean;
+  mergedAt?: number;
+  mergedInto?: string;
+  repo?: string;
 }
 
 export interface BoardGit {

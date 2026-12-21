@@ -117,6 +117,10 @@ The new session form has the checkbox "in a new worktree". The service runs `git
 
 A card can hand out parts of its task. The "Subtask" button (`s`) opens a form: the task, the agent, the model. The service starts a worker in a new agterm tab. The worker is a child session of the card, not a new card. The card shows a table of subtasks with status, branch, review and browser check. An agent creates subtasks itself: from a vote with `agc vote tasks <id>`, or with `agc task set <id> --title ..`. Open the table with `l`, move with `j k`.
 
+The merge column shows which branch received the changes. If the main repository lacks the branch, the card checks the child sessions’ projects. The unmerged count includes each shared branch once.
+
+The card shows a review or testing task as done when a merge commit includes the branch tip after the last task update. A live worker or a failed check keeps the task open. The stored status stays intact. A built-in Claude subagent stays in progress while waiting for background commands and returns to that state when resumed.
+
 ### Subtask questions go to the parent first
 
 A subtask asks its parent, not you: `agc ask-parent "<question>" [--option "<option>"]...`. The service types the question into the parent tab. The subtask ends its turn and waits.

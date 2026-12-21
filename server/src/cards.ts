@@ -607,11 +607,28 @@ export class Cards {
     const repo = stored?.repo || row.project_path || row.cwd || null;
     const branches = tasks.map((t) => t.branch).filter((b): b is string => !!b);
     const base = board?.base ?? (await this.tasks.baseFor(repo, now));
+    const childRepos = new Set<string>();
+    if (branches.length) {
+      for (const child of children) {
+        if (child.project_id == null || child.project_id === row.project_id) continue;
+        const project = this.db.prepare('SELECT path FROM projects WHERE id = ?').get(child.project_id) as { path: string } | undefined;
+        if (project && project.path !== repo) childRepos.add(project.path);
+      }
+    }
     const [git, pr, ytBase] = await Promise.all([
-      repo ? this.tasks.gitFor(repo, board?.targetBranch ?? null, base, branches, now, { cwd: row.cwd || repo, since: row.started_at }) : null,
+      repo ? this.tasks.gitFor(repo, board?.targetBranch ?? null, base, branches, now, { cwd: row.cwd || repo, since: row.started_at, childRepos: [...childRepos], inferTarget: !board }) : null,
       this.prs.get(row.cwd || repo, card.branch, base.replace(/^origin\//, ''), card.issueId ?? titleIssue(card.title)?.id ?? null, now),
       this.ytBase(),
     ]);
+    for (const task of taskList) {
+      if (!task.branch || task.liveChildren || (task.state !== 'review' && task.state !== 'testing')) continue;
+      if (task.agReview === false || task.browser === false) continue;
+      const mergedAt = git?.branches[task.branch]?.mergedAt;
+      if (!mergedAt || mergedAt < task.updatedAt) continue;
+      task.state = 'done';
+      card.tasks.done++;
+      card.tasks.active--;
+    }
     const parent = row.parent_session_id ? this.cardRow(row.parent_session_id) : null;
     const ownerId = row.kind === 'agterm' ? this.sessions.duplicateOf(row.agterm_session_id, row.agterm_pane) : null;
     const owner = ownerId ? this.cardRow(ownerId) : null;

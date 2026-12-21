@@ -92,6 +92,8 @@ function parseLog(raw: string | null, remote: string | null): BoardGit['log'] {
 export interface SessionScope {
   cwd: string;
   since: number;
+  childRepos?: string[];
+  inferTarget?: boolean;
 }
 
 /** Base branch when a folder has none to find: not a repository, or no origin/HEAD, main or master. */
@@ -117,6 +119,60 @@ export async function behindBase(run: GitRunner, cwd: string): Promise<BoardGit[
     return count != null && /^\d+$/.test(count) ? { base: ref, count: Number(count) } : null;
   }
   return null;
+}
+
+async function branchInfo(run: GitRunner, repo: string, branches: string[], target: string | null, base: string, session: SessionScope | null): Promise<Map<string, BranchInfo>> {
+  const result = new Map<string, BranchInfo>();
+  if (!branches.length) return result;
+  const primary = target ? [target] : [...new Set([base, base.replace(/^origin\//, '')])];
+  const targets = new Set(primary);
+  if (!target && session?.inferTarget) for (const name of ['dev', 'origin/dev', 'develop', 'origin/develop']) targets.add(name);
+  const refs = new Map<string, { sha: string; short: string }>();
+  const patterns = [...new Set([...branches, ...targets])].flatMap((name) =>
+    name.startsWith('origin/') ? [`refs/remotes/${name}`] : [`refs/heads/${name}`, `refs/remotes/origin/${name}`],
+  );
+  const raw = await out(run, repo, 'for-each-ref', '--format=%(refname) %(objectname) %(objectname:short)', ...patterns);
+  for (const line of (raw ?? '').split('\n')) {
+    const [ref, sha, short] = line.split(' ');
+    if (sha) refs.set(ref.replace(/^refs\/(heads|remotes)\//, ''), { sha, short });
+  }
+  const present = branches.filter((b) => refs.has(b) || refs.has(`origin/${b}`));
+  if (!present.length) return result;
+  const histories = await Promise.all([...targets].filter((name) => refs.has(name)).map(async (name) => {
+    const sha = refs.get(name)!.sha;
+    const range = session && session.since > 0 ? `--since=@${Math.floor(session.since / 1000)}` : '-150';
+    const history = await out(run, repo, 'log', '--first-parent', range, '--format=%ct %P', sha);
+    const merges = new Map<string, number>();
+    for (const line of (history ?? '').split('\n')) {
+      const [time, , ...parents] = line.split(' ');
+      for (const parent of parents) if (!merges.has(parent)) merges.set(parent, Number(time) * 1000);
+    }
+    return { name, sha, merges };
+  }));
+  await Promise.all(present.map(async (b) => {
+    const { sha, short: head } = refs.get(b) ?? refs.get(`origin/${b}`)!;
+    const info: BranchInfo = { exists: true, head };
+    result.set(b, info);
+    if (primary.includes(b)) return;
+    for (const { name, merges } of histories) {
+      const mergedAt = merges.get(sha);
+      if (mergedAt && name !== b) {
+        Object.assign(info, { merged: true, mergedInto: name, mergedAt });
+        return;
+      }
+    }
+    for (const { name, sha: dest } of histories) {
+      if (!primary.includes(name)) continue;
+      const { code } = await run(['merge-base', '--is-ancestor', sha, dest], repo);
+      if (code === 0) {
+        info.merged = true;
+        info.mergedInto = name;
+        return;
+      }
+      if (code === 1) info.merged = false;
+    }
+  }));
+  return result;
 }
 
 export async function computeBoardGit(run: GitRunner, repo: string, target: string | null, base: string, branches: string[], session: SessionScope | null = null): Promise<BoardGit | null> {
@@ -160,14 +216,20 @@ export async function computeBoardGit(run: GitRunner, repo: string, target: stri
   }
 
   const unique = [...new Set(branches.filter((b) => b))];
-  const infos = await Promise.all(
-    unique.map(async (b): Promise<[string, BranchInfo]> => {
-      const head = await git('rev-parse', '--short', b);
-      if (!head) return [b, { exists: false }];
-      const merged = target ? (await run(['merge-base', '--is-ancestor', b, target], repo)).code === 0 : false;
-      return [b, { exists: true, head, merged }];
-    }),
-  );
+  const infos = await branchInfo(run, repo, unique, target, base, session);
+  const missing = unique.filter((b) => !infos.has(b));
+  if (missing.length) {
+    const others = await Promise.all((session?.childRepos ?? []).map(async (path) => {
+      const childBase = (await defaultBase(run, path)) ?? FALLBACK_BASE;
+      const found = await branchInfo(run, path, missing, target, childBase, session);
+      return { path, found };
+    }));
+    for (const b of missing) {
+      const matches = others.filter(({ found }) => found.has(b));
+      if (matches.length === 1) infos.set(b, { ...matches[0].found.get(b)!, repo: matches[0].path });
+      else if (!matches.length) infos.set(b, { exists: false });
+    }
+  }
 
   const [current, worktreesRaw, behind] = await Promise.all([
     git('branch', '--show-current'),

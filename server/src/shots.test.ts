@@ -46,6 +46,80 @@ describe('before/after screenshots', () => {
     expect(existsSync(src)).toBe(true);
   });
 
+  it('uses the Codex thread and its registered subtask even if a different card is more recent in the same folder', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'agc-shots-'));
+    const path = join(dir, 'screen.png');
+    writeFileSync(path, PNG);
+    const t = setup({ home: dir });
+    const thread = '01a297be-66c2-75c1-a49a-cbb733074538';
+    await t.req('POST', '/api/hooks/SessionStart', { session_id: 'parent', cwd: join(dir, 'worktree') });
+    await t.req('POST', '/api/hooks/SessionStart', { session_id: 'worker', cwd: dir }, {
+      'X-Agc-Parent': 'parent', 'X-Agc-Task': 'S3', 'X-Agterm-Session': 'tab', 'X-Agterm-Pane': 'left',
+    });
+    t.services.sessions.update('worker', { agent: 'codex', kind: 'agterm', transcript_path: join(dir, `rollout-2026-12-21T11-36-07-${thread}.jsonl`) });
+    await t.req('POST', '/api/hooks/SessionStart', { session_id: 'unrelated', cwd: dir });
+    t.services.sessions.update('unrelated', { last_event_at: Date.now() + 10000 });
+    const add = (args: Record<string, string>) => t.json<CardShot>('POST', '/api/shots', { path, phase: 'before', callerCwd: dir, ...args });
+    expect((await add({})).status).toBe(409);
+    expect((await add({ codexThreadId: 'missing' })).status).toBe(404);
+    expect((await add({ agtermSessionId: 'wrong' })).status).toBe(404);
+    expect((await add({ claudeSessionId: 'missing' })).status).toBe(404);
+    expect((await add({ cardId: 'missing' })).status).toBe(404);
+    expect(t.db.prepare('SELECT count(*) AS n FROM shots').get()).toEqual({ n: 0 });
+    const byThread = await add({ codexThreadId: thread });
+    expect(byThread.status).toBe(200);
+    expect(byThread.body.taskExtId).toBe('S3');
+    const byTab = await add({ agtermSessionId: 'tab', agtermPane: 'left' });
+    expect(byTab.body.taskExtId).toBe('S3');
+    const explicit = await add({ cardId: 'parent', task: 'S4' });
+    expect(explicit.body.taskExtId).toBe('S4');
+    expect(t.services.shots.forCard('parent').map((shot) => shot.id)).toEqual([byThread.body.id, byTab.body.id, explicit.body.id]);
+    expect(t.services.shots.forCard('unrelated')).toEqual([]);
+    expect(t.services.shots.forCard('worker')).toEqual([]);
+    t.services.sessions.update('worker', { status: 'ended' });
+    expect((await add({ codexThreadId: thread })).status).toBe(404);
+    expect((await add({})).status).toBe(200);
+    expect(t.services.shots.forCard('unrelated')).toHaveLength(1);
+  });
+
+  it('groups matches by card and only infers a task when all callers agree', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'agc-shots-'));
+    const path = join(dir, 'screen.png');
+    writeFileSync(path, PNG);
+    const t = setup({ home: dir });
+    const start = (id: string, headers: Record<string, string>) =>
+      t.req('POST', '/api/hooks/SessionStart', { session_id: id, cwd: dir }, headers);
+    const add = (args: Record<string, string>) => t.json<CardShot>('POST', '/api/shots', { path, phase: 'after', ...args });
+    await start('root', { 'X-Agterm-Session': 'tab', 'X-Agterm-Pane': 'left' });
+    await start('child', { 'X-Agterm-Session': 'tab', 'X-Agterm-Pane': 'right', 'X-Agc-Parent': 'root', 'X-Agc-Task': 'S1' });
+    expect((await add({ callerCwd: dir })).body.taskExtId).toBeNull();
+    expect((await add({ agtermSessionId: 'tab' })).body.taskExtId).toBeNull();
+    expect((await add({ agtermSessionId: 'tab', agtermPane: 'split' })).body.taskExtId).toBe('S1');
+    expect((await add({ callerCwd: dir, task: 'S1' })).body.taskExtId).toBe('S1');
+    await start('third', {});
+    t.services.sessions.update('third', { last_event_at: 1 });
+    expect((await add({ callerCwd: dir })).status).toBe(409);
+    expect(t.services.shots.forCard('root')).toHaveLength(4);
+    expect(t.services.shots.forCard('third')).toEqual([]);
+  });
+
+  it('uses a live Claude session over an inherited Codex id and rejects stale Claude ids', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'agc-shots-'));
+    const path = join(dir, 'screen.png');
+    writeFileSync(path, PNG);
+    const t = setup({ home: dir });
+    const codexThreadId = '01a297be-66c2-75c1-a49a-cbb733074538';
+    for (const id of ['claude', 'codex']) await t.req('POST', '/api/hooks/SessionStart', { session_id: id, cwd: dir });
+    t.services.sessions.update('codex', { agent: 'codex', kind: 'agterm', transcript_path: join(dir, `rollout-${codexThreadId}.jsonl`) });
+    const req = { path, phase: 'before', callerCwd: dir, claudeSessionId: 'claude', codexThreadId };
+    expect((await t.req('POST', '/api/shots', req)).status).toBe(200);
+    t.services.sessions.update('claude', { status: 'ended' });
+    expect((await t.req('POST', '/api/shots', req)).status).toBe(404);
+    expect(t.services.shots.forCard('claude')).toHaveLength(1);
+    expect(t.services.shots.forCard('codex')).toEqual([]);
+    expect((await t.req('POST', '/api/shots', { ...req, cardId: 'claude' })).status).toBe(200);
+  });
+
   it('prunes screenshots 30 days after the card closed, keeps live cards', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'agc-shots-'));
     const src = join(dir, 'chrome.png');

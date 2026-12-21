@@ -5,7 +5,7 @@ import { badRequest, conflict, notFound } from './errors.js';
 import { FALLBACK_BASE, computeBoardGit, defaultBase, type GitRunner, type SessionScope } from './git.js';
 import type { Projects } from './projects.js';
 import type { ResolveInput, Sessions } from './sessions.js';
-import { lastAssistantText } from './transcript.js';
+import { agentHasPendingWork, lastAssistantText } from './transcript.js';
 import { t } from '../../shared/i18n.js';
 
 export const TASK_STATES: TaskState[] = ['todo', 'in_progress', 'review', 'fixing', 'testing', 'waiting', 'blocked', 'done'];
@@ -169,7 +169,7 @@ export class Tasks {
   private readonly gitCache = new Map<string, { at: number; value: Promise<BoardGit | null> }>();
   private readonly bases = new Map<string, { at: number; value: Promise<string> }>();
   private readonly fetchedAt = new Map<string, number>();
-  private readonly agentEarly = new Map<string, { done: boolean; note: string | null }>();
+  private readonly agentEarly = new Map<string, { done?: boolean; note: string | null }>();
   onAutoclose: ((agtermSessionId: string) => void) | null = null;
 
   constructor(
@@ -372,7 +372,7 @@ export class Tasks {
   /** What came for a subagent before its task exists: async hooks race with the Agent tool's PostToolUse. */
   private early(ref: string, patch: { done?: boolean; note?: string | null }): void {
     const prev = this.agentEarly.get(ref);
-    this.agentEarly.set(ref, { done: patch.done ?? prev?.done ?? false, note: patch.note ?? prev?.note ?? null });
+    this.agentEarly.set(ref, { done: patch.done ?? prev?.done, note: patch.note ?? prev?.note ?? null });
     if (this.agentEarly.size > 100) this.agentEarly.delete(this.agentEarly.keys().next().value as string);
   }
 
@@ -391,6 +391,16 @@ export class Tasks {
     const cardId = text(body.session_id);
     if (!cardId) return;
     const input = isObject(body.tool_input) ? body.tool_input : {};
+    if (event === 'PostToolUse' && body.tool_name === 'SendMessage') {
+      const response = isObject(body.tool_response) ? body.tool_response : {};
+      const ref = text(response.resumedAgentId) ?? text(response.revivedAgentId);
+      if (!ref || response.success === false) return;
+      const task = this.agentTask(cardId, ref);
+      if (!task) return;
+      this.db.prepare("UPDATE tasks SET state = 'in_progress', note = NULL, updated_at = ? WHERE id = ?").run(now, task.id);
+      this.changed(task.project_id, cardId);
+      return;
+    }
     if (event === 'PostToolUse' && AGENT_TOOLS.has(String(body.tool_name))) {
       const response = isObject(body.tool_response) ? body.tool_response : {};
       const ref = text(response.agentId) ?? text(body.tool_use_id);
@@ -398,7 +408,7 @@ export class Tasks {
       if (!ref || !row || row.project_id == null || this.agentTask(cardId, ref)) return;
       const early = this.agentEarly.get(ref);
       this.agentEarly.delete(ref);
-      const done = early?.done || response.status === 'completed';
+      const done = early?.done ?? (response.status === 'completed');
       const type = text(input.subagent_type) ?? 'general-purpose';
       const model = text(response.resolvedModel) ?? text(input.model);
       const title = (text(input.description) ?? text(response.description) ?? t('субагент')).slice(0, 120);
@@ -422,8 +432,17 @@ export class Tasks {
     if (event === 'SubagentStop') {
       const ref = text(body.agent_id);
       if (!ref) return;
-      const report = text(body.last_assistant_message) ?? (await lastAssistantText(text(body.agent_transcript_path)).catch(() => null));
+      const path = text(body.agent_transcript_path);
+      const pending = await agentHasPendingWork(path).catch(() => false);
+      const report = text(body.last_assistant_message) ?? (pending ? null : await lastAssistantText(path).catch(() => null));
       const task = this.agentTask(cardId, ref);
+      if (pending) {
+        if (task && task.updated_at > now) return;
+        if (!task) return this.early(ref, { done: false });
+        this.db.prepare("UPDATE tasks SET state = 'in_progress', note = NULL, updated_at = ? WHERE id = ?").run(now, task.id);
+        this.changed(task.project_id, cardId);
+        return;
+      }
       if (!task) return this.early(ref, { done: true, note: agentNote(report) });
       this.db.prepare(`UPDATE tasks SET state = 'done', note = COALESCE(note, ?), updated_at = ? WHERE id = ?`).run(agentNote(report), now, task.id);
       this.changed(task.project_id, cardId);

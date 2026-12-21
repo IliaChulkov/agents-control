@@ -41,30 +41,41 @@ interface RolloutMetadata {
 export async function codexSideChats(root: string, path: string): Promise<string[]> {
   const parent = codexThreadId(path);
   if (!parent) return [];
+  return (await verifiedSideChats(root, 'attached_thread_parent_id', parent)).map((row) => row.rollout_path);
+}
+
+export async function codexSideChatParent(root: string, thread: string): Promise<string | null> {
+  const rows = await verifiedSideChats(root, 'id', thread);
+  return rows.length === 1 ? rows[0].attached_thread_parent_id : null;
+}
+
+async function verifiedSideChats(root: string, column: 'attached_thread_parent_id' | 'id', value: string) {
   const files = await readdir(root).catch(() => []);
   const index = files.filter((f) => /^state_\d+\.sqlite$/.test(f)).sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))[0];
   if (!index) return [];
 
   let db: Database.Database | undefined;
-  let rows: { id: string; rollout_path: string }[];
+  let rows: { id: string; rollout_path: string; attached_thread_parent_id: string }[];
   try {
     db = new Database(join(root, index), { readonly: true, fileMustExist: true, timeout: 50 });
-    rows = db.prepare(`SELECT id, rollout_path FROM threads
-      WHERE attached_thread_parent_id = ? AND thread_source = 'tui_side_chat' ORDER BY id`).all(parent) as typeof rows;
+    rows = db.prepare(`SELECT id, rollout_path, attached_thread_parent_id FROM threads
+      WHERE ${column} = ? AND thread_source = 'tui_side_chat' ORDER BY id`).all(value) as typeof rows;
   } catch {
     // Older Codex versions may have no side chat index.
     return [];
   } finally {
     db?.close();
   }
-  const paths: string[] = [];
-  for (const { id, rollout_path: file } of rows) {
+  const verified: typeof rows = [];
+  for (const row of rows) {
+    const { id, rollout_path: file, attached_thread_parent_id: parent } = row;
+    if (!parent) continue;
     if (typeof file !== 'string' || id === parent || codexThreadId(file) !== id) continue;
     if (!['sessions', 'archived_sessions'].some((dir) => resolve(file).startsWith(resolve(root, dir) + sep))) continue;
     const meta = await rolloutMetadata(file);
-    if (meta?.thread_source === 'tui_side_chat' && meta.forked_from_id === parent) paths.push(file);
+    if (meta?.thread_source === 'tui_side_chat' && meta.forked_from_id === parent) verified.push(row);
   }
-  return paths;
+  return verified;
 }
 
 async function rolloutMetadata(path: string): Promise<RolloutMetadata | null> {

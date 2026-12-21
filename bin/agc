@@ -34,7 +34,7 @@ const HELP = t(
              [--model ..] [--effort ..] [--no-wait]
   agc backlog add --title .. [--prompt <текст> | --prompt-file <file|->] [--cwd <папка>]
   agc backlog list
-  agc shot add <file.png> --before|--after [--label <экран>] [--task <S1>]
+  agc shot add <file.png> --before|--after [--label <экран>] [--task <S1>] [--card <id>]
   agc artifact add <file|url> [--title ..]
   agc sessions
   agc statusline [--pipe]
@@ -60,7 +60,7 @@ tasks push и task set пишут подзадачи в карточку тек�
 img mark рисует рамки, стрелки и подписи поверх скриншота и пишет svg с картинкой внутри, печатает путь и ![](путь) для ответа или голосования. Координаты в пикселях картинки (img size), а с --frame - в системе координат скриншота ШxВ, например от Claude in Chrome. Работает без сервиса.
 launch запускает новую сессию в отдельной вкладке agterm, как форма "Новая сессия": на доске появится отдельная карточка, не дочерняя. Папка по умолчанию текущая, агент, модель и effort из настроек формы. Задача до 12000 символов, длинную положи в файл и дай агенту путь к нему. Ждет карточку до 45 с и печатает ссылку, --no-wait не ждет.
 backlog add откладывает задачу на потом, ничего не запуская: она появится во вкладке "Бэклог", и пользователь сам решит, запускать ли ее. Так заводи работу, которую заметил по ходу, но она не про твою задачу. Папка по умолчанию - репо текущей сессии. backlog list печатает открытые задачи.
-shot add прикрепляет скриншот к карточке для блока "До / после": --before до правки UI, --after после, с одинаковым --label для одного экрана. Файл копируется, временную папку можно чистить. У дочернего агента --task по умолчанию из AGC_TASK.
+shot add прикрепляет скриншот к карточке для блока "До / после": --before до правки UI, --after после, с одинаковым --label для одного экрана. Файл копируется, временную папку можно чистить. У дочернего агента подзадача определяется автоматически. Если подходят несколько карточек, укажи --card <id>.
 artifact add показывает файл или ссылку в карточке, в списке "Артефакты". Документы (md, html, pdf, pptx, docx, xlsx, csv), которые агент пишет инструментом Write, и страницы Artifact попадают туда сами. Команда нужна для файла, который сделал скрипт, и для внешней ссылки. Файл не копируется.
 remote setup открывает этот мак с телефона: на сервере ставит Caddy с HTTPS и allowlist по IP, на маке поднимает launchd-туннель ssh -R на отдельный вход сервиса, где нужен пароль. У каждой машины свой домен и своя PWA. Сервер: Debian или Ubuntu с apt-get и systemd, вход по ssh под root.
 push test шлет пробный пуш в ntfy, тап по нему открывает входящие.
@@ -70,7 +70,7 @@ ask-parent из подзадачи: вопрос печатается во вк�
 review reply отвечает в тред замечания из диффа: номер - номер замечания в последнем раунде ревью ("1.", "2." в сообщении), --round - раунд постарше. qN - номер вопроса к куску, его пишет сообщение с вопросом. Ответ виден пользователю в диффе под замечанием. Карточка - сессия этой вкладки.
 child-register помечает текущую вкладку agterm служебной (AGC_PARENT_SESSION, AGC_ROLE, AGC_TASK), нужно для агентов без хуков Claude, например codex.
 
-Env: AGC_PORT, AGC_HOME, AGC_LANG, CLAUDE_CODE_SESSION_ID, AGTERM_SESSION_ID, AGTERM_PANE
+Env: AGC_PORT, AGC_HOME, AGC_LANG, CLAUDE_CODE_SESSION_ID, CODEX_THREAD_ID, AGTERM_SESSION_ID, AGTERM_PANE
 Коды выхода: 0 ок, 1 ошибка, 2 таймаут ожидания, 3 нет ответа, 10 сервис недоступен`,
   { remote: REMOTE_HELP },
 )
@@ -497,8 +497,8 @@ async function shotAdd(args) {
     path: absDir(positional[0]),
     phase: flags.before ? 'before' : 'after',
     label: flags.label,
-    task: flags.task || process.env.AGC_TASK || undefined,
-    ...callerFields(),
+    task: flags.task || (flags.card == null ? process.env.AGC_TASK : undefined),
+    ...(flags.card == null ? { ...callerFields(), codexThreadId: process.env.CODEX_THREAD_ID } : { cardId: flags.card }),
   }
   const { data } = await request('POST', '/api/shots', body, 15000)
   console.log(

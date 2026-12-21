@@ -561,7 +561,7 @@ export function createApp(services: Services, opts: AppOptions): Hono {
     });
   });
   app.post('/api/cards/:id/review', async (c) => c.json(await cards.review(c.req.param('id'), await body(c))));
-  app.get('/api/cards/:id/reviews', async (c) => c.json(await cards.reviewState(c.req.param('id'))));
+  app.get('/api/cards/:id/reviews', async (c) => c.json(await cards.reviewState(c.req.param('id'), c.req.query('scope') === 'project')));
   app.post('/api/cards/:id/reviews/question', async (c) => c.json(await cards.reviewQuestion(c.req.param('id'), await body(c))));
   app.post('/api/cards/:id/reviews/rounds/:n/close', (c) => c.json({ round: cards.reviewCloseRound(c.req.param('id'), threadId(c.req.param('n'))) }));
   app.post('/api/cards/:id/reviews/threads/:tid/reply', async (c) => c.json(await cards.reviewUserReply(c.req.param('id'), threadId(c.req.param('tid')), await body(c))));

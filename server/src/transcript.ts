@@ -256,6 +256,8 @@ export interface TouchedFile {
 
 const TOUCH_TOOLS: Record<string, boolean> = { Edit: true, Write: true, MultiEdit: true, NotebookEdit: true, Read: false };
 
+const touchCache = new Map<string, { ino: number; size: number; mtimeMs: number; offset: number; complete: Map<string, TouchedFile>; files: TouchedFile[] }>();
+
 /** Absolute files the agent wrote or read with its file tools, the last touch of each, the newest first. */
 export async function touchedFiles(path: string | null | undefined, maxScan = MAX_SCAN): Promise<TouchedFile[]> {
   if (!path) return [];
@@ -265,7 +267,7 @@ export async function touchedFiles(path: string | null | undefined, maxScan = MA
   } catch {
     return [];
   }
-  const seen = new Map<string, TouchedFile>();
+  let seen: Map<string, TouchedFile>;
   const take = (raw: string) => {
     if (!raw.includes('"tool_use"') || (!raw.includes('"file_path"') && !raw.includes('"notebook_path"'))) return;
     let line: { type?: string; isSidechain?: boolean; timestamp?: string; message?: { content?: unknown } };
@@ -286,25 +288,52 @@ export async function touchedFiles(path: string | null | undefined, maxScan = MA
     }
   };
   try {
-    let pos = 0;
-    let carry: Buffer = Buffer.alloc(0);
-    while (pos < maxScan) {
-      const buf = Buffer.alloc(CHUNK);
-      const { bytesRead } = await handle.read(buf, 0, CHUNK, pos);
-      if (!bytesRead) break;
-      pos += bytesRead;
-      const data = carry.length ? Buffer.concat([carry, buf.subarray(0, bytesRead)]) : buf.subarray(0, bytesRead);
-      let start = 0;
-      for (let i = 0; i < data.length; i++) {
-        if (data[i] !== 10) continue;
-        take(data.subarray(start, i).toString('utf8'));
-        start = i + 1;
-      }
-      carry = Buffer.from(data.subarray(start));
+    const { ino, size, mtimeMs } = await handle.stat();
+    const cached = maxScan === Infinity ? touchCache.get(path) : undefined;
+    if (cached && cached.ino === ino && cached.size === size && cached.mtimeMs === mtimeMs) {
+      touchCache.delete(path);
+      touchCache.set(path, cached);
+      return cached.files.map((file) => ({ ...file }));
     }
-    if (carry.length) take(carry.toString('utf8'));
+    const previous = cached && cached.ino === ino && cached.size < size ? cached : null;
+    seen = new Map(previous?.complete);
+    let pos = previous?.offset ?? 0;
+    let offset = pos;
+    let carry: Buffer[] = [];
+    const end = Math.min(maxScan, size);
+    while (pos < end) {
+      const buf = Buffer.alloc(Math.min(CHUNK, end - pos));
+      const { bytesRead } = await handle.read(buf, 0, buf.length, pos);
+      if (!bytesRead) break;
+      const data = buf.subarray(0, bytesRead);
+      let start = 0;
+      for (let i = data.indexOf(10); i >= 0; i = data.indexOf(10, start)) {
+        if (pos + i - offset <= MAX_SCAN) {
+          const line = data.subarray(start, i);
+          take((carry.length ? Buffer.concat([...carry, line]) : line).toString('utf8'));
+        }
+        carry = [];
+        start = i + 1;
+        offset = pos + start;
+      }
+      pos += bytesRead;
+      if (pos - offset > MAX_SCAN) carry = [];
+      else if (start < bytesRead) carry.push(data.subarray(start));
+    }
+    const complete = seen;
+    if (carry.length) {
+      seen = new Map(complete);
+      take(Buffer.concat(carry).toString('utf8'));
+    }
+    const files = [...seen.values()].reverse();
+    if (maxScan === Infinity && pos === size) {
+      touchCache.delete(path);
+      if (touchCache.size >= 32) touchCache.delete(touchCache.keys().next().value!);
+      touchCache.set(path, { ino, size, mtimeMs, offset, complete, files });
+      return files.map((file) => ({ ...file }));
+    }
+    return files;
   } finally {
     await handle.close();
   }
-  return [...seen.values()].reverse();
 }

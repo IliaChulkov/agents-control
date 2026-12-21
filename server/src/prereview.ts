@@ -100,6 +100,10 @@ function toItem(c: Record<string, unknown>, byPath: Map<string, DiffFile>, id: s
 
 export function scopeArgs(t: DiffTarget): string[] {
   if (t.scope === 'commits' && t.newRev) return ['--range', t.against, t.newRev];
+  if (t.scope === 'project') {
+    if (!t.paths?.length) throw badRequest('no project files selected');
+    return ['--raw', ...t.paths.flatMap((path) => ['--path', path])];
+  }
   if (t.scope === 'branch') return ['--range', t.against];
   return ['--raw'];
 }

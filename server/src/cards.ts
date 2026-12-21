@@ -1,6 +1,6 @@
 import { skillPrefix } from '../../shared/slash.js';
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import type { AgentQuestion, BoardGit, Card, CardChild, CardDetail, CardDiff, DiffCommits, ReviewSent, ReviewState, ReviewThread, CardLastMessage, CardMessageKind, CardTask, OpenResult, RemoteControlResult, SentMessage, Stage, VoteSummary } from '../../shared/types.js';
 import { answerKeys, answerSummary, parseAnswers } from './answers.js';
 import type { ChildAsks } from './childask.js';
@@ -9,7 +9,7 @@ import type { Terminals } from './terminals.js';
 import type { Artifacts } from './artifacts.js';
 import type { Bus } from './bus.js';
 import type { Dialogs } from './dialogs.js';
-import { cardDiff, diffCommits, fenceOf, locate, parseReview, reviewPrompt, type DiffOpts, type DiffTarget } from './diff.js';
+import { cardDiff, diffCommits, fenceOf, hasChanges, locate, parseReview, reviewPrompt, type DiffOpts, type DiffTarget } from './diff.js';
 import { cardFile, type FileBlob, type FileQuery } from './diffFile.js';
 import { pipelineView, type Pipeline } from './pipeline.js';
 import type { DB } from './db.js';
@@ -981,14 +981,48 @@ export class Cards {
     return branch && branch !== target ? target : target ? (board?.base ?? null) : null;
   }
 
+  private async projectEdits(row: CardRow) {
+    const repo = row.project_path;
+    if (!repo || !row.cwd || !row.transcript_path || row.cwd === repo) return null;
+    const top = gitTop(row.cwd);
+    if (!top || top === repo || gitCommonDir(top) !== join(repo, '.git')) return null;
+    const files = await touchedFiles(row.transcript_path, Infinity).catch(() => []);
+    const paths = files.flatMap(({ file, edited }) => {
+      if (!edited || file.startsWith(top + '/') || !file.startsWith(repo + '/') || resolve(file) !== file || file.includes('\0')) return [];
+      const path = relative(repo, file);
+      return path && path !== '.git' && !path.startsWith('.git/') ? [path] : [];
+    });
+    return paths.length ? { repo, paths } : null;
+  }
+
+  private async projectTarget(row: CardRow, paths: (string | null | undefined)[] = []): Promise<DiffTarget> {
+    const edits = await this.projectEdits(row);
+    if (!edits || paths.some((p) => p != null && !edits.paths.includes(p))) throw notFound('file not edited by this session in the main checkout');
+    const target = await locate(this.git, edits.repo, { scope: 'work' });
+    return { ...target, scope: 'project', paths: edits.paths };
+  }
+
   async diff(id: string, q: Pick<DiffOpts, 'scope' | 'from' | 'to'> & { since?: string | null }): Promise<CardDiff> {
     const row = this.requireRow(id, true);
     const cwd = this.cardCwd(row);
-    const round = q.since != null && q.since !== '' ? Number(q.since) : null;
-    if (round != null && (!Number.isInteger(round) || round < 1)) throw badRequest('since must be a review round number');
-    const since = round != null ? this.reviews.sinceRev(id, round) : null;
-    const diff = await cardDiff(this.git, cwd, { ...q, base: await this.diffBase(id, row, cwd), since });
-    return round != null ? { ...diff, since: round } : diff;
+    const round = this.sinceRound(q.since);
+    const project = q.scope === 'project';
+    const since = round != null ? this.reviews.sinceRev(id, round, project) : null;
+    const base = await this.diffBase(id, row, cwd);
+    const local = project ? null : await cardDiff(this.git, cwd, { ...q, base, since });
+    if (local && round != null) return { ...local, since: round };
+    const edits = await this.projectEdits(row);
+    if (!edits) {
+      if (local) return local;
+      throw notFound('no project edits for this session');
+    }
+    if (local && (q.scope || local.files.length)) {
+      return (await hasChanges(this.git, edits.repo, edits.paths)) ? { ...local, scopes: [...local.scopes, 'project'] } : local;
+    }
+    const other = await cardDiff(this.git, edits.repo, { scope: 'work', paths: edits.paths, since });
+    if (local && !other.files.length) return local;
+    const scopes = local?.scopes ?? (await locate(this.git, cwd, { ...q, scope: 'work', base })).scopes;
+    return { ...other, scope: 'project', scopes: [...scopes, 'project'], ...(round != null ? { since: round } : {}) };
   }
 
   async diffCommits(id: string): Promise<DiffCommits> {
@@ -999,6 +1033,12 @@ export class Cards {
 
   async diffTarget(id: string, q: Pick<DiffOpts, 'scope' | 'from' | 'to'>): Promise<DiffTarget> {
     const row = this.requireRow(id, true);
+    if (q.scope === 'project') {
+      const target = await this.projectTarget(row);
+      const diff = await cardDiff(this.git, target.cwd, { scope: 'work', paths: target.paths });
+      if (!diff.files.length) throw conflict('no changes in the main checkout');
+      return { ...target, paths: diff.files.map((f) => f.path) };
+    }
     const cwd = this.cardCwd(row);
     return locate(this.git, cwd, { ...q, base: await this.diffBase(id, row, cwd) });
   }
@@ -1011,14 +1051,16 @@ export class Cards {
   }
 
   private withSince(id: string, target: DiffTarget, round: number | null): DiffTarget {
-    return round == null ? target : { ...target, scope: 'work', against: this.reviews.sinceRev(id, round), newRev: null, range: null };
+    return round == null ? target : { ...target, scope: target.paths ? 'project' : 'work', against: this.reviews.sinceRev(id, round, !!target.paths), newRev: null, range: null };
   }
 
   async diffFile(id: string, q: FileQuery): Promise<FileBlob> {
     const row = this.requireRow(id, true);
     const cwd = this.cardCwd(row);
     const round = this.sinceRound(q.since);
-    const target = await locate(this.git, cwd, round != null ? { base: await this.diffBase(id, row, cwd) } : { scope: q.scope ?? null, from: q.from ?? null, to: q.to ?? null, base: await this.diffBase(id, row, cwd) });
+    const target = q.scope === 'project'
+      ? await this.projectTarget(row, [q.path, q.oldPath])
+      : await locate(this.git, cwd, { base: await this.diffBase(id, row, cwd), ...(round == null ? { scope: q.scope, from: q.from, to: q.to } : {}) });
     return cardFile(this.git, this.blob, this.withSince(id, target, round), q);
   }
 
@@ -1032,10 +1074,11 @@ export class Cards {
     };
   }
 
-  private async reviewTarget(id: string, row: CardRow, body: unknown): Promise<DiffTarget | null> {
+  private async reviewTarget(id: string, row: CardRow, body: unknown, paths: string[]): Promise<DiffTarget | null> {
+    const b = isObject(body) ? body : {};
+    if (b.scope === 'project') return this.withSince(id, await this.projectTarget(row, paths), this.sinceRound(b.since));
     const dir = row.cwd || row.project_path;
     if (!dir || !existsSync(dir)) return null;
-    const b = isObject(body) ? body : {};
     const range = isObject(b.range) ? b.range : {};
     const str = (v: unknown) => (typeof v === 'string' && v ? v : null);
     const base = await this.diffBase(id, row, dir).catch(() => null);
@@ -1060,19 +1103,23 @@ export class Cards {
     const text = reviewPrompt(body);
     const { comments, note } = parseReview(body);
     if (!this.sessions.canMessage(row)) throw conflict('card is not reachable in agterm');
-    const target = comments.length ? await this.reviewTarget(id, row, body) : null;
-    const prepared = comments.length ? await this.reviews.prepare(row.id, target?.cwd ?? null, comments, target ? this.filesOf(target) : null) : null;
-    const sent = await this.sessions.deliver(row, text);
+    const target = comments.length || (isObject(body) && body.scope === 'project') ? await this.reviewTarget(id, row, body, comments.map((c) => c.path)) : null;
+    const prepared = comments.length ? await this.reviews.prepare(row.id, target?.cwd ?? null, comments, target ? this.filesOf(target) : null, target?.paths) : null;
+    const sent = await this.sessions.deliver(row, this.reviewMessage(row, text, !!target?.paths));
     const round = prepared && sent.delivered ? await this.reviews.commit(prepared, note) : null;
     this.sessions.broadcast(id);
     return round != null ? { ...sent, round } : sent;
   }
 
-  async reviewState(id: string): Promise<ReviewState> {
+  private reviewMessage(row: CardRow, text: string, project: boolean): string {
+    return project && row.project_path ? t('Рабочая папка для этого диффа: {dir}', { dir: row.project_path }) + '\n\n' + text : text;
+  }
+
+  async reviewState(id: string, project = false): Promise<ReviewState> {
     const row = this.requireRow(id, true);
-    const top = row.cwd && existsSync(row.cwd) ? await this.worktreeRoot(row) : null;
+    const top = project ? row.project_path : row.cwd && existsSync(row.cwd) ? await this.worktreeRoot(row) : null;
     const files = top ? this.filesOf({ cwd: top, against: 'HEAD', newRev: null }) : null;
-    return this.reviews.state(row.id, files ? (path) => files.side('new', path) : null);
+    return this.reviews.state(row.id, files ? (path) => files.side('new', path) : null, project);
   }
 
   async reviewQuestion(id: string, body: unknown): Promise<ReviewSent> {
@@ -1081,11 +1128,11 @@ export class Cards {
     if (!this.sessions.canMessage(row)) throw conflict('card is not reachable in agterm');
     const n = this.reviews.nextQuestion(row.id);
     const ref = `q${n}`;
-    const target = await this.reviewTarget(id, row, body);
+    const target = await this.reviewTarget(id, row, body, [q.path]);
     const file = target ? await this.filesOf(target).side('new', q.path) : null;
     const snapshot = file ? takeSnapshot(file, q.from, q.to) : { start: q.from, before: [], lines: newLinesOf(q.code), after: [], eof: false };
-    const sent = await this.sessions.deliver(row, questionPrompt(ref, q, fenceOf(q.code)));
-    const thread = sent.delivered ? await this.reviews.addQuestion(row.id, q, snapshot, n) : undefined;
+    const sent = await this.sessions.deliver(row, this.reviewMessage(row, questionPrompt(ref, q, fenceOf(q.code)), !!target?.paths));
+    const thread = sent.delivered ? await this.reviews.addQuestion(row.id, q, snapshot, n, Date.now(), !!target?.paths) : undefined;
     this.sessions.broadcast(id);
     return thread ? { ...sent, thread } : sent;
   }
@@ -1095,7 +1142,7 @@ export class Cards {
     const text = replyText(body);
     const t = this.reviews.rawThread(row.id, threadId);
     if (!this.sessions.canMessage(row)) throw conflict('card is not reachable in agterm');
-    const sent = await this.sessions.deliver(row, userReplyPrompt(t, t.round, this.reviews.latestRound(row.id), text));
+    const sent = await this.sessions.deliver(row, this.reviewMessage(row, userReplyPrompt(t, t.round, this.reviews.latestRound(row.id), text), !!t.project_checkout));
     const thread = sent.delivered ? this.reviews.addReply(row.id, threadId, 'user', text) : undefined;
     this.sessions.broadcast(id);
     return thread ? { ...sent, thread } : sent;

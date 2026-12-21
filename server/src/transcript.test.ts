@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -71,6 +71,30 @@ describe('transcript', () => {
 describe('touchedFiles', () => {
   const use = (ts: string, name: string, input: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
     JSON.stringify({ type: 'assistant', timestamp: ts, ...extra, message: { role: 'assistant', content: [{ type: 'text', text: 'x' }, { type: 'tool_use', name, input }] } });
+
+  it('tracks appended edits across partial lines and invalidates cached files on truncation', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'agc-touches-'));
+    const path = join(dir, 'session.jsonl');
+    const first = use('', 'Read', { file_path: '/a' });
+    const next = use('', 'Edit', { file_path: '/a' });
+    try {
+      writeFileSync(path, first + '\n' + next.slice(0, 20));
+      expect(await touchedFiles(path, Infinity)).toEqual([{ file: '/a', at: 0, edited: false }]);
+      const cached = await touchedFiles(path, Infinity);
+      cached[0].file = '/unrelated';
+      cached.length = 0;
+      expect(await touchedFiles(path, Infinity)).toEqual([{ file: '/a', at: 0, edited: false }]);
+      appendFileSync(path, next.slice(20));
+      expect(await touchedFiles(path, Infinity)).toEqual([{ file: '/a', at: 0, edited: true }]);
+      appendFileSync(path, '\n' + use('', 'Write', { file_path: '/b' }) + '\n');
+      expect((await touchedFiles(path, Infinity)).map((f) => f.file)).toEqual(['/b', '/a']);
+      expect(await touchedFiles(path, Buffer.byteLength(first))).toEqual([{ file: '/a', at: 0, edited: false }]);
+      writeFileSync(path, first);
+      expect(await touchedFiles(path, Infinity)).toEqual([{ file: '/a', at: 0, edited: false }]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 
   it('lists files of the file tools, the latest touch first, edited if any touch edited', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'agc-touch-'));

@@ -127,7 +127,7 @@ export const api = {
   },
   diffCommits: (id: string) => req<DiffCommits>(`/cards/${enc(id)}/commits`),
   review: (id: string, body: ReviewRequest) => post<ReviewSent>(`/cards/${enc(id)}/review`, body),
-  reviews: (id: string) => req<ReviewState>(`/cards/${enc(id)}/reviews`),
+  reviews: (id: string, project = false) => req<ReviewState>(`/cards/${enc(id)}/reviews${project ? '?scope=project' : ''}`),
   reviewQuestion: (id: string, body: ReviewQuestionRequest) => post<ReviewSent>(`/cards/${enc(id)}/reviews/question`, body),
   reviewReply: (id: string, thread: number, text: string) => post<ReviewSent>(`/cards/${enc(id)}/reviews/threads/${thread}/reply`, { text }),
   reviewClose: (id: string, thread: number, closed = true) => post<ReviewThread>(`/cards/${enc(id)}/reviews/threads/${thread}/close`, { closed }),

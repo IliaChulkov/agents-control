@@ -39,6 +39,7 @@ interface RoundRow {
 }
 
 interface ThreadRow {
+  project_checkout: number;
   id: number;
   card_id: string;
   round_id: number | null;
@@ -192,6 +193,7 @@ export function refName(cardId: string, n: number): string {
 }
 
 export interface PreparedRound {
+  project: boolean;
   cardId: string;
   top: string | null;
   n: number;
@@ -230,12 +232,12 @@ export class Reviews {
     return this.issue(`${cardId}\nquestion`, (this.db.prepare(`SELECT MAX(n) AS n FROM review_threads WHERE card_id = ? AND kind = 'question'`).get(cardId) as { n: number | null }).n);
   }
 
-  async prepare(cardId: string, top: string | null, comments: ReviewComment[], files: SnapshotFiles | null): Promise<PreparedRound> {
+  async prepare(cardId: string, top: string | null, comments: ReviewComment[], files: SnapshotFiles | null, paths?: string[]): Promise<PreparedRound> {
     const n = this.nextRound(cardId);
     const snapshots = await Promise.all(comments.map((c) => (files ? snapshotOf(c, files).catch(() => null) : null)));
     let rev: string | null = null;
     if (top) {
-      const tree = await snapshotTree(this.git, top).catch(() => null);
+      const tree = await snapshotTree(this.git, top, paths).catch(() => null);
       if (tree) {
         const head = await this.git(['rev-parse', '--verify', '--quiet', 'HEAD'], top);
         const parent = head.code === 0 && head.stdout.trim() ? ['-p', head.stdout.trim()] : [];
@@ -243,7 +245,7 @@ export class Reviews {
         if (commit.code === 0 && /^[0-9a-f]{40,64}$/.test(commit.stdout.trim())) rev = commit.stdout.trim();
       }
     }
-    return { cardId, top, n, rev, comments, snapshots };
+    return { cardId, top, n, rev, comments, snapshots, project: !!paths };
   }
 
   async commit(p: PreparedRound, note: string, now = Date.now()): Promise<number> {
@@ -253,11 +255,11 @@ export class Reviews {
       if (r.code !== 0) p.rev = null;
     }
     this.db.transaction(() => {
-      const id = Number(this.db.prepare('INSERT INTO review_rounds (card_id, n, note, rev, created_at) VALUES (?, ?, ?, ?, ?)').run(p.cardId, n, note || null, p.rev, now).lastInsertRowid);
+      const id = Number(this.db.prepare('INSERT INTO review_rounds (card_id, n, note, rev, created_at, project_checkout) VALUES (?, ?, ?, ?, ?, ?)').run(p.cardId, n, note || null, p.rev, now, Number(p.project)).lastInsertRowid);
       const ins = this.db.prepare(
-        `INSERT INTO review_threads (card_id, round_id, kind, n, path, line, from_line, side, code, suggestion, text, snapshot, created_at) VALUES (?, ?, 'comment', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO review_threads (card_id, round_id, kind, n, path, line, from_line, side, code, suggestion, text, snapshot, created_at, project_checkout) VALUES (?, ?, 'comment', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       );
-      p.comments.forEach((c, i) => ins.run(p.cardId, id, i + 1, c.path, c.line, c.from ?? null, c.side, c.code ?? null, c.suggestion ?? null, c.text, p.snapshots[i] ? JSON.stringify(p.snapshots[i]) : null, now));
+      p.comments.forEach((c, i) => ins.run(p.cardId, id, i + 1, c.path, c.line, c.from ?? null, c.side, c.code ?? null, c.suggestion ?? null, c.text, p.snapshots[i] ? JSON.stringify(p.snapshots[i]) : null, now, Number(p.project)));
     })();
     await this.prune(p.cardId, p.top);
     return n;
@@ -274,18 +276,18 @@ export class Reviews {
       .run(cardId, cardId, REVIEW_QUESTIONS_KEEP);
   }
 
-  async addQuestion(cardId: string, q: QuestionInput, snapshot: Snapshot | null, n: number, now = Date.now()): Promise<ReviewThread> {
+  async addQuestion(cardId: string, q: QuestionInput, snapshot: Snapshot | null, n: number, now = Date.now(), project = false): Promise<ReviewThread> {
     const id = Number(
       this.db
-        .prepare(`INSERT INTO review_threads (card_id, round_id, kind, n, path, line, from_line, side, code, text, snapshot, created_at) VALUES (?, NULL, 'question', ?, ?, ?, ?, 'new', ?, ?, ?, ?)`)
-        .run(cardId, n, q.path, q.to, q.from < q.to ? q.from : null, q.code, q.text, snapshot ? JSON.stringify(snapshot) : null, now).lastInsertRowid,
+        .prepare(`INSERT INTO review_threads (card_id, round_id, kind, n, path, line, from_line, side, code, text, snapshot, created_at, project_checkout) VALUES (?, NULL, 'question', ?, ?, ?, ?, 'new', ?, ?, ?, ?, ?)`)
+        .run(cardId, n, q.path, q.to, q.from < q.to ? q.from : null, q.code, q.text, snapshot ? JSON.stringify(snapshot) : null, now, Number(project)).lastInsertRowid,
     );
     await this.prune(cardId, null);
     return this.thread(cardId, id);
   }
 
-  sinceRev(cardId: string, n: number): string {
-    const r = this.db.prepare('SELECT rev FROM review_rounds WHERE card_id = ? AND n = ?').get(cardId, n) as { rev: string | null } | undefined;
+  sinceRev(cardId: string, n: number, project = false): string {
+    const r = this.db.prepare('SELECT rev FROM review_rounds WHERE card_id = ? AND n = ? AND project_checkout = ?').get(cardId, n, Number(project)) as { rev: string | null } | undefined;
     if (!r) throw notFound(`no review round ${n}`);
     if (!r.rev) throw badRequest(`review round ${n} has no snapshot of the working folder`);
     return r.rev;
@@ -349,9 +351,9 @@ export class Reviews {
     return this.toThread(r, this.roundOf(r), this.replies([id]).get(id) ?? [], undefined);
   }
 
-  async state(cardId: string, read: ((path: string) => Promise<FileLines>) | null): Promise<ReviewState> {
-    const rounds = this.db.prepare('SELECT * FROM review_rounds WHERE card_id = ? ORDER BY n DESC').all(cardId) as RoundRow[];
-    const threads = this.db.prepare('SELECT * FROM review_threads WHERE card_id = ? ORDER BY round_id, n').all(cardId) as ThreadRow[];
+  async state(cardId: string, read: ((path: string) => Promise<FileLines>) | null, project = false): Promise<ReviewState> {
+    const rounds = this.db.prepare('SELECT * FROM review_rounds WHERE card_id = ? AND project_checkout = ? ORDER BY n DESC').all(cardId, Number(project)) as RoundRow[];
+    const threads = this.db.prepare('SELECT * FROM review_threads WHERE card_id = ? AND project_checkout = ? ORDER BY round_id, n').all(cardId, Number(project)) as ThreadRow[];
     const replies = this.replies(threads.map((t) => t.id));
     const files = new Map<string, Promise<FileLines>>();
     const fileOf = (path: string): Promise<FileLines> => {

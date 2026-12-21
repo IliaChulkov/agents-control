@@ -90,6 +90,7 @@ export const EN: Record<string, string> = {
   // diff.ts, reviews.ts: review messages typed into the agent session
   'Ответить на замечание, например на спорное: `agc review reply <номер> "<текст>"`. Ответ появится в диффе у строки.':
     'To reply to a comment, for example a disputed one: `agc review reply <number> "<text>"`. The reply appears in the diff next to the line.',
+  'Рабочая папка для этого диффа: {dir}': 'Working directory for this diff: {dir}',
   'Замечания по диффу, всего {n}. По каждому: исправь код или ответь, почему не согласен.': 'Diff review comments, {n} in total. For each one: fix the code or reply why you disagree.',
   'Замечание по диффу. Исправь код или ответь, почему не согласен.': 'A diff review comment. Fix the code or reply why you disagree.',
   'Общее: {note}': 'General: {note}',

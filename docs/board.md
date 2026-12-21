@@ -73,6 +73,7 @@ The "Diff" button on a card (`i`) opens `/cards/:id/diff`: the changes in the se
 
 - "Whole branch" shows the branch commits and the working folder against the base. The base is the base branch of the task board, else `origin/HEAD`, else `main`, else `master`. For a subtask in its own branch the base is the target branch of the board.
 - "Uncommitted" shows only the working folder against `HEAD`.
+- "Main checkout" shows uncommitted changes to files the agent edited there according to the session transcript. If the session runs in a linked worktree and its default diff is empty, this view opens automatically when those files have changes. Use "Session checkout" to switch back.
 - New files that are not in git are shown too.
 - A click on a line opens a comment field. "comment on the file" in the file header applies to the whole file.
 - The "Send to the agent" button (`⌘Enter`) sends all comments in one message: path, line number, the line itself and the text.
@@ -90,7 +91,7 @@ The diff keeps the review as rounds, like a pull request.
 - A question about a hunk. You can ask the agent about a hunk without a round, the default text is "Why this change?". The question gets the number `q1`, `q2`.., and the agent answers with `agc review reply q1 "<text>"`.
 - A suggested change. In a comment you can insert the code of the line and edit it: the agent gets the exact replacement.
 - Reviewer drafts. "Call a reviewer" starts a separate read-only agent in its own agterm tab (the same reviewer as `/ag-review --claude`; what it may run: [SECURITY.md](../SECURITY.md#reviewer-and-tester)). The button shows "Reviewer is working…" while it runs. Its comments appear as drafts next to the lines, with the level HIGH, MEDIUM or LOW. For each draft choose "accept", "edit" or "discard", or use "Accept all" and "Discard all". An accepted draft becomes your ordinary comment and goes to the agent with "Send to the agent". A new run replaces the drafts you have not handled.
-- The "Approve ▾" menu works when you have no unsent comments. "ok, commit": the agent commits the changes. "ok, commit and push": the agent commits and pushes the branch. The item is sent to the agent as a message.
+- The "Approve ▾" menu works when you have no unsent comments. "ok, commit": the agent commits the changes. "ok, commit and push": the agent commits and pushes the branch. The item is sent to the agent as a message. In the main checkout, approval asks the agent to commit its own edits in the listed files without pushing. When viewing changes since a review round, open the full main checkout diff before approving it.
 
 ## Column auto-check
 

@@ -201,7 +201,7 @@ const dict: Record<string, string> = {
   'Открыть строку с курсором в редакторе': 'Open the line under the cursor in the editor',
   'Следующий и предыдущий файл': 'Next and previous file',
   'Обновить дифф': 'Refresh the diff',
-  'Вся ветка или только незакоммиченное': 'Whole branch or uncommitted changes only',
+  'Переключить дифф между веткой, папкой сессии и основной папкой': 'Cycle through the branch, session checkout and main checkout diffs',
   'Отправить замечания агенту': 'Send the comments to the agent',
   'Назад в карточку': 'Back to the card',
 

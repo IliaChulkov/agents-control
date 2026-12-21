@@ -30,13 +30,27 @@ import { showToast } from '../toast.ts';
 
 const COLLAPSE_LINES = 400;
 
-const SCOPE_LABEL: Record<'branch' | 'work', string> = { branch: t('Вся ветка'), work: t('Не закоммичено') };
+const SCOPE_LABEL: Record<Exclude<DiffScope, 'commits'>, string> = { project: t('Основная папка'), branch: t('Вся ветка'), work: t('Не закоммичено') };
+
+function diffFailure(error: unknown): { message: string; missing?: 'card' | 'project' } {
+  if (!(error instanceof ApiError)) return { message: t('Не удалось загрузить дифф') };
+  if (error.status === 404) {
+    if (error.message.startsWith('no review round ')) return { message: t('Раунд ревью недоступен для этой папки') };
+    if (error.message === 'no project edits for this session') return { message: t('Дифф основной папки недоступен для этой сессии'), missing: 'project' };
+    return { message: t('Карточки нет'), missing: 'card' };
+  }
+  if (error.status === 409) {
+    return { message: error.message.startsWith('git diff failed') ? t('Дифф не показать: он слишком большой или git не ответил вовремя') : t('Дифф не показать: папки сессии нет или это не git-репозиторий') };
+  }
+  return { message: error.message };
+}
 
 export function DiffView() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const wanted = params.get('scope') === 'work' ? 'work' : params.get('scope') === 'branch' ? 'branch' : params.get('scope') === 'commits' ? 'commits' : null;
+  const scopeParam = params.get('scope');
+  const wanted = scopeParam === 'work' || scopeParam === 'branch' || scopeParam === 'commits' || scopeParam === 'project' ? scopeParam : null;
   const wantedRange = useMemo(() => (wanted === 'commits' ? readRange(params) : null), [wanted, params]);
   const rangeKey = wantedRange ? `${wantedRange.from}..${wantedRange.to}` : '';
   const sinceRaw = Number(params.get('since'));
@@ -47,7 +61,8 @@ export function DiffView() {
   const inFeed = cards[id] != null;
   const [diff, setDiff] = useState<CardDiff | null>(null);
   const [commits, setCommits] = useState<DiffCommits | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ReturnType<typeof diffFailure> | null>(null);
+  const autoProject = useRef<{ id: string; tick: number } | null>(null);
   const [loading, setLoading] = useState(false);
   const [tick, setTick] = useState(0);
   const [draft, setDraft] = useState<Draft>(() => readDraft(id));
@@ -72,19 +87,27 @@ export function DiffView() {
   const pre = usePrereview(id);
   const [botSeed, setBotSeed] = useState<PrereviewItem | null>(null);
 
-  useEffect(() => {
-    setDraft(readDraft(id));
-    setEditing(null);
-    setFolds({});
-    setViewed(readViewed(id));
-    setQuery('');
+  const project = diff?.scope === 'project';
+  const storageId = project ? `${id}:project` : id;
+  const scopes = diff?.scopes.filter((s): s is Exclude<DiffScope, 'commits'> => s !== 'commits') ?? [];
+
+  useLayoutEffect(() => {
     setDiff(null);
     setCommits(null);
+  }, [id]);
+
+  useLayoutEffect(() => {
+    setDraft(readDraft(storageId));
+    setEditing(null);
+    setFolds({});
+    setViewed(readViewed(storageId));
+    setQuery('');
+    setBotSeed(null);
     setReviews(null);
     setPicked(null);
     cursorRef.current = null;
     selRef.current = null;
-  }, [id]);
+  }, [storageId]);
 
   useEffect(() => {
     const bar = barRef.current;
@@ -98,28 +121,31 @@ export function DiffView() {
 
   useEffect(() => {
     if (!id) return;
+    const pinned = autoProject.current;
+    autoProject.current = null;
+    if (wanted === 'project' && since == null && pinned?.id === id && pinned.tick === tick) {
+      setLoading(false);
+      return;
+    }
     let dead = false;
     setLoading(true);
     api
       .diff(id, wanted, wantedRange, since)
       .then((d) => {
         if (dead) return;
+        if (!wanted && d.scope === 'project') {
+          autoProject.current = { id, tick };
+          const next = new URLSearchParams(params);
+          next.set('scope', 'project');
+          setParams(next, { replace: true });
+        }
         setDiff(d);
         setError(null);
       })
       .catch((e) => {
         if (dead) return;
-        setError(
-          e instanceof ApiError && e.status === 404
-            ? t('Карточки нет')
-            : e instanceof ApiError && e.status === 409
-              ? e.message.startsWith('git diff failed')
-                ? t('Дифф не показать: он слишком большой или git не ответил вовремя')
-                : t('Дифф не показать: папки сессии нет или это не git-репозиторий')
-              : e instanceof ApiError
-                ? e.message
-                : t('Не удалось загрузить дифф'),
-        );
+        if (e instanceof ApiError && e.status === 404) setDiff(null);
+        setError(diffFailure(e));
       })
       .finally(() => !dead && setLoading(false));
     return () => {
@@ -130,14 +156,14 @@ export function DiffView() {
   const loadReviews = useCallback(() => {
     if (!id) return () => undefined;
     let dead = false;
-    api.reviews(id).then(
+    api.reviews(id, project).then(
       (r) => !dead && setReviews(r),
       () => undefined,
     );
     return () => {
       dead = true;
     };
-  }, [id]);
+  }, [id, project]);
   useEffect(() => loadReviews(), [loadReviews, tick]);
 
   useEffect(() => {
@@ -189,9 +215,9 @@ export function DiffView() {
   const update = useCallback(
     (next: Draft) => {
       setDraft(next);
-      writeDraft(id, next);
+      writeDraft(storageId, next);
     },
-    [id],
+    [storageId],
   );
 
   const saveComment = (c: ReviewComment) => {
@@ -289,13 +315,13 @@ export function DiffView() {
     el?.scrollIntoView({ block: 'center' });
   };
 
-  const canSend = (total > 0 || draft.note.trim() !== '') && !!live?.canMessage && !sending;
+  const canSend = !!diff && !loading && !error && (total > 0 || draft.note.trim() !== '') && !!live?.canMessage && !sending;
 
   const send = async () => {
     if (!canSend) return;
     setSending(true);
     try {
-      const m = await api.review(id, { comments, ...(draft.note.trim() ? { note: draft.note.trim() } : {}), ...(diff && !diff.since ? { scope: diff.scope, ...(diff.range ? { range: diff.range } : {}) } : {}), ...(diff?.since ? { since: diff.since } : {}) });
+      const m = await api.review(id, { comments, ...(draft.note.trim() ? { note: draft.note.trim() } : {}), ...(diff ? { scope: diff.scope, ...(diff.range ? { range: diff.range } : {}) } : {}), ...(diff?.since ? { since: diff.since } : {}) });
       if (m.delivered) {
         update(EMPTY);
         showToast(t('Замечания отправлены агенту'));
@@ -309,13 +335,14 @@ export function DiffView() {
   };
 
   const emptyDraft = total === 0 && draft.note.trim() === '';
-  const canApprove = emptyDraft && !!live?.canMessage && !approving && !sending;
+  const canApprove = !!diff && !loading && !error && (!project || (!diff.since && diff.files.length > 0)) && emptyDraft && !!live?.canMessage && !approving && !sending;
 
   const approve = async (text: string) => {
     if (!canApprove) return;
     setApproving(true);
     try {
-      const m = await api.message(id, text);
+      const instruction = project ? t('В папке {dir} закоммить только свои изменения в файлах {files}. Не включай чужие правки. Не делай push.', { dir: diff.cwd, files: JSON.stringify(diff.files.flatMap((f) => f.oldPath ? [f.oldPath, f.path] : [f.path])) }) : text;
+      const m = await api.message(id, instruction);
       if (m.delivered) {
         showToast(t('Агенту отправлено: {text}', { text }));
         navigate(back);
@@ -328,7 +355,7 @@ export function DiffView() {
   };
 
   const openLine = (path: string, line: number | null) => {
-    api.openFile(id, path, line, 'worktree').then(
+    api.openFile(id, project ? `${diff.cwd}/${path}` : path, line, project ? undefined : 'worktree').then(
       (r) => r.opened || showToast(t('Не открылось: {error}', { error: r.error ?? path })),
       (e: unknown) => showToast(e instanceof Error ? e.message : t('Не удалось открыть файл')),
     );
@@ -352,6 +379,7 @@ export function DiffView() {
     if (n == null) next.delete('since');
     else {
       next.set('since', String(n));
+      if (project) next.set('scope', 'project');
       if (next.get('scope') === 'commits') next.set('scope', 'work');
       next.delete('from');
       next.delete('to');
@@ -405,7 +433,7 @@ export function DiffView() {
       onAsk: canMessage
         ? async (path, span, code, text) => {
             try {
-              const m = await api.reviewQuestion(id, { path, from: span.from, to: span.to, code, text, ...(diff && !diff.since ? { scope: diff.scope, ...(diff.range ? { range: diff.range } : {}) } : {}), ...(diff?.since ? { since: diff.since } : {}) });
+              const m = await api.reviewQuestion(id, { path, from: span.from, to: span.to, code, text, ...(diff ? { scope: diff.scope, ...(diff.range ? { range: diff.range } : {}) } : {}), ...(diff?.since ? { since: diff.since } : {}) });
               if (!m.delivered) {
                 showToast(m.error ? t('Не дошло: {error}', { error: m.error }) : t('Не дошло до вкладки'));
                 return false;
@@ -536,7 +564,7 @@ export function DiffView() {
     if (seen.has(f.path)) delete next[f.path];
     else next[f.path] = hashes.get(f.path) ?? '';
     setViewed(next);
-    writeViewed(id, next);
+    writeViewed(storageId, next);
     setFolds((s) => {
       const rest = { ...s };
       delete rest[f.path];
@@ -567,7 +595,7 @@ export function DiffView() {
       run: () => (isTyping(document.activeElement) ? blurActive() : selRef.current ? setSel(null) : navigate(back)),
     },
     { keys: 'r', run: () => setTick((n) => n + 1) },
-    { keys: 'b', run: () => diff && setScope(diff.scope === 'branch' ? 'work' : 'branch'), when: (diff?.scopes.length ?? 0) > 1 },
+    { keys: 'b', run: () => diff && setScope(scopes[(diff.scopes.indexOf(diff.scope) + 1) % scopes.length]), when: scopes.length > 1 },
     { keys: 'j', run: () => jump(1) },
     { keys: 'k', run: () => jump(-1) },
     { keys: 'v', run: markTop },
@@ -595,9 +623,9 @@ export function DiffView() {
         </Link>
         {diff && diff.scopes.length > 1 && (
           <div className="kb-chips" role="group" aria-label={t('Что показывать')}>
-            {diff.scopes.filter((s): s is 'branch' | 'work' => s !== 'commits').map((s) => (
-              <button key={s} type="button" className={diff.scope === s ? 'fchip is-on' : 'fchip'} aria-pressed={diff.scope === s} onClick={() => setScope(s)} title={s === 'branch' ? t('Коммиты ветки и рабочая папка против {base} (B)', { base: diff.base ?? t('базы') }) : t('Только то, что еще не закоммичено (B)')} data-testid={`diff-scope-${s}`}>
-                {SCOPE_LABEL[s]}
+            {scopes.map((s) => (
+              <button key={s} type="button" className={diff.scope === s ? 'fchip is-on' : 'fchip'} aria-pressed={diff.scope === s} onClick={() => setScope(s)} title={s === 'project' ? t('Только файлы, которые агент менял в основной папке проекта') : s === 'branch' ? t('Коммиты ветки и рабочая папка против {base} (B)', { base: diff.base ?? t('базы') }) : t('Только то, что еще не закоммичено (B)')} data-testid={`diff-scope-${s}`}>
+                {s === 'work' && scopes.includes('project') ? t('Папка сессии') : SCOPE_LABEL[s]}
               </button>
             ))}
             {commits && commits.commits.length > 0 && <CommitsMenu commits={commits.commits} truncated={commits.truncated} range={diff.range ?? wantedRange} active={diff.scope === 'commits'} onPick={(r) => setScope('commits', r)} />}
@@ -622,7 +650,7 @@ export function DiffView() {
           ))}
         </div>
         {diff && (
-          <span className="sub" data-testid="diff-stat" title={commitsLabel ?? undefined}>
+          <span className="sub" data-testid="diff-stat" title={commitsLabel ?? diff.cwd}>
             {diff.branch && <code>{diff.branch}</code>} {diff.scope === 'branch' && diff.base ? t('от {base}, ', { base: diff.base }) : ''}
             {commitsLabel ? `${commitsLabel}, ` : ''}
             {diff.since ? t('правки после раунда {n}, ', { n: diff.since }) : ''}
@@ -654,8 +682,14 @@ export function DiffView() {
             {botItems.length} {plural(botItems.length, 'черновик', 'черновика', 'черновиков')}
           </button>
         )}
-        {emptyDraft && (
+        {emptyDraft && project && diff.since && allFiles.length > 0 && (
+          <button type="button" className="btn btn-sm" disabled={loading} onClick={() => setSince(null)} data-testid="diff-approve-full">
+            {t('Весь дифф для одобрения')}
+          </button>
+        )}
+        {emptyDraft && !(project && diff.since) && (
           <ApproveMenu
+            allowPush={!project}
             disabled={!canApprove}
             sending={approving}
             title={live?.canMessage ? t('Нет замечаний. Сказать агенту, что дифф принят') : t('Сессия не открыта во вкладке agterm. Агенту не написать')}
@@ -695,11 +729,13 @@ export function DiffView() {
           {otherScope && (
             <>
               <span className="sub">
-                {otherScope.scope === 'commits'
-                  ? t('Черновики ревьюера ({n}) сделаны для других коммитов', { n: otherScope.items.length })
-                  : otherScope.scope === 'branch'
-                    ? t('Черновики ревьюера ({n}) сделаны для всей ветки', { n: otherScope.items.length })
-                    : t('Черновики ревьюера ({n}) сделаны для незакоммиченного', { n: otherScope.items.length })}
+                {otherScope.scope === 'project'
+                  ? t('Черновики ревьюера ({n}) сделаны для основной папки', { n: otherScope.items.length })
+                  : otherScope.scope === 'commits'
+                    ? t('Черновики ревьюера ({n}) сделаны для других коммитов', { n: otherScope.items.length })
+                    : otherScope.scope === 'branch'
+                      ? t('Черновики ревьюера ({n}) сделаны для всей ветки', { n: otherScope.items.length })
+                      : t('Черновики ревьюера ({n}) сделаны для незакоммиченного', { n: otherScope.items.length })}
               </span>
               {otherScope.scope && otherScope.scope !== 'commits' && (
                 <button type="button" className="btn btn-sm" onClick={() => setScope(otherScope.scope as DiffScope)} data-testid="diff-bot-scope">
@@ -726,15 +762,22 @@ export function DiffView() {
 
       {error && (
         <div className="empty empty-big">
-          {error}
-          {wanted === 'commits' && (
+          {error.message}
+          {error.missing === 'project' && (
+            <div>
+              <button type="button" className="btn btn-sm" onClick={() => setScope('work')} data-testid="diff-project-reset">
+                {t('Папка сессии')}
+              </button>
+            </div>
+          )}
+          {!error.missing && wanted === 'commits' && (
             <div>
               <button type="button" className="btn btn-sm" onClick={() => setScope('branch')} data-testid="diff-commits-reset">
                 {t('Показать всю ветку')}
               </button>
             </div>
           )}
-          {since != null && (
+          {!error.missing && since != null && (
             <div>
               <button type="button" className="btn btn-sm" onClick={() => setSince(null)} data-testid="diff-since-reset">
                 {t('Показать весь дифф')}
@@ -748,11 +791,13 @@ export function DiffView() {
         <div className="empty empty-big" data-testid="diff-empty">
           {diff.since
             ? t('После раунда {n} агент ничего не менял', { n: diff.since })
-            : diff.scope === 'work'
-              ? t('Изменений нет: все закоммичено')
-              : diff.scope === 'commits'
-                ? t('Изменений нет в этих коммитах')
-                : t('Изменений нет')}
+            : project
+              ? t('В основной папке нет незакоммиченных правок этой сессии')
+              : diff.scope === 'work'
+                ? t('В папке сессии нет незакоммиченных изменений')
+                : diff.scope === 'commits'
+                  ? t('Изменений нет в этих коммитах')
+                  : t('Изменений нет')}
           {diff.since != null && (
             <div>
               <button type="button" className="btn btn-sm" onClick={() => setSince(null)} data-testid="diff-since-reset">
@@ -838,7 +883,7 @@ export function DiffView() {
             {files.length === 0 && <div className="empty">{t('Все файлы скрыты как шум')}</div>}
             {files.map((f) => (
               <DiffFileView
-                key={f.path}
+                key={storageId + f.path}
                 cardId={id}
                 scope={diff.scope}
                 range={diff.range}

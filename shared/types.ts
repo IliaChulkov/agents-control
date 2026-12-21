@@ -652,7 +652,7 @@ export interface PullRequestRef {
   draft: boolean;
 }
 
-export type DiffScope = 'work' | 'branch' | 'commits';
+export type DiffScope = 'work' | 'branch' | 'commits' | 'project';
 
 export interface DiffLine {
   type: 'ctx' | 'add' | 'del';

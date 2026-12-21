@@ -149,7 +149,7 @@ Only with YouTrack.
 | O | Open the line under the cursor in the editor |
 | J K | Next and previous file |
 | R | Refresh the diff |
-| B | Whole branch or uncommitted changes only |
+| B | Cycle through the branch, session checkout and main checkout diffs |
 | ⌘Enter | Send the comments to the agent |
 | Esc | Back to the card |
 

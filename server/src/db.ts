@@ -392,6 +392,10 @@ export const MIGRATIONS: Migration[] = [
     id TEXT PRIMARY KEY,
     seen INTEGER NOT NULL DEFAULT 0
   )`,
+  (db) => {
+    addColumn(db, 'review_rounds', 'project_checkout', 'INTEGER NOT NULL DEFAULT 0');
+    addColumn(db, 'review_threads', 'project_checkout', 'INTEGER NOT NULL DEFAULT 0');
+  },
 ];
 
 function createReviewTables(db: DB): void {

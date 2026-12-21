@@ -134,6 +134,7 @@ async function baseRef(run: GitRunner, cwd: string, wanted: string | null): Prom
 }
 
 export interface DiffTarget {
+  paths?: string[];
   folder: string;
   cwd: string;
   branch: string | null;
@@ -185,6 +186,7 @@ function pickCommit(commits: DiffCommit[], raw: string | null | undefined, name:
 }
 
 export interface DiffOpts {
+  paths?: string[];
   scope?: string | null;
   base?: string | null;
   from?: string | null;
@@ -194,18 +196,39 @@ export interface DiffOpts {
 
 const OBJECT_ID = /^[0-9a-f]{40,64}$/;
 
-export async function snapshotTree(run: GitRunner, top: string): Promise<string | null> {
+function literalPaths(paths: string[]) {
+  if (!paths.length) throw badRequest('no project files selected');
+  return paths.map((path) => `:(top,literal)${path}`);
+}
+
+export async function hasChanges(run: GitRunner, cwd: string, paths: string[]): Promise<boolean> {
+  const specs = literalPaths(paths);
+  const allowed = new Set(paths);
+  const results = await Promise.all([
+    run(['diff', '--name-only', '--no-renames', '-z', 'HEAD', '--', ...specs], cwd),
+    run(['ls-files', '--others', '--exclude-standard', '-z', '--', ...specs], cwd),
+  ]);
+  return results.some((r) => r.code === 0 && r.stdout.split('\0').some((path) => allowed.has(path)));
+}
+
+export async function snapshotTree(run: GitRunner, top: string, paths?: string[]): Promise<string | null> {
   const gitIndex = await out(run, top, 'rev-parse', '--git-path', 'index');
   const tmp = join(tmpdir(), `agc-index-${process.pid}-${randomBytes(6).toString('hex')}`);
   const env = { GIT_INDEX_FILE: tmp };
   const clean = () => Promise.all([rm(tmp, { force: true }), rm(`${tmp}.lock`, { force: true })]);
   try {
-    for (const copy of [true, false]) {
+    for (const copy of paths ? [false] : [true, false]) {
       await clean();
       if (copy) {
         if (!gitIndex || !(await copyFile(resolve(top, gitIndex), tmp).then(() => true, () => false))) continue;
       } else if ((await out(run, top, 'rev-parse', '--verify', '--quiet', 'HEAD')) != null && (await run(['read-tree', 'HEAD'], top, env)).code !== 0) return null;
-      if ((await run(['add', '-A'], top, env)).code !== 0) continue;
+      if (paths) {
+        const names = await run(['ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', ...literalPaths(paths)], top, env);
+        if (names.code !== 0) return null;
+        const present = new Set(names.stdout.split('\0'));
+        const selected = paths.filter((p) => present.has(p));
+        if (selected.length && (await run(['--literal-pathspecs', 'add', '-A', '--', ...selected], top, env)).code !== 0) return null;
+      } else if ((await run(['add', '-A'], top, env)).code !== 0) continue;
       const tree = await run(['write-tree'], top, env);
       const sha = tree.stdout.trim();
       if (tree.code === 0 && OBJECT_ID.test(sha)) return sha;
@@ -256,18 +279,20 @@ export async function cardDiff(run: GitRunner, folder: string, opts: DiffOpts = 
   const { cwd, branch, base, scopes, range } = target;
   let { scope, against, newRev } = target;
   if (opts.since) {
-    const tree = await snapshotTree(run, cwd);
+    const tree = await snapshotTree(run, cwd, opts.paths);
     if (!tree) throw conflict('git could not take a snapshot of the working folder');
     scope = 'work';
     against = opts.since;
     newRev = tree;
   }
 
-  const tracked = await run([...DIFF_ARGS, against, ...(newRev ? [newRev] : []), '--'], cwd);
+  const paths = opts.paths ? literalPaths(opts.paths) : [];
+  const tracked = await run([...DIFF_ARGS, against, ...(newRev ? [newRev] : []), '--', ...paths], cwd);
   if (tracked.code !== 0) throw conflict('git diff failed: the diff is too big or git did not answer in time');
-  const files = parseDiff(tracked.stdout);
+  const allowed = opts.paths && new Set(opts.paths);
+  const files = parseDiff(tracked.stdout).filter((file) => !allowed || (allowed.has(file.path) && (!file.oldPath || allowed.has(file.oldPath))));
 
-  const others = newRev ? [] : (await run(['-c', 'core.quotepath=false', 'ls-files', '--others', '--exclude-standard', '-z'], cwd)).stdout.split('\0').filter(Boolean);
+  const others = newRev ? [] : (await run(['-c', 'core.quotepath=false', 'ls-files', '--others', '--exclude-standard', '-z', ...(paths.length ? ['--', ...paths] : [])], cwd)).stdout.split('\0').filter((file) => file && (!allowed || allowed.has(file)));
   let truncated = others.length > UNTRACKED_MAX;
   for (const path of others.slice(0, UNTRACKED_MAX)) {
     const r = await run([...DIFF_ARGS, '--no-index', '--', '/dev/null', path], cwd);

@@ -7,7 +7,7 @@ export const APPROVE_ITEMS = [
   { text: t('ок, коммить и пушь'), hint: t('Агент коммитит и пушит ветку'), testid: 'diff-approve-push' },
 ] as const;
 
-export function ApproveMenu({ disabled, title, sending, onPick }: { disabled: boolean; title: string; sending: boolean; onPick: (text: string) => void }) {
+export function ApproveMenu({ disabled, title, sending, onPick, allowPush }: { allowPush: boolean; disabled: boolean; title: string; sending: boolean; onPick: (text: string) => void }) {
   const { open, setOpen, pos, btnRef, popRef } = usePopover(260, 110);
 
   useEffect(() => {
@@ -41,7 +41,7 @@ export function ApproveMenu({ disabled, title, sending, onPick }: { disabled: bo
       </button>
       {open && (
         <div ref={popRef} className="af-pop cm" role="menu" aria-label={t('Одобрить')} style={pos}>
-          {APPROVE_ITEMS.map((it) => (
+          {(allowPush ? APPROVE_ITEMS : [APPROVE_ITEMS[0]]).map((it) => (
             <button
               key={it.text}
               type="button"

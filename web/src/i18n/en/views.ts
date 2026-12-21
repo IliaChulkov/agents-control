@@ -357,10 +357,9 @@ const dict: Record<string, string> = {
   'Комментарий (необязательно)': 'Comment (optional)',
   'JSON скопирован': 'JSON copied',
   'Сброшено': 'Reset',
-  'без ответа': 'unanswered',
-  'из {total}': 'of {total}',
-  'Свернуть панель (H)': 'Collapse the panel (H)',
-  'Развернуть панель (H)': 'Expand the panel (H)',
+  'Поиск и фильтры': 'Search and filters',
+  'Фильтры': 'Filters',
+  'Действия с голосованием': 'Vote actions',
   'Свернуть': 'Collapse',
   'Развернуть': 'Expand',
   'Поиск по id, названию, тексту (/)': 'Search by id, title, text (/)',
@@ -380,9 +379,6 @@ const dict: Record<string, string> = {
   'Отправлено агенту в {time}. Ответ можно поправить и отправить заново': 'Sent to the agent at {time}. You can change the answer and send it again',
   'Одобренные пункты агент превратит в подзадачи': 'The agent will turn the approved items into subtasks of',
   'Голосование закрыто, ответ уже не принимается': 'The vote is closed, answers are no longer accepted',
-  'всего {n}, уже сделано {done}': '{n} total, {done} already done',
-  'всего {n}': '{n} total',
-  '↑↓ пункт · 1–{n} решение · Enter комментарий · H панель': '↑↓ item · 1–{n} decision · Enter comment · H panel',
   'ответил {n} из {total}': 'answered {n} of {total}',
 
   // VotesList

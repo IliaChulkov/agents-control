@@ -19,6 +19,7 @@ import { clock } from '../format.ts';
 import { useArmed } from '../hooks.ts';
 import { blurActive, focusByTestId, isTyping, useHotkeys } from '../hotkeys.ts';
 import { t } from '../i18n.ts';
+import { usePopover } from '../popover.ts';
 import { useAppState } from '../store.ts';
 import { VOTE_STATUS_LABEL } from './VotesList.tsx';
 
@@ -82,9 +83,9 @@ const PANEL_OPEN_KEY = 'agc-vote-panel-open';
 
 function readPanelOpen(): boolean {
   try {
-    return localStorage.getItem(PANEL_OPEN_KEY) !== '0';
+    return localStorage.getItem(PANEL_OPEN_KEY) === '1';
   } catch {
-    return true;
+    return false;
   }
 }
 
@@ -321,8 +322,10 @@ const ItemView = memo(function ItemView({
   const tid = item.id.replace(/[^A-Za-z0-9_-]/g, '-');
   const style = decision ? ({ '--tone': `var(--${tones[decision] ?? 't4'})`, '--tone-bg': `var(--${tones[decision] ?? 't4'}-bg)` } as CSSProperties) : undefined;
   const tags = (item.tags || []).map((tag) => (typeof tag === 'string' ? { text: tag, tone: undefined } : tag));
-  const cls = ['vitem', decision ? 'is-decided' : '', item.done ? 'is-done' : '', selected ? 'is-selected' : ''].filter(Boolean).join(' ');
-  const opts = optionsOf(item, decisions).map((d, n) => ({ d, n }));
+  const options = optionsOf(item, decisions);
+  const standard = options.length === DEFAULT_DECISIONS.length && options.every((d, i) => !d.body && d.label === DEFAULT_DECISIONS[i].label);
+  const cls = ['vitem', standard ? 'is-standard' : '', decision ? 'is-decided' : '', item.done ? 'is-done' : '', selected ? 'is-selected' : ''].filter(Boolean).join(' ');
+  const opts = options.map((d, n) => ({ d, n }));
   const choices = opts.filter(({ d }) => d.body);
   const plain = opts.filter(({ d }) => !d.body);
   const keyId = (key: string) => key.replace(/[^A-Za-z0-9_-]/g, '-');
@@ -339,6 +342,7 @@ const ItemView = memo(function ItemView({
         type="button"
         className={seg ? (m ? 'vseg-btn has-emoji' : 'vseg-btn') : 'vdec'}
         aria-pressed={decision === d.key}
+        aria-label={d.label}
         title={n < 9 ? `${d.label} (${n + 1})` : d.label}
         style={toneStyle(d.key)}
         onClick={() => {
@@ -400,22 +404,25 @@ const ItemView = memo(function ItemView({
           </button>
         )}
       </div>
-      <div className="vseg" role="group" aria-label={t('Решение по {id}', { id: item.id })}>
-        {plain.map(({ d, n }) => decisionButton(d, n, true))}
-        <button
-          type="button"
-          className={showNote ? 'vseg-btn vseg-note is-on' : 'vseg-btn vseg-note'}
-          aria-pressed={editing}
-          title={t('Комментарий (Enter)')}
-          onClick={(e) => {
-            onSelect(item.id);
-            onEdit((e.detail === 0 ? editing : wasEditing.current) ? null : item.id);
-          }}
-          data-testid={`vote-item-${tid}-comment-button`}
-        >
-          <Icon name="edit" />
-        </button>
-      </div>
+      {plain.length > 0 && (
+        <div className="vseg" role="group" aria-label={t('Решение по {id}', { id: item.id })}>
+          {plain.map(({ d, n }) => decisionButton(d, n, true))}
+        </div>
+      )}
+      <button
+        type="button"
+        className={showNote ? 'icon-btn vseg-note is-on' : 'icon-btn vseg-note'}
+        aria-pressed={editing}
+        aria-label={t('Комментарий к {id}', { id: item.id })}
+        title={t('Комментарий (Enter)')}
+        onClick={(e) => {
+          onSelect(item.id);
+          onEdit((e.detail === 0 ? editing : wasEditing.current) ? null : item.id);
+        }}
+        data-testid={`vote-item-${tid}-comment-button`}
+      >
+        <Icon name="edit" />
+      </button>
       {choices.length > 0 && (
         <div className="vchoices vrow-wide" data-testid={`vote-item-${tid}-choices`}>
           {choices.map(({ d, n }) => (
@@ -481,6 +488,7 @@ function VoteFormBody({ vote, onSaved }: { vote: Vote; onSaved: (v: Vote) => voi
   const [section, setSection] = useState('');
   const [filter, setFilter] = useState('');
   const [showDone, setShowDone] = useState(false);
+  const actions = usePopover(210, 120);
   const [panelOpen, setPanelOpenState] = useState(readPanelOpen);
   const setPanelOpen = useCallback((open: boolean) => {
     setPanelOpenState(open);
@@ -597,10 +605,13 @@ function VoteFormBody({ vote, onSaved }: { vote: Vote; onSaved: (v: Vote) => voi
   };
 
   const reset = () => {
+    delDisarm();
     if (!armed) {
+      if (!actions.open) setToast(t('Сбросить ответы (Shift+R, нажать дважды)'));
       arm();
       return;
     }
+    actions.setOpen(false);
     dirty.current = false;
     clearDraft(vote.id);
     setState({});
@@ -609,11 +620,13 @@ function VoteFormBody({ vote, onSaved }: { vote: Vote; onSaved: (v: Vote) => voi
   };
 
   const remove = async () => {
+    disarm();
     if (!delArmed) {
       delArm();
       return;
     }
     delDisarm();
+    actions.setOpen(false);
     try {
       await api.deleteVote(vote.id);
       clearDraft(vote.id);
@@ -624,6 +637,19 @@ function VoteFormBody({ vote, onSaved }: { vote: Vote; onSaved: (v: Vote) => voi
   };
 
   const closed = vote.status === 'closed';
+  const total = items.length - counts.done;
+  const answered = total - counts.none;
+  const progressLabel = t('ответил {n} из {total}', { n: answered, total });
+  const filterCount = [q.trim(), section, filter, showDone].filter(Boolean).length;
+  const filterKeys = useMemo(() => {
+    const used = new Map<string, VoteOption>();
+    for (const item of items) {
+      for (const option of optionsOf(item, decisions)) {
+        if (!used.has(option.key)) used.set(option.key, option);
+      }
+    }
+    return [...used.values()];
+  }, [items, decisions]);
 
   const selIdx = selId ? visible.findIndex((i) => i.id === selId) : -1;
   const selItem = selIdx >= 0 ? visible[selIdx] : null;
@@ -730,132 +756,136 @@ function VoteFormBody({ vote, onSaved }: { vote: Vote; onSaved: (v: Vote) => voi
     <div className="vote">
       <div className="vote-head">
         <div className="vote-wrap">
-          <Link to="/votes" className="back">
-            {t('Все голосования')}
-          </Link>
           <div className="vote-title-row">
+            <Link to="/votes" className="vote-back" title={t('Все голосования')} aria-label={t('Все голосования')}>
+              <Icon name="chevron" />
+            </Link>
             <h1 className="vote-title">
               <VoteTitle config={config} />
             </h1>
             <span className={`vpill vpill-${vote.status}`}>{VOTE_STATUS_LABEL[vote.status]}</span>
-            {!panelOpen && (
-              <span className="vote-mini" data-testid="vote-mini-counts">
-                {t('без ответа')} <b>{counts.none}</b> {t('из {total}', { total: items.length - counts.done })}
-                {error && <span className="sent-err"> · {error}</span>}
-              </span>
-            )}
+            <span className="vote-mini" data-testid="vote-mini-counts" title={progressLabel}>
+              <progress max={total || 1} value={answered} aria-label={progressLabel} />
+              {t('{n} из {total}', { n: answered, total })}
+            </span>
             <button
               type="button"
-              className={panelOpen ? 'vote-panel-toggle is-open' : 'vote-panel-toggle'}
+              className={panelOpen || filterCount ? 'btn btn-sm vote-filters is-on' : 'btn btn-sm vote-filters'}
               onClick={() => setPanelOpen(!panelOpen)}
               aria-expanded={panelOpen}
-              title={panelOpen ? t('Свернуть панель (H)') : t('Развернуть панель (H)')}
+              aria-label={t('Поиск и фильтры')}
+              title={t('Поиск и фильтры') + ' (H)'}
               aria-keyshortcuts="H"
               data-testid="vote-panel-toggle"
             >
-              <Icon name="chevron" />
-              {panelOpen ? t('Свернуть') : t('Развернуть')}
+              <Icon name="tune" />
+              <span>{t('Фильтры')}</span>
+              {filterCount > 0 && <b>{filterCount}</b>}
             </button>
-          </div>
-          {panelOpen && (
-            <>
-              {config.intro && <Md text={config.intro} className="vote-intro" />}
-              <div className="vbar">
-                <input
-                  type="search"
-                  className="input vbar-search"
-                  inputMode="search"
-                  enterKeyHint="search"
-                  placeholder={t('Поиск по id, названию, тексту (/)')}
-                  value={q}
-                  onChange={(e) => setQ(e.target.value)}
-                  data-testid="vote-search-input"
-                />
-                {sections.length > 1 && (
-                  <select className="input" value={section} onChange={(e) => setSection(e.target.value)} data-testid="vote-section-select">
-                    <option value="">{t('Все разделы')}</option>
-                    {sections.map((s) => (
-                      <option key={s}>{s}</option>
-                    ))}
-                  </select>
-                )}
-                <select className="input" value={filter} onChange={(e) => setFilter(e.target.value)} data-testid="vote-filter-select">
-                  <option value="">{t('Все')}</option>
-                  <option value="none">{t('Без ответа')}</option>
-                  {keys.map((d) => (
-                    <option key={d.key} value={d.key}>
-                      {d.label}
-                    </option>
-                  ))}
-                  <option value="comment">{t('С комментарием')}</option>
-                </select>
-                {hasDone && (
-                  <label className="chk">
-                    <input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} data-testid="vote-show-done-checkbox" />
-                    {t('сделанные')}
-                  </label>
-                )}
-              </div>
-              <div className="vbar vbar-actions">
-                <button type="button" className="btn btn-primary" onClick={send} disabled={sending || closed} title={t('Отправить агенту (⌘Enter)')} aria-keyshortcuts="Meta+Enter" data-testid="vote-send-button">
-                  {sending ? t('Отправляю') : sentLabel ? t('Отправить еще раз') : t('Отправить агенту')}
-                </button>
-                <button type="button" className="btn" onClick={copy} title={t('Скопировать JSON (Shift+C)')} data-testid="vote-copy-json-button">
+            <button
+              type="button"
+              ref={actions.btnRef}
+              className="btn btn-sm vote-more"
+              aria-label={t('Действия с голосованием')}
+              title={t('Действия с голосованием')}
+              aria-expanded={actions.open}
+              onClick={() => {
+                disarm();
+                delDisarm();
+                actions.setOpen(!actions.open);
+              }}
+              data-testid="vote-actions-button"
+            >
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                {[3, 8, 13].map((x) => <circle key={x} cx={x} cy="8" r="1.4" />)}
+              </svg>
+            </button>
+            {actions.open && (
+              <div className="af-pop cm" ref={actions.popRef} style={actions.pos}>
+                <button type="button" className="cm-item" onClick={() => { actions.setOpen(false); void copy(); }} title={t('Скопировать JSON (Shift+C)')} data-testid="vote-copy-json-button">
                   {t('Скопировать JSON')}
                 </button>
-                <button type="button" className={armed ? 'btn btn-danger' : 'btn'} onClick={reset} title={t('Сбросить ответы (Shift+R, нажать дважды)')} data-testid="vote-reset-button">
+                <button type="button" className={armed ? 'cm-item sent-err' : 'cm-item'} onClick={reset} title={t('Сбросить ответы (Shift+R, нажать дважды)')} data-testid="vote-reset-button">
                   {armed ? t('Точно сбросить?') : t('Сбросить')}
                 </button>
-                <button type="button" className={delArmed ? 'btn btn-danger' : 'btn'} onClick={() => void remove()} title={t('Удалить голосование совсем (нажать дважды)')} data-testid="vote-delete-button">
+                <button type="button" className="cm-item sent-err" onClick={() => void remove()} title={t('Удалить голосование совсем (нажать дважды)')} data-testid="vote-delete-button">
                   {delArmed ? t('Точно удалить?') : t('Удалить')}
                 </button>
-                {sentLabel && !error && (
-                  <span className="sent-note">{t('Отправлено агенту в {time}. Ответ можно поправить и отправить заново', { time: clock(sentLabel) })}</span>
-                )}
-                {sentAt && !error && (
-                  <span className="sent-hint" data-testid="vote-sent-hint">
-                    {t('Одобренные пункты агент превратит в подзадачи')}
-                    {vote.sessionId ? (
-                      <>
-                        {' '}
-                        <Link to={`/cards/${encodeURIComponent(vote.sessionId)}`}>{t('карточки')}</Link>
-                      </>
-                    ) : (
-                      ` ${t('карточки')}`
-                    )}
-                  </span>
-                )}
-                {closed && <span className="sent-note">{t('Голосование закрыто, ответ уже не принимается')}</span>}
-                {error && <span className="sent-err">{error}</span>}
               </div>
-              <div className="vcounts">
-                {keys
-                  .filter((d) => counts.c[d.key] || decisions.some((x) => x.key === d.key))
-                  .map((d) => (
-                    <span key={d.key}>
-                      {d.label} <b>{counts.c[d.key] || 0}</b>
-                    </span>
+            )}
+            {!closed && (
+              <button type="button" className="btn btn-sm btn-primary vote-send" onClick={send} disabled={sending} title={t('Отправить агенту (⌘Enter)')} aria-keyshortcuts="Meta+Enter" data-testid="vote-send-button">
+                {sending ? t('Отправляю') : sentLabel ? t('Отправить еще раз') : t('Отправить агенту')}
+              </button>
+            )}
+          </div>
+          {panelOpen && (
+            <div className="vbar">
+              <input
+                type="search"
+                className="input vbar-search"
+                inputMode="search"
+                enterKeyHint="search"
+                placeholder={t('Поиск по id, названию, тексту (/)')}
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                data-testid="vote-search-input"
+              />
+              {sections.length > 1 && (
+                <select className="input" value={section} onChange={(e) => setSection(e.target.value)} aria-label={t('Все разделы')} data-testid="vote-section-select">
+                  <option value="">{t('Все разделы')}</option>
+                  {sections.map((s) => (
+                    <option key={s}>{s}</option>
                   ))}
-                <span>
-                  {t('без ответа')} <b>{counts.none}</b>
-                </span>
-                <span>
-                  {counts.done
-                    ? t('всего {n}, уже сделано {done}', { n: items.length - counts.done, done: counts.done })
-                    : t('всего {n}', { n: items.length - counts.done })}
-                </span>
-                <span className="vkeys">{t('↑↓ пункт · 1–{n} решение · Enter комментарий · H панель', { n: Math.min(9, decisions.length) })}</span>
-              </div>
-            </>
+                </select>
+              )}
+              <select className="input" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label={t('Фильтр по решению')} data-testid="vote-filter-select">
+                <option value="">{t('Все')}</option>
+                <option value="none">{t('Без ответа')} ({counts.none})</option>
+                {filterKeys.map((d) => (
+                  <option key={d.key} value={d.key}>
+                    {d.label}{counts.c[d.key] ? ` (${counts.c[d.key]})` : ''}
+                  </option>
+                ))}
+                <option value="comment">{t('С комментарием')}</option>
+              </select>
+              {hasDone && (
+                <label className="chk">
+                  <input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} data-testid="vote-show-done-checkbox" />
+                  {t('сделанные')}
+                </label>
+              )}
+            </div>
           )}
+          <div className="vote-notices">
+            {sentLabel && !error && (
+              <span className="sent-note">{t('Отправлено агенту в {time}. Ответ можно поправить и отправить заново', { time: clock(sentLabel) })}</span>
+            )}
+            {sentAt && !error && (
+              <span className="sent-hint" data-testid="vote-sent-hint">
+                {t('Одобренные пункты агент превратит в подзадачи')}
+                {vote.sessionId ? (
+                  <>
+                    {' '}
+                    <Link to={`/cards/${encodeURIComponent(vote.sessionId)}`}>{t('карточки')}</Link>
+                  </>
+                ) : (
+                  ` ${t('карточки')}`
+                )}
+              </span>
+            )}
+            {closed && <span className="sent-note">{t('Голосование закрыто, ответ уже не принимается')}</span>}
+            {error && <span className="sent-err">{error}</span>}
+          </div>
         </div>
       </div>
-      <div className="vote-wrap vote-list">{blocks.length > 0 ? blocks : <div className="empty">{t('Ничего не найдено')}</div>}</div>
+      <div className="vote-wrap vote-list">
+        {config.intro && <Md text={config.intro} className="vote-intro" />}
+        {blocks.length > 0 ? blocks : <div className="empty">{t('Ничего не найдено')}</div>}
+      </div>
       {!closed && (
         <div className="vote-dock" data-testid="vote-dock">
-          <span className="sub">
-            {t('ответил {n} из {total}', { n: items.length - counts.done - counts.none, total: items.length - counts.done })}
-          </span>
+          <span className="sub">{progressLabel}</span>
           <button type="button" className="btn btn-primary" onClick={send} disabled={sending} data-testid="vote-dock-send">
             {sending ? t('Отправляю') : sentLabel ? t('Отправить еще раз') : t('Отправить агенту')}
           </button>

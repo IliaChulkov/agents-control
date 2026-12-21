@@ -179,6 +179,7 @@ Only with YouTrack.
 | C | Comment on the selected item |
 | / | Search |
 | F | Filter by decision |
+| H | Toggle search and filters |
 | D | Show done items |
 | ⌘Enter | Send to the agent |
 | Shift+C | Copy JSON |

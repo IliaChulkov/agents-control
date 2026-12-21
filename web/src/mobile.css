@@ -809,11 +809,19 @@
   }
 
   .vote-head {
-    padding: 8px 12px 10px;
+    padding: 6px 8px;
   }
 
-  .vote-title {
-    font-size: 17px;
+  .vote-title-row .vote-send,
+  .vote-title-row .vote-mini {
+    display: none;
+  }
+
+  .vote-title-row .btn,
+  .vote-back {
+    min-width: 36px;
+    min-height: var(--tap);
+    padding-inline: 6px;
   }
 
   .vbar-search {
@@ -829,18 +837,19 @@
   }
 
   .vitem {
-    grid-template-columns: auto minmax(0, 1fr);
-    padding: 10px 12px;
-    scroll-margin-top: 12px;
+    padding: 10px;
+    scroll-margin-bottom: 72px;
   }
 
-  .vitem > .vseg,
-  .vrow-wide {
-    grid-column: 1 / -1;
+  .vitem .vseg-note {
+    width: 36px;
+    height: 36px;
+    margin-block: -6px;
   }
 
   .vseg-btn {
-    min-height: 36px;
+    font-size: 13px;
+    min-height: var(--tap);
   }
 
   .vtitle {

@@ -172,7 +172,7 @@ A vote is a page with a list of items. An agent makes it when it has many questi
 - The "Votes" tab (`/votes`, `g v`) lists all votes. A card with an open vote moves to "Waiting for you".
 - On the vote page: `j k` move through the items, `1-9` pick a decision, `c` opens the comment, `/` searches, `⌘Enter` sends the answer to the agent.
 - The agent gets a message that the answer is ready and reads it with `agc vote get <id>`. `agc vote tasks <id>` turns the approved items into subtasks of the card.
-- The agent changes the items of a vote that has no answer yet in place: `agc vote update <id> <file.vote.json>`. The link stays the same. Delete a vote on its page (press "Delete" twice) or with `agc vote delete <id>`.
+- The agent changes the items of a vote that has no answer yet in place: `agc vote update <id> <file.vote.json>`. The link stays the same. Delete a vote on its page (open "…" and press "Delete" twice) or with `agc vote delete <id>`.
 - Without the service `/vote-page` builds a self-contained HTML file. You export the answer as JSON and paste it into the chat. This mode needs `python3`.
 
 ## YouTrack board

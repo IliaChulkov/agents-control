@@ -136,15 +136,27 @@ describe('board git', () => {
     const worker = { 'X-Agc-Parent': 'parent', 'X-Agc-Role': 'worker', 'X-Agc-Task': 'busy', 'X-Agterm-Session': 'busy' };
     await t.req('POST', '/api/hooks/SessionStart', { session_id: 'worker', cwd: front }, worker);
     await t.req('POST', '/api/hooks/UserPromptSubmit', { session_id: 'worker', cwd: front, prompt: 'go' }, worker);
+    const expected = { done: 3, total: 9, active: 5 };
+    const listed = (await t.services.cards.list(false)).find((c) => c.id === 'parent');
+    expect(listed?.tasks).toEqual(expected);
+    const events: StreamEvent[] = [];
+    t.services.bus.on((event) => events.push(event));
+    t.services.feed.touch('parent');
+    t.services.feed.flush();
+    expect(events).toContainEqual({ type: 'card.updated', card: expect.objectContaining({ id: 'parent', tasks: expected }) });
     const card = await t.services.cards.detail('parent');
     expect(card.git?.branches['feature/back']).toMatchObject({ merged: true, mergedInto: 'dev', repo: back });
     expect(card.git?.branches['feature/front']).toMatchObject({ merged: true, mergedInto: 'main' });
-    expect(card.tasks).toEqual({ done: 3, total: 9, active: 5 });
+    expect(card.tasks).toEqual(expected);
+    expect(t.services.cards.seen('parent').tasks).toEqual(expected);
     expect(Object.fromEntries(card.taskList.map((task) => [task.extId, task.state]))).toEqual({
       S1: 'done', S2: 'done', S3: 'done', failed: 'testing', blocked: 'blocked', new: 'review', open1: 'review', open2: 'review', busy: 'testing',
     });
     expect(countUnmerged(card.taskList, card.git, null)).toBe(1);
     expect(t.services.tasks.cardTasks('parent').find((task) => task.extId === 'S2')?.state).toBe('testing');
+    await task('S2', 'feature/front', 'review', {}, Date.now() + 1000);
+    expect(t.services.cards.card('parent').tasks).toEqual({ done: 2, total: 9, active: 6 });
+    expect((await t.services.cards.list(true)).find((c) => c.id === 'parent')?.tasks).toEqual({ done: 2, total: 9, active: 6 });
   });
 
   it('computes branch heads, merged state, target log and worktrees', async () => {

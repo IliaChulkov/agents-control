@@ -506,10 +506,10 @@ export class Tasks {
     return cached.value;
   }
 
-  gitFor(repo: string, target: string | null, base: string, branches: string[], now = Date.now(), session: SessionScope | null = null): Promise<BoardGit | null> {
+  gitFor(repo: string, target: string | null, base: string, branches: string[], now = Date.now(), session: SessionScope | null = null, fetch = true): Promise<BoardGit | null> {
     const key = JSON.stringify([repo, target, base, branches, session]);
     for (const [k, v] of this.gitCache) if (now - v.at > GIT_CACHE_MS) this.gitCache.delete(k);
-    if (session) this.fetchSoon(repo, now);
+    if (session && fetch) this.fetchSoon(repo, now);
     let cached = this.gitCache.get(key);
     if (!cached || now - cached.at > GIT_CACHE_MS) {
       cached = { at: now, value: computeBoardGit(this.git, repo, target, base, branches, session).catch(() => null) };

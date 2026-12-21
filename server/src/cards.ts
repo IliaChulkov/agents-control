@@ -1,7 +1,7 @@
 import { skillPrefix } from '../../shared/slash.js';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import type { AgentQuestion, Card, CardChild, CardDetail, CardDiff, DiffCommits, ReviewSent, ReviewState, ReviewThread, CardLastMessage, CardMessageKind, CardTask, OpenResult, RemoteControlResult, SentMessage, Stage, VoteSummary } from '../../shared/types.js';
+import type { AgentQuestion, BoardGit, Card, CardChild, CardDetail, CardDiff, DiffCommits, ReviewSent, ReviewState, ReviewThread, CardLastMessage, CardMessageKind, CardTask, OpenResult, RemoteControlResult, SentMessage, Stage, VoteSummary } from '../../shared/types.js';
 import { answerKeys, answerSummary, parseAnswers } from './answers.js';
 import type { ChildAsks } from './childask.js';
 import type { Shots } from './shots.js';
@@ -247,9 +247,29 @@ export class BranchCache {
 
 export type CardRow = SessionRow & { project_name: string | null; project_path: string | null };
 
-interface TaskCountRow {
-  ext_id: string;
-  state: string;
+interface TaskSnapshot {
+  children: SessionRow[];
+  live: SessionRow[];
+  taskList: CardTask[];
+}
+
+function canCompleteFromMerge(task: CardTask): boolean {
+  return !!task.branch && !task.liveChildren && (task.state === 'review' || task.state === 'testing') && task.agReview !== false && task.browser !== false;
+}
+
+function completedByMerge(task: CardTask, branches?: BoardGit['branches']): boolean {
+  const mergedAt = task.branch && branches?.[task.branch]?.mergedAt;
+  return !!mergedAt && mergedAt >= task.updatedAt && canCompleteFromMerge(task);
+}
+
+function taskCounts(tasks: CardTask[], branches?: BoardGit['branches']): Card['tasks'] {
+  let done = 0;
+  let active = 0;
+  for (const task of tasks) {
+    if (task.state === 'done' || completedByMerge(task, branches)) done++;
+    else if (ACTIVE_TASK_STATES.has(task.state) || task.liveChildren) active++;
+  }
+  return { total: tasks.length, done, active };
 }
 
 const CARD_SELECT = `SELECT s.*, p.name AS project_name, p.path AS project_path FROM sessions s LEFT JOIN projects p ON p.id = s.project_id`;
@@ -331,6 +351,7 @@ export class Cards {
   private readonly tasks: Tasks;
   private readonly votes: Votes;
   private readonly feed: CardFeed;
+  private readonly mergedBranches = new Map<string, { at: number; branches: BoardGit['branches'] }>();
   private readonly uploads: Uploads | null;
   private readonly opener: DirOpener;
   readonly editor: string | null;
@@ -383,7 +404,11 @@ export class Cards {
     if (!row) return null;
     if (row.parent_session_id != null) return { child: true };
     this.refreshBranch(row);
-    return { card: this.serialize(row) };
+    const now = Date.now();
+    const snapshot = this.snapshot(row, now);
+    const card = this.serialize(row, now, snapshot);
+    if (snapshot.taskList.some(canCompleteFromMerge)) void this.refreshProgress(row, snapshot, now);
+    return { card };
   }
 
   private refreshBranch(row: SessionRow): void {
@@ -443,9 +468,16 @@ export class Cards {
     return issueFromText(title, r.user_title, r.agent_title, r.session_title, r.summary_title, r.agterm_tab_name, r.title, r.summary);
   }
 
-  serialize(r: CardRow, now = Date.now()): Card {
-    const children = this.descendants(r.id);
+  private snapshot(row: CardRow, now: number): TaskSnapshot {
+    const children = this.descendants(row.id);
     const live = children.filter((c) => isLiveChild(c, now));
+    const liveByTask = new Map<string, number>();
+    for (const c of live) if (c.task_ext_id) liveByTask.set(c.task_ext_id, (liveByTask.get(c.task_ext_id) ?? 0) + 1);
+    const taskList = this.tasks.cardTasks(row.id).map((task) => ({ ...task, liveChildren: liveByTask.get(task.extId) ?? 0 }));
+    return { children, live, taskList };
+  }
+
+  serialize(r: CardRow, now = Date.now(), { children, live, taskList } = this.snapshot(r, now)): Card {
     const { stage, source } = effectiveStage(r, live);
     const openVotes = this.openVotes(r.id);
     const lastEventAt = Math.max(r.last_event_at, ...children.map((c) => c.last_event_at));
@@ -456,8 +488,6 @@ export class Cards {
     const checking = pipeline?.status === 'running' && state.attention === 'answered';
     const shown = checking ? { activity: 'running' as const, attention: null } : state;
     const { activity, attention } = dialog && shown.activity !== 'ended' && shown.activity !== 'attention' ? { activity: 'attention' as const, attention: 'permission' as const } : shown;
-    const taskRows = this.db.prepare('SELECT ext_id, state FROM tasks WHERE session_id = ?').all(r.id) as TaskCountRow[];
-    const liveTasks = new Set(live.map((c) => c.task_ext_id).filter((t): t is string => !!t));
     const roles = [...new Set(live.map((c) => asRole(c.role)).filter((x) => x != null))];
     const canMessage = this.sessions.canMessage(r);
     const compacting = r.compacting_at != null && now - r.compacting_at < (r.agent === 'codex' ? CODEX_COMPACT_WAIT_MS : COMPACT_STALE_MS);
@@ -486,11 +516,7 @@ export class Cards {
       attention,
       dialog,
       suggestion: this.dialogs?.suggestion(r.id) ?? null,
-      tasks: {
-        total: taskRows.length,
-        done: taskRows.filter((t) => t.state === 'done').length,
-        active: taskRows.filter((t) => t.state !== 'done' && (ACTIVE_TASK_STATES.has(t.state) || liveTasks.has(t.ext_id))).length,
-      },
+      tasks: taskCounts(taskList, this.mergedBranches.get(r.id)?.branches),
       openVotes,
       activeChildren: live.length,
       childRoles: roles,
@@ -559,8 +585,16 @@ export class Cards {
   async list(all: boolean, now = Date.now()): Promise<Card[]> {
     const rows = this.db.prepare(`${CARD_SELECT} WHERE s.parent_session_id IS NULL`).all() as CardRow[];
     await this.syncBranches(rows);
-    const cards = rows.map((r) => this.serialize(r, now));
-    const visible = all ? cards : cards.filter((c) => onDefaultBoard(c, now));
+    const visible: Card[] = [];
+    const pending: Promise<void>[] = [];
+    for (const row of rows) {
+      const snapshot = this.snapshot(row, now);
+      const card = this.serialize(row, now, snapshot);
+      if (!all && !onDefaultBoard(card, now)) continue;
+      visible.push(card);
+      if (snapshot.taskList.some(canCompleteFromMerge)) pending.push(this.refreshProgress(row, snapshot, now, card));
+    }
+    await Promise.all(pending);
     const rank = (c: Card) => (c.activity === 'attention' ? 0 : c.activity === 'running' ? 1 : 2);
     return visible.sort((a, b) => rank(a) - rank(b) || b.lastEventAt - a.lastEventAt || a.id.localeCompare(b.id));
   }
@@ -578,19 +612,52 @@ export class Cards {
     return hit?.id ?? null;
   }
 
+  private async taskGit(row: CardRow, { children, taskList }: TaskSnapshot, now: number, fetch: boolean) {
+    const stored = this.tasks.cardBoard(row.id, row.project_id);
+    const board = stored?.board ?? null;
+    const repo = stored?.repo || row.project_path || row.cwd || null;
+    const branches = taskList.map((t) => t.branch).filter((b): b is string => !!b);
+    const childRepos = new Set<string>();
+    if (branches.length) {
+      for (const child of children) {
+        if (child.project_id == null || child.project_id === row.project_id) continue;
+        const project = this.db.prepare('SELECT path FROM projects WHERE id = ?').get(child.project_id) as { path: string } | undefined;
+        if (project && project.path !== repo) childRepos.add(project.path);
+      }
+    }
+    const base = board?.base ?? (await this.tasks.baseFor(repo, now));
+    const session = { cwd: row.cwd || repo || '', since: row.started_at, childRepos: [...childRepos], inferTarget: !board };
+    const git = repo ? this.tasks.gitFor(repo, board?.targetBranch ?? null, base, branches, now, session, fetch) : null;
+    return { board, repo, base, git };
+  }
+
+  private rememberMerges(id: string, tasks: CardTask[], git: BoardGit | null, now: number) {
+    const previous = this.mergedBranches.get(id);
+    if (previous && previous.at > now) return;
+    if (git && tasks.some((task) => completedByMerge(task, git.branches))) {
+      this.mergedBranches.set(id, { at: now, branches: git.branches });
+    } else {
+      this.mergedBranches.delete(id);
+    }
+    if (tasks.some((task) => completedByMerge(task, previous?.branches) !== completedByMerge(task, git?.branches))) this.feed.touch(id);
+  }
+
+  private async refreshProgress(row: CardRow, snapshot: TaskSnapshot, now: number, card?: Card) {
+    const source = await this.taskGit(row, snapshot, now, false);
+    const git = await source.git;
+    this.rememberMerges(row.id, snapshot.taskList, git, now);
+    if (card) card.tasks = taskCounts(snapshot.taskList, git?.branches);
+  }
+
   async detail(id: string, now = Date.now()): Promise<CardDetail> {
     const successor = this.successorOf(id);
     if (successor) return this.detail(successor, now);
     const row = this.requireRow(id, true);
     await this.refreshContext(row, now);
     await this.syncBranches([row]);
-    const card = this.serialize(row, now);
-    const children = this.descendants(id);
-    const live = children.filter((c) => isLiveChild(c, now));
-    const tasks = this.tasks.cardTasks(id);
-    const liveByTask = new Map<string, number>();
-    for (const c of live) if (c.task_ext_id) liveByTask.set(c.task_ext_id, (liveByTask.get(c.task_ext_id) ?? 0) + 1);
-    const taskList: CardTask[] = tasks.map((t) => ({ ...t, liveChildren: liveByTask.get(t.extId) ?? 0 }));
+    const snapshot = this.snapshot(row, now);
+    const { children, taskList } = snapshot;
+    const card = this.serialize(row, now, snapshot);
     const childList: CardChild[] = children.slice(0, 100).map((c) => ({
       id: c.id,
       role: asRole(c.role),
@@ -602,33 +669,15 @@ export class Cards {
       lastEventAt: c.last_event_at,
     }));
     const votes: VoteSummary[] = this.votes.listForSession(id);
-    const stored = this.tasks.cardBoard(id, row.project_id);
-    const board = stored?.board ?? null;
-    const repo = stored?.repo || row.project_path || row.cwd || null;
-    const branches = tasks.map((t) => t.branch).filter((b): b is string => !!b);
-    const base = board?.base ?? (await this.tasks.baseFor(repo, now));
-    const childRepos = new Set<string>();
-    if (branches.length) {
-      for (const child of children) {
-        if (child.project_id == null || child.project_id === row.project_id) continue;
-        const project = this.db.prepare('SELECT path FROM projects WHERE id = ?').get(child.project_id) as { path: string } | undefined;
-        if (project && project.path !== repo) childRepos.add(project.path);
-      }
-    }
+    const { board, repo, base, git: gitResult } = await this.taskGit(row, snapshot, now, true);
     const [git, pr, ytBase] = await Promise.all([
-      repo ? this.tasks.gitFor(repo, board?.targetBranch ?? null, base, branches, now, { cwd: row.cwd || repo, since: row.started_at, childRepos: [...childRepos], inferTarget: !board }) : null,
+      gitResult,
       this.prs.get(row.cwd || repo, card.branch, base.replace(/^origin\//, ''), card.issueId ?? titleIssue(card.title)?.id ?? null, now),
       this.ytBase(),
     ]);
-    for (const task of taskList) {
-      if (!task.branch || task.liveChildren || (task.state !== 'review' && task.state !== 'testing')) continue;
-      if (task.agReview === false || task.browser === false) continue;
-      const mergedAt = git?.branches[task.branch]?.mergedAt;
-      if (!mergedAt || mergedAt < task.updatedAt) continue;
-      task.state = 'done';
-      card.tasks.done++;
-      card.tasks.active--;
-    }
+    this.rememberMerges(id, taskList, git, now);
+    for (const task of taskList) if (completedByMerge(task, git?.branches)) task.state = 'done';
+    card.tasks = taskCounts(taskList);
     const parent = row.parent_session_id ? this.cardRow(row.parent_session_id) : null;
     const ownerId = row.kind === 'agterm' ? this.sessions.duplicateOf(row.agterm_session_id, row.agterm_pane) : null;
     const owner = ownerId ? this.cardRow(ownerId) : null;
@@ -702,6 +751,7 @@ export class Cards {
         this.db.prepare('DELETE FROM sessions WHERE id = ?').run(sid);
       }
     })();
+    for (const sid of ids) this.mergedBranches.delete(sid);
     this.shots?.removeForCards(ids);
     this.artifacts?.removeForCards(ids);
     for (const sid of ids) this.sessions.dropped(sid);

@@ -119,7 +119,7 @@ A card can hand out parts of its task. The "Subtask" button (`s`) opens a form: 
 
 The merge column shows which branch received the changes. If the main repository lacks the branch, the card checks the child sessions’ projects. The unmerged count includes each shared branch once.
 
-The card shows a review or testing task as done when a merge commit includes the branch tip after the last task update. A live worker or a failed check keeps the task open. The stored status stays intact. A built-in Claude subagent stays in progress while waiting for background commands and returns to that state when resumed.
+The board progress counter and the card’s subtask list both count a review or testing task as done when a merge commit includes the branch tip after the last task update. A live worker or a failed check keeps the task open. The stored status stays intact. A built-in Claude subagent stays in progress while waiting for background commands and returns to that state when resumed.
 
 ### Subtask questions go to the parent first
 

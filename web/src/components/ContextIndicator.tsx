@@ -8,7 +8,7 @@ export function ContextIndicator({ card, tile = false }: { card: Card; tile?: bo
     return !tile && card.contextCompacted && !card.compacting ? <span data-testid="card-context">{t('контекст сжат')}</span> : null;
   }
   const pct = limit ? Math.round(100 * used / limit) : null;
-  const tone = contextTone(used, pct);
+  const tone = contextTone(card.agent, used, pct);
   if (tile && pct == null && !tone) return null;
   const tokens = limit ? `${fmtTokens(used)} / ${fmtTokens(limit)} · ${pct}%` : fmtTokens(used);
   const title = [

@@ -38,7 +38,7 @@ Turn on **Settings → View → Agent icons** to show the Claude logo for Claude
 
 The chat shows progress updates and their tool calls by default. Use the arrow to expand or collapse each group. A group with only tool calls is labeled “Expand tool calls”. Long pauses keep their timestamps inside the group. Turn on **Settings → View → Auto-collapse progress updates** to fold the group when the agent finishes. The final reply stays visible.
 
-Claude and Codex tiles show the percentage of the context window in use. Open a card to see the token count and window size. The indicator turns amber at 75% and red at 90%. Until Claude Code reports the window size through `statusLine`, the board assumes 1,000,000 tokens. If Codex does not report a window size, the card shows the token count alone.
+Claude and Codex tiles show the percentage of the context window in use. Open a card to see the token count and window size. The indicator turns amber at 75% and red at 90%. For Claude, it changes color sooner if usage reaches 400,000 tokens (amber) or 500,000 tokens (red) first. Until Claude Code reports the window size through `statusLine`, the board assumes 1,000,000 tokens. If Codex does not report a window size, the card shows the token count alone.
 
 To compact manually, wait for Codex to finish and click “Compact” (`C P`). Enable it in “Buttons” if hidden. The board sends `/compact` and waits for confirmation in the Codex log. You can retry after two minutes without confirmation. The chat marks both automatic and manual compactions.
 

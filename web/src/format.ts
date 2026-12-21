@@ -108,9 +108,12 @@ export function fmtTokens(n: number): string {
   return String(n);
 }
 
-export function contextTone(n: number, pct: number | null): string {
-  if (pct != null) return pct >= 90 ? 'ctx-high' : pct >= 75 ? 'ctx-warn' : 'ctx-ok';
-  return n >= 400_000 ? 'ctx-high' : n >= 150_000 ? 'ctx-warn' : '';
+export function contextTone(agent: string, used: number, pct: number | null): string {
+  const claude = agent === 'claude';
+  if (pct == null && !claude) return used >= 400_000 ? 'ctx-high' : used >= 150_000 ? 'ctx-warn' : '';
+  if ((claude && used >= 500_000) || (pct != null && pct >= 90)) return 'ctx-high';
+  if ((claude && used >= 400_000) || (pct != null && pct >= 75)) return 'ctx-warn';
+  return 'ctx-ok';
 }
 
 export function repoOf(card: Card): string {

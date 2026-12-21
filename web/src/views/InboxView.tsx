@@ -55,6 +55,7 @@ export function InboxView() {
   const navigate = useNavigate();
   const queue = useMemo(() => Object.values(cards).filter((c) => c.activity === 'attention' && !c.hidden).sort(byUrgency), [cards]);
   const [curId, setCurId] = useState<string | null>(null);
+  const quote = useRef<(line: string) => void>(null);
   const lastIndex = useRef(0);
   const [detail, setDetail] = useState<CardDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -241,14 +242,14 @@ export function InboxView() {
               <QuestionForm cardId={cur.id} at={last.at} questions={last.questions} onSent={() => undefined} />
             ) : last ? (
               <div className="inbox-msg" data-testid="inbox-message">
-                <Md text={last.text} />
+                <Md text={last.text} onQuote={cur.canMessage ? (line) => quote.current?.(line) : undefined} />
               </div>
             ) : (
               <div className="empty">{error ?? (fresh ? t('Агент ничего не написал, открой его вкладку') : t('Загрузка'))}</div>
             )}
           </div>
 
-          {cur.canMessage ? <MessageForm key={cur.id} card={cur} scope="inbox" /> : <div className="empty dside-off">{t('Сессия не открыта во вкладке agterm, написать в нее отсюда нельзя')}</div>}
+          {cur.canMessage ? <MessageForm ref={quote} key={cur.id} card={cur} scope="inbox" /> : <div className="empty dside-off">{t('Сессия не открыта во вкладке agterm, написать в нее отсюда нельзя')}</div>}
 
           <footer className="inbox-foot">
             {reason === 'answered' && (

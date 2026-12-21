@@ -129,7 +129,9 @@ export function Chat({
   last,
   sent,
   onSent,
+  onQuote,
 }: {
+  onQuote?: (line: string) => void;
   card: Card;
   last: CardLastMessage | null;
   sent: SentMessage[];
@@ -319,7 +321,7 @@ export function Chat({
     else if (item.kind === 'assistant')
       rows.push(
         <div key={key} className="chat-asst is-final" title={clock(item.ts)}>
-          <Md text={item.text} />
+          <Md text={item.text} onQuote={onQuote} />
           <CopyButton text={item.text} className="chat-copy" />
         </div>,
       );

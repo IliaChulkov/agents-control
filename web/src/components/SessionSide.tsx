@@ -72,6 +72,8 @@ export function SessionSide({
   onSent: (m: SentMessage) => void;
   layout: ChatLayout;
 }) {
+  const quote = useRef<(line: string) => void>(null);
+  const onQuote = card.canMessage ? (line: string) => quote.current?.(line) : undefined;
   const msgRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     msgRef.current?.scrollTo({ top: 0 });
@@ -107,7 +109,7 @@ export function SessionSide({
         </span>
       </div>
       {card.chat ? (
-        <Chat key={card.chatThread ?? card.id} card={card} last={last} sent={sent} onSent={onSent} />
+        <Chat key={card.chatThread ?? card.id} card={card} last={last} sent={sent} onSent={onSent} onQuote={onQuote} />
       ) : card.dialog ? (
         <section className="dside-last">
           <DialogForm cardId={card.id} dialog={card.dialog} />
@@ -146,7 +148,7 @@ export function SessionSide({
                 {last.at ? t('Предыдущее сообщение агента, {ago}', { ago: ago(last.at, now) }) : t('Предыдущее сообщение агента')}
               </summary>
               <div className="dside-msg">
-                <Md text={last.text} />
+                <Md text={last.text} onQuote={onQuote} />
               </div>
             </details>
           )}
@@ -176,7 +178,7 @@ export function SessionSide({
           )}
         </div>
         <div className="dside-msg" ref={msgRef} data-testid="card-last-message">
-          {last ? <Md text={last.text} /> : <div className="empty">{t('Агент пока ничего не написал')}</div>}
+          {last ? <Md text={last.text} onQuote={onQuote} /> : <div className="empty">{t('Агент пока ничего не написал')}</div>}
         </div>
       </section>
       )}
@@ -197,7 +199,7 @@ export function SessionSide({
         </section>
       )}
 
-      <MessageForm key={card.id} card={card} scope="card" onSent={onSent} />
+      <MessageForm ref={quote} key={card.id} card={card} scope="card" onSent={onSent} />
     </aside>
   );
 }

@@ -1,8 +1,9 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import type { Card, SentMessage } from '../../../shared/types.ts';
 import { ApiError, api } from '../api.ts';
 import { t } from '../i18n.ts';
-import { rememberSent } from '../inputHistory.ts';
+import { appendQuote } from '../chatTurns.ts';
+import { inputHistory, rememberSent } from '../inputHistory.ts';
 import { showToast } from '../toast.ts';
 import { MOBILE } from '../viewport.ts';
 import { ChatInput } from './ChatInput.tsx';
@@ -35,7 +36,8 @@ function whyNot(card: Card): string {
   return t('Сессия не открыта во вкладке agterm, написать в нее отсюда нельзя');
 }
 
-export function MessageForm({ card, scope, onSent }: {
+export function MessageForm({ card, scope, onSent, ref }: {
+  ref: Ref<(line: string) => void>;
   card: Card;
   scope: 'card' | 'inbox';
   onSent?: (message: SentMessage) => void;
@@ -63,6 +65,25 @@ export function MessageForm({ card, scope, onSent }: {
     setText(v);
     if (!inbox) writeDraft(card.id, v);
   };
+  const focusQuote = useRef(false);
+  useImperativeHandle(ref, () => (line: string) => {
+    if (busy || !card.canMessage) return;
+    inputHistory().reset();
+    focusQuote.current = true;
+    setCollapsed(false);
+    change(appendQuote(text, line));
+  });
+
+  useLayoutEffect(() => {
+    if (!focusQuote.current) return;
+    focusQuote.current = false;
+    const input = inputRef.current;
+    if (!input) return;
+    input.focus({ preventScroll: true });
+    input.setSelectionRange(text.length, text.length);
+    input.scrollTop = input.scrollHeight;
+  }, [text]);
+
   const voice = useVoiceInput({ inputRef, onChange: change, onError: setError, hotkey: card.canMessage && !collapsed });
 
   const send = async (picked?: string) => {
@@ -112,6 +133,7 @@ export function MessageForm({ card, scope, onSent }: {
       }}
       data-testid={`${scope}-message-form`}
       data-agent={card.agent}
+      aria-busy={busy}
     >
       <label className="dside-title" htmlFor={inputId}>
         {inbox ? t('Написать агенту') : t('Написать в сессию')}

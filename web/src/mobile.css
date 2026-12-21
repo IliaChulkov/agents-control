@@ -5,6 +5,26 @@
 }
 
 @media (hover: none), (max-width: 760px) and (pointer: coarse) {
+  .md-quotable,
+  .chat-asst .md-quotable {
+    padding-left: 0;
+    margin-left: 0;
+  }
+
+  .md-cite {
+    width: 30px;
+    height: 30px;
+  }
+
+  .md-quotable .is-quoting:not(tr),
+  .md-quotable tr.is-quoting > :first-child {
+    padding-left: 34px;
+  }
+
+  .md-quotable .md-li-body .is-quoting {
+    padding-left: 14px;
+  }
+
   .md-copy,
   .md-copy.chat-copy,
   .dh-title-edit {

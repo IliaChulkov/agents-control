@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-export type IconName = 'check' | 'checks' | 'review' | 'test' | 'subtask' | 'question' | 'compact' | 'hide' | 'show' | 'stop' | 'close' | 'chat' | 'folder' | 'code' | 'copy' | 'commit' | 'resume' | 'chevron' | 'edit' | 'magic' | 'note' | 'books' | 'pin' | 'trash' | 'wide' | 'unwide' | 'inbox' | 'projects' | 'board' | 'vote' | 'journal' | 'mic' | 'bell' | 'bell-off' | 'image' | 'coffee' | 'moon' | 'tune' | 'settings' | 'terminal' | 'doc';
+export type IconName = 'check' | 'checks' | 'review' | 'test' | 'subtask' | 'question' | 'compact' | 'hide' | 'show' | 'stop' | 'close' | 'chat' | 'folder' | 'code' | 'copy' | 'quote' | 'commit' | 'resume' | 'chevron' | 'edit' | 'magic' | 'note' | 'books' | 'pin' | 'trash' | 'wide' | 'unwide' | 'inbox' | 'projects' | 'board' | 'vote' | 'journal' | 'mic' | 'bell' | 'bell-off' | 'image' | 'coffee' | 'moon' | 'tune' | 'settings' | 'terminal' | 'doc';
 
 const PATHS: Record<IconName, ReactNode> = {
   inbox: (
@@ -141,6 +141,7 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="M12.5 1.8v3h-3" />
     </>
   ),
+  quote: <path fill="currentColor" stroke="none" d="M1 3h6v5c0 3-1.8 5-5 5.5v-2.2c1.7-.4 2.5-1.4 2.5-2.8H1zm8 0h6v5c0 3-1.8 5-5 5.5v-2.2c1.7-.4 2.5-1.4 2.5-2.8H9z" />,
   copy: (
     <>
       <rect x="5.5" y="5.5" width="8" height="8" rx="1.5" />

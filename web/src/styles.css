@@ -360,6 +360,61 @@ pre code {
   }
 }
 
+.md-quotable {
+  position: relative;
+  padding-left: 23px;
+}
+
+.chat-asst .md-quotable {
+  margin-left: -8px;
+}
+
+.md-quotable .md-bullet {
+  align-self: flex-start;
+}
+
+.md-line {
+  display: block;
+}
+
+.md-quotable .is-quoting,
+.md-quotable .is-quoting > th {
+  background-color: color-mix(in srgb, var(--accent) 10%, transparent);
+  border-radius: 3px;
+}
+
+.md-cite:not(.is-active) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+:is(.dside, .inbox-pane):has(.message-form[aria-busy='true']) .md-cite {
+  display: none;
+}
+
+.md-cite {
+  position: absolute;
+  top: 10px;
+  left: 0;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.md-cite:hover,
+.md-cite:focus-visible {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
 .md-mark {
   background: var(--mark);
   color: inherit;

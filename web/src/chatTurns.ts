@@ -1,5 +1,10 @@
 import type { ChatItem } from '../../shared/types.ts';
 
+export function appendQuote(draft: string, line: string) {
+  const separator = draft && !draft.endsWith('\n') ? '\n' : '';
+  return `${draft}${separator}> ${line}\n`;
+}
+
 type MessageRole = 'live' | 'progress' | 'final';
 
 export function chatMessageRoles(items: ChatItem[], busy: boolean) {

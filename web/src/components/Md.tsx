@@ -1,7 +1,8 @@
 import { t } from '../i18n.ts';
-import { createContext, useContext, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { PATH_PLAIN_SOURCE, parsePathRef } from '../../../shared/paths.ts';
 import { Icon } from './Icon.tsx';
+import { isTouch } from '../viewport.ts';
 import { useDarkTheme } from '../theme.ts';
 
 export const OpenPathContext = createContext<((path: string, line: number | null) => void) | null>(null);
@@ -253,7 +254,7 @@ function Mermaid({ code }: { code: string }) {
   );
 }
 
-function Block({ lang, code }: { lang: string; code: string }) {
+function Block({ lang, code, quotable }: { lang: string; code: string; quotable: boolean }) {
   if (lang === 'mermaid') return <Mermaid code={code} />;
   if (lang === 'svg') return <Svg code={code} />;
   if (lang === 'diff' || lang === 'patch')
@@ -265,7 +266,7 @@ function Block({ lang, code }: { lang: string; code: string }) {
   return (
     <Code code={code}>
       <pre>
-        <code>{code}</code>
+        <code>{quotable ? code.split('\n').map((line, i) => <span className="md-line" key={i}>{line || ' '}</span>) : code}</code>
       </pre>
     </Code>
   );
@@ -311,20 +312,25 @@ function startsBlock(lines: string[], i: number): boolean {
 
 type Item = { level: number; marker: string; text: string };
 
-function List({ items }: { items: Item[] }) {
+function inlineLines(text: string, quotable: boolean) {
+  if (!quotable) return inline(text);
+  return text.split('\n').map((line, i) => <span className="md-line" key={i}>{inline(line)}</span>);
+}
+
+function List({ items, quotable }: { items: Item[]; quotable: boolean }) {
   return (
     <div className="md-list">
       {items.map((it, n) => (
         <div key={n} className="md-li" style={it.level ? { paddingLeft: it.level * 18 } : undefined}>
           <span className="md-bullet">{it.marker}</span>
-          <div className="md-li-body">{inline(it.text)}</div>
+          <div className="md-li-body">{inlineLines(it.text, quotable)}</div>
         </div>
       ))}
     </div>
   );
 }
 
-function blocks(text: string): ReactNode[] {
+function blocks(text: string, quotable: boolean): ReactNode[] {
   const lines = text.split('\n');
   const out: ReactNode[] = [];
   let i = 0;
@@ -384,7 +390,7 @@ function blocks(text: string): ReactNode[] {
       while (i < lines.length && QUOTE.test(lines[i])) inner.push(QUOTE.exec(lines[i++])![1]);
       out.push(
         <blockquote key={key} className="md-quote">
-          {blocks(inner.join('\n'))}
+          {blocks(inner.join('\n'), quotable)}
         </blockquote>,
       );
       continue;
@@ -406,33 +412,121 @@ function blocks(text: string): ReactNode[] {
           i++;
         } else break;
       }
-      out.push(<List key={key} items={items} />);
+      out.push(<List key={key} items={items} quotable={quotable} />);
       continue;
     }
     const para: string[] = [];
     while (i < lines.length && lines[i].trim() && (para.length === 0 || !startsBlock(lines, i))) para.push(lines[i++]);
     out.push(
       <p key={key} className="md-p">
-        {inline(para.join('\n'))}
+        {inlineLines(para.join('\n'), quotable)}
       </p>,
     );
   }
   return out;
 }
 
-export function Md({ text, className }: { text: string; className?: string }) {
+const QUOTE_ROWS = '.md-line, .md-h, .md-table tr, .d-line';
+
+function quoteText(row: HTMLElement) {
+  const line = row instanceof HTMLTableRowElement ? Array.from(row.cells, (cell) => cell.textContent).join(' | ') : row.textContent;
+  return line.trimEnd();
+}
+
+function Quotable({ children, className, onQuote }: { children: ReactNode; className: string; onQuote: (line: string) => void }) {
+  const button = useRef<HTMLButtonElement>(null);
+  const [active, setActive] = useState<{ row: HTMLElement; offset: number } | null>(null);
+
+  useLayoutEffect(() => {
+    const el = button.current;
+    if (!active || !el?.parentElement) return;
+    const { row, offset } = active;
+    row.classList.add('is-quoting');
+    el.style.top = `${row.getBoundingClientRect().top - el.parentElement.getBoundingClientRect().top + offset}px`;
+    if (el.matches(':focus-visible')) el.scrollIntoView({ block: 'nearest' });
+    return () => row.classList.remove('is-quoting');
+  }, [active]);
+
+  const locate = (event: MouseEvent<HTMLDivElement>) => {
+    const target = event.target as Element;
+    if (target.closest('button') || button.current?.matches(':focus-visible')) return;
+    const touch = isTouch();
+    if (touch && (event.type !== 'click' || target.closest('a'))) return;
+    const row = target.closest<HTMLElement>(QUOTE_ROWS)
+      ?? target.closest('.md-bullet')?.nextElementSibling?.querySelector<HTMLElement>('.md-line');
+    if (!row || !button.current?.offsetParent) return;
+    if (touch && active?.row === row) return setActive(null);
+    const rect = row.getBoundingClientRect();
+    const offset = rect.height > 40 ? Math.max(10, Math.min(event.clientY - rect.top, rect.height - 10)) : rect.height / 2;
+    if (active?.row === row && Math.abs(active.offset - offset) < 10) return;
+    setActive(row.textContent.trim() ? { row, offset } : null);
+  };
+
+  const selectRow = (step: number) => {
+    const container = button.current?.parentElement;
+    if (!container) return;
+    const rows = Array.from(container.querySelectorAll<HTMLElement>(QUOTE_ROWS)).filter((row) => row.textContent.trim());
+    const index = active ? rows.indexOf(active.row) : -1;
+    const row = rows[Math.max(0, Math.min(index + step, rows.length - 1))];
+    if (row) setActive({ row, offset: Math.min(row.getBoundingClientRect().height / 2, 12) });
+  };
+
+  return (
+    <div
+      className={`${className} md-quotable`}
+      onMouseOver={locate}
+      onMouseMove={locate}
+      onClick={locate}
+      onMouseLeave={() => {
+        if (!button.current?.matches(':focus-visible') && !isTouch()) setActive(null);
+      }}
+    >
+      {children}
+      <button
+        ref={button}
+        type="button"
+        className={active ? 'md-cite is-active' : 'md-cite'}
+        title={t('Цитировать строку')}
+        aria-label={t('Цитировать строку')}
+        aria-description={active ? t('↑↓ выбрать строку, Enter процитировать. {line}', { line: quoteText(active.row) }) : undefined}
+        aria-keyshortcuts="ArrowUp ArrowDown"
+        data-testid="quote-line"
+        onFocus={() => {
+          if (!active) selectRow(1);
+        }}
+        onBlur={() => setActive(null)}
+        onKeyDown={(event) => {
+          if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+          event.preventDefault();
+          event.stopPropagation();
+          selectRow(event.key === 'ArrowDown' ? 1 : -1);
+        }}
+        onClick={() => {
+          if (!active?.row.isConnected) return;
+          onQuote(quoteText(active.row));
+          setActive(null);
+        }}
+      >
+        <Icon name="quote" />
+      </button>
+    </div>
+  );
+}
+
+export function Md({ text, className, onQuote }: { text: string; className?: string; onQuote?: (line: string) => void }) {
   const nodes: ReactNode[] = [];
   let last = 0;
   let i = 0;
   for (const m of text.matchAll(FENCE)) {
     const idx = m.index ?? 0;
     const before = text.slice(last, idx);
-    if (before.trim()) nodes.push(<div key={i++}>{blocks(before)}</div>);
+    if (before.trim()) nodes.push(<div key={i++}>{blocks(before, !!onQuote)}</div>);
     const lang = m[1].trim().split(/\s+/)[0].toLowerCase();
-    nodes.push(<Block key={i++} lang={lang} code={m[2]} />);
+    nodes.push(<Block key={i++} lang={lang} code={m[2]} quotable={!!onQuote} />);
     last = idx + m[0].length;
   }
   const tail = text.slice(last);
-  if (tail.trim()) nodes.push(<div key={i++}>{blocks(tail)}</div>);
-  return <div className={className ? `md ${className}` : 'md'}>{nodes}</div>;
+  if (tail.trim()) nodes.push(<div key={i++}>{blocks(tail, !!onQuote)}</div>);
+  const cls = className ? `md ${className}` : 'md';
+  return onQuote ? <Quotable className={cls} onQuote={onQuote}>{nodes}</Quotable> : <div className={cls}>{nodes}</div>;
 }

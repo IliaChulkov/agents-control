@@ -219,6 +219,8 @@ const dict: Record<string, string> = {
   '⌘+клик: открыть в редакторе': '⌘+click: open in the editor',
   'Скопировано': 'Copied',
   'Скопировать': 'Copy',
+  'Цитировать строку': 'Quote line',
+  '↑↓ выбрать строку, Enter процитировать. {line}': '↑↓ select a line, Enter to quote. {line}',
   'Схема': 'Diagram',
   'Схема не разобралась, показан исходник': 'The diagram did not parse, showing its source',
 

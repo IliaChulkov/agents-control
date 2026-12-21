@@ -2,7 +2,8 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { ChatItem } from '../../shared/types.js';
-import { chatMessageRoles, chatRows } from '../../web/src/chatTurns.ts';
+import { appendQuote, chatMessageRoles, chatRows } from '../../web/src/chatTurns.ts';
+import { Md } from '../../web/src/components/Md.tsx';
 import { setAutoCollapseProgress, useAutoCollapseProgress } from '../../web/src/viewPrefs.ts';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -61,4 +62,22 @@ it('starts expanded and persists auto-collapse only when enabled', () => {
   setAutoCollapseProgress(false);
   expect(read()).toBe('false');
   expect(items.has('agc:auto-collapse-progress')).toBe(false);
+});
+
+it('appends each quoted line on its own and leaves the next line ready for a reply', () => {
+  expect(appendQuote('', 'first')).toBe('> first\n');
+  const draft = appendQuote('my reply', 'first');
+  expect(appendQuote(draft, 'second')).toBe('my reply\n> first\n> second\n');
+  expect(appendQuote('reply\n\n', '  indented')).toBe('reply\n\n>   indented\n');
+});
+
+it('shares one keyboard quote button across the lines of a reply and omits it without a composer', () => {
+  const text = 'one\n**two**\n- three\n  four\n\n```ts\nfive\nsix\n```';
+  const reply = renderToStaticMarkup(createElement(Md, { text, onQuote: vi.fn() }));
+  expect(reply.match(/class="md-line"/g)).toHaveLength(6);
+  expect(reply.match(/data-testid="quote-line"/g)).toHaveLength(1);
+  expect(reply).toContain('aria-keyshortcuts="ArrowUp ArrowDown"');
+  const plain = renderToStaticMarkup(createElement(Md, { text }));
+  expect(plain).not.toContain('quote-line');
+  expect(plain).not.toContain('md-line');
 });

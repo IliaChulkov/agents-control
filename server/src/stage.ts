@@ -98,14 +98,14 @@ export function unseenStop(row: Pick<StageRow, 'seen_at' | 'last_stop_at'>): boo
 
 export function activityOf(
   row: StageRow,
-  ctx: { stage: Stage; openVotes: number; liveChildren: ChildState[]; childAsk?: boolean },
+  ctx: { stage: Stage; hasPendingVote: boolean; liveChildren: ChildState[]; childAsk?: boolean },
 ): { activity: Activity; attention: AttentionReason | null } {
   if (row.status === 'ended') return { activity: 'ended', attention: null };
   if (row.status === 'waiting') return { activity: 'attention', attention: waitingReason(row.waiting_reason) };
   const waitingChild = ctx.liveChildren.find((c) => c.status === 'waiting');
   if (waitingChild) return { activity: 'attention', attention: waitingReason(waitingChild.waiting_reason) };
   if (ctx.childAsk) return { activity: 'attention', attention: 'question' };
-  if (ctx.openVotes > 0) return { activity: 'attention', attention: 'vote' };
+  if (ctx.hasPendingVote) return { activity: 'attention', attention: 'vote' };
   const autoDone = row.agent === 'codex' && row.stage_source === 'summary';
   if (row.status !== 'active' && (ctx.stage !== 'done' || autoDone) && unseenStop(row)) return { activity: 'attention', attention: 'answered' };
   if (row.status === 'active' || ctx.liveChildren.some((c) => c.status === 'active')) return { activity: 'running', attention: null };

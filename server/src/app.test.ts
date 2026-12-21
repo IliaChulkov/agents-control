@@ -155,7 +155,7 @@ describe('db', () => {
       { ext_id: 'A', session_id: null },
       { ext_id: 'B', session_id: 's1' },
     ]);
-    expect(db.prepare(`SELECT id FROM votes`).all()).toEqual([{ id: 'v1' }]);
+    expect(db.prepare(`SELECT id, attention_at FROM votes`).all()).toEqual([{ id: 'v1', attention_at: now }]);
     db.prepare(`INSERT INTO tasks (project_id, ext_id, title, state, session_id, position, updated_at) VALUES (1, 'B', 'other card', 'todo', 's2', 0, ?)`).run(now);
     expect(() => db.prepare(`INSERT INTO tasks (project_id, ext_id, title, state, session_id, position, updated_at) VALUES (1, 'B', 'dupe', 'todo', 's1', 0, ?)`).run(now)).toThrow();
     db.close();

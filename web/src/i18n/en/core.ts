@@ -185,7 +185,7 @@ const dict: Record<string, string> = {
 
   // shortcuts.ts: inbox
   'Следующая и предыдущая карточка в очереди': 'Next and previous card in the queue',
-  'Видел: убрать ответ агента из очереди': 'Seen: remove the agent reply from the queue',
+  'Видел: убрать ответ или голосование из очереди': 'Seen: remove the reply or vote from the queue',
   'Написать агенту': 'Write to the agent',
   'К вопросу агента. Tab по вариантам, Enter или пробел выбрать, ⌘Enter ответить': 'Jump to the agent question. Tab through options, Enter or Space to pick, ⌘Enter to answer',
   'Выбрать вариант в диалоге терминала': 'Pick an option in a terminal dialog',

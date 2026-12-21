@@ -396,6 +396,10 @@ export const MIGRATIONS: Migration[] = [
     addColumn(db, 'review_rounds', 'project_checkout', 'INTEGER NOT NULL DEFAULT 0');
     addColumn(db, 'review_threads', 'project_checkout', 'INTEGER NOT NULL DEFAULT 0');
   },
+  `
+  ALTER TABLE votes ADD COLUMN attention_at INTEGER;
+  UPDATE votes SET attention_at = created_at WHERE status = 'open';
+  `,
 ];
 
 function createReviewTables(db: DB): void {

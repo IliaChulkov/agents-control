@@ -477,6 +477,7 @@ export interface Card {
   suggestion: string | null;
   tasks: { total: number; done: number; active: number };
   openVotes: number;
+  pendingVotes: Record<string, number>;
   activeChildren: number;
   childRoles: ChildRole[];
   hidden: boolean;

@@ -14,7 +14,7 @@ import { badRequest, conflict, notFound } from './errors.js';
 import { isDir, shellCommand, shq } from './launch.js';
 import { RECENT_ENDED_MS, type Projects } from './projects.js';
 import { asRole, inferAutoStage, isStage } from './stage.js';
-import { contextUsage, lastAssistantText, type ContextUsage } from './transcript.js';
+import { cleanTranscriptText, contextUsage, lastAssistantText, type ContextUsage } from './transcript.js';
 import { withImages } from './uploads.js';
 import { kbTurnAbandoned, kbTurnDone } from '../../shared/kb.js';
 import { t } from '../../shared/i18n.js';
@@ -866,10 +866,10 @@ export class Sessions {
             fields.stage_source = null;
             fields.stage_set_at = now;
           }
-          const prompt = str(body.prompt);
-          if (prompt?.trim()) {
+          const prompt = cleanTranscriptText(str(body.prompt) ?? '');
+          if (prompt) {
             if (kbTurnAbandoned(row)) fields.kb_requested_at = null;
-            fields.last_prompt = clip(prompt.trim(), 1000);
+            fields.last_prompt = clip(prompt, 1000);
             fields.last_prompt_at = now;
             fields.step = null;
             fields.step_at = null;

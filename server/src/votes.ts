@@ -202,10 +202,26 @@ export class Votes {
     do id = randomBytes(6).toString('base64url').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8);
     while (id.length < 6 || this.rowById(id));
     this.db
-      .prepare('INSERT INTO votes (id, session_id, project_id, title, config, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-      .run(id, sessionId, projectId, config.title, JSON.stringify(config), 'open', now);
+      .prepare('INSERT INTO votes (id, session_id, project_id, title, config, status, created_at, attention_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(id, sessionId, projectId, config.title, JSON.stringify(config), 'open', now, now);
     this.changed(id);
     return { id, url: this.url(id) };
+  }
+
+  inbox(sessionId: string, promptAt: number | null) {
+    const open = this.db.prepare(`SELECT id, attention_at FROM votes WHERE session_id = ? AND status = 'open'`).all(sessionId) as { id: string; attention_at: number | null }[];
+    const pendingVotes: Record<string, number> = {};
+    for (const vote of open) {
+      if (vote.attention_at != null && vote.attention_at >= (promptAt ?? 0)) pendingVotes[vote.id] = vote.attention_at;
+    }
+    return { openVotes: open.length, pendingVotes };
+  }
+
+  markSeen(sessionId: string, votes: Record<string, unknown>) {
+    const mark = this.db.prepare(`UPDATE votes SET attention_at = NULL WHERE session_id = ? AND id = ? AND status = 'open' AND attention_at = ?`);
+    for (const [id, at] of Object.entries(votes)) {
+      if (typeof at === 'number') mark.run(sessionId, id, at);
+    }
   }
 
   list(status?: string | null, projectId?: number | null): VoteSummary[] {
@@ -246,7 +262,9 @@ export class Votes {
     if (!isObject(body)) throw badRequest('body must be an object');
     if (current.status !== 'open') throw conflict(`vote is ${current.status}, create a new one`);
     const config = validateVoteConfig(body.config);
-    const res = this.db.prepare(`UPDATE votes SET title = ?, config = ? WHERE id = ? AND status = 'open'`).run(config.title, JSON.stringify(config), id);
+    const res = this.db
+      .prepare(`UPDATE votes SET title = ?, config = ?, attention_at = MAX(?, COALESCE(attention_at, created_at) + 1) WHERE id = ? AND status = 'open'`)
+      .run(config.title, JSON.stringify(config), Date.now(), id);
     if (res.changes === 0) throw conflict('vote is not open anymore, create a new one');
     return this.changed(id);
   }

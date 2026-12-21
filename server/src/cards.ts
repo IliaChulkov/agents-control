@@ -434,10 +434,6 @@ export class Cards {
     }
   }
 
-  private openVotes(id: string): number {
-    return (this.db.prepare(`SELECT COUNT(*) AS n FROM votes WHERE session_id = ? AND status = 'open'`).get(id) as { n: number }).n;
-  }
-
   titleOf(r: CardRow): Pick<Card, 'title' | 'titleSource'> {
     if (r.user_title) return { title: r.user_title, titleSource: 'user' };
     if (r.agent_title) return { title: r.agent_title, titleSource: 'agent' };
@@ -479,12 +475,12 @@ export class Cards {
 
   serialize(r: CardRow, now = Date.now(), { children, live, taskList } = this.snapshot(r, now)): Card {
     const { stage, source } = effectiveStage(r, live);
-    const openVotes = this.openVotes(r.id);
+    const { openVotes, pendingVotes } = this.votes.inbox(r.id, r.last_prompt_at);
     const lastEventAt = Math.max(r.last_event_at, ...children.map((c) => c.last_event_at));
     const pipeline = pipelineView({ pipeline: r.pipeline, last_event_at: lastEventAt }, now);
     const dialog = this.dialogs?.get(r.id) ?? null;
     const childAsk = r.status !== 'ended' ? (this.childAsks?.escalatedFor(r.id) ?? null) : null;
-    const state = activityOf(r, { stage, openVotes, liveChildren: live, childAsk: childAsk != null });
+    const state = activityOf(r, { stage, hasPendingVote: Object.keys(pendingVotes).length > 0, liveChildren: live, childAsk: childAsk != null });
     const checking = pipeline?.status === 'running' && state.attention === 'answered';
     const shown = checking ? { activity: 'running' as const, attention: null } : state;
     const { activity, attention } = dialog && shown.activity !== 'ended' && shown.activity !== 'attention' ? { activity: 'attention' as const, attention: 'permission' as const } : shown;
@@ -518,6 +514,7 @@ export class Cards {
       suggestion: this.dialogs?.suggestion(r.id) ?? null,
       tasks: taskCounts(taskList, this.mergedBranches.get(r.id)?.branches),
       openVotes,
+      pendingVotes,
       activeChildren: live.length,
       childRoles: roles,
       hidden: (r.hidden === 1 && activity === 'ended') || (r.quiet_resume_at != null && r.pinned_at == null),
@@ -697,8 +694,9 @@ export class Cards {
       lastMessage: lastMessageOf(row), sent: this.sentMessages(id), taskList, votes, children: childList, board, git, shots: this.shots?.forCard(id) ?? [], artifacts: this.artifacts?.forCard(id) ?? [], ytBase, pr, terminal: this.terminals?.forCard(id) ?? null };
   }
 
-  seen(id: string, now = Date.now()): Card {
+  seen(id: string, votes?: Record<string, unknown>, now = Date.now()): Card {
     const row = this.requireRow(id, true);
+    if (votes) this.votes.markSeen(id, votes);
     this.sessions.update(id, { seen_at: seenAt(row, now), unread: 0 });
     this.sessions.ackAgterm(row);
     this.sessions.broadcast(id);

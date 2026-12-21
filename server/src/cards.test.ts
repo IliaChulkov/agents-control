@@ -304,6 +304,57 @@ describe('child sessions', () => {
   });
 });
 
+describe('votes in the inbox', () => {
+  const config = { title: 'Выбор макета', items: [{ id: 'A', title: 'Макет A' }] };
+
+  it('keeps an older vote available without masking a new turn, a working child or a new reply', async () => {
+    const t = setup();
+    await hook(t, 'SessionStart', 'p1');
+    const { id } = await t.services.votes.create({ config, claudeSessionId: 'p1' }, Date.now() - 1000);
+    expect(await card(t, 'p1')).toMatchObject({ attention: 'vote', openVotes: 1 });
+    await hook(t, 'UserPromptSubmit', 'p1', { prompt: 'Сделай другие макеты' });
+    expect(await card(t, 'p1')).toMatchObject({ activity: 'running', attention: null, openVotes: 1, pendingVotes: {} });
+    const headers = { 'X-Agterm-Session': 'TAB-C', 'X-Agc-Parent': 'p1', 'X-Agc-Role': 'worker' };
+    await hook(t, 'SessionStart', 'c1', {}, headers);
+    await hook(t, 'UserPromptSubmit', 'c1', { prompt: 'Подготовь варианты' }, headers);
+    await hook(t, 'Stop', 'p1', { last_assistant_message: 'Передал дизайнеру' });
+    expect((await card(t, 'p1')).attention).toBe('answered');
+    const seen = await t.json<Card>('POST', '/api/cards/p1/seen');
+    expect(seen.body).toMatchObject({ activity: 'running', attention: null, activeChildren: 1 });
+    const next = await t.services.votes.create({ config, claudeSessionId: 'c1' });
+    await tick(2);
+    await hook(t, 'UserPromptSubmit', 'p1', { prompt: '<task-notification>done</task-notification>' });
+    const detail = (await t.json<CardDetail>('GET', '/api/cards/p1')).body;
+    expect(detail.prompt).toBe('Сделай другие макеты');
+    expect(detail.attention).toBe('vote');
+    expect(Object.keys(detail.pendingVotes)).toEqual([next.id]);
+    expect(detail.votes.map((v) => v.id)).toEqual([next.id, id]);
+    t.services.votes.update(id, { config: { ...config, title: 'Новые макеты' } });
+    expect(Object.keys((await card(t, 'p1')).pendingVotes).sort()).toEqual([id, next.id].sort());
+  });
+
+  it('dismisses only explicitly seen vote versions and resurfaces updates at the same URL', async () => {
+    const t = setup();
+    await hook(t, 'SessionStart', 'p1');
+    const { id } = await t.services.votes.create({ config, claudeSessionId: 'p1' });
+    await hook(t, 'Stop', 'p1', { last_assistant_message: 'Готово' });
+    const opened = (await t.json<Card>('POST', '/api/cards/p1/seen')).body;
+    expect(opened.attention).toBe('vote');
+    const dismiss = async (c: Card) => (await t.json<Card>('POST', '/api/cards/p1/seen', { votes: c.pendingVotes })).body;
+    expect(await dismiss(opened)).toMatchObject({ activity: 'idle', attention: null, openVotes: 1 });
+    expect(t.services.votes.require(id)).toMatchObject({ status: 'open', answer: null });
+    expect(t.agterm.sent).toEqual([]);
+    t.services.votes.update(id, { config: { ...config, title: 'Другие макеты' } });
+    const updated = await dismiss(opened);
+    expect(updated.attention).toBe('vote');
+    expect(updated.pendingVotes[id]).toBeGreaterThan(opened.pendingVotes[id]);
+    const next = await t.services.votes.create({ config, claudeSessionId: 'p1' });
+    const remaining = await dismiss(updated);
+    expect(Object.keys(remaining.pendingVotes)).toEqual([next.id]);
+    expect(await dismiss(remaining)).toMatchObject({ activity: 'idle', attention: null, openVotes: 2 });
+  });
+});
+
 describe('votes -> tasks', () => {
   const config = {
     title: 'Что делаем',

@@ -123,7 +123,7 @@ Only with YouTrack.
 | Keys | Action |
 | --- | --- |
 | J K or ↑ ↓ | Next and previous card in the queue |
-| V | Seen: remove the agent reply from the queue |
+| V | Seen: remove the reply or vote from the queue |
 | M or / | Write to the agent |
 | ⌥Enter | Send the suggested reply next to the "Send" button |
 | ⌥M | Voice input: start recording, ⌥M again to transcribe and insert the text into the field |

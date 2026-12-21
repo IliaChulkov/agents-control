@@ -68,7 +68,7 @@ export const api = {
   commands: (id: string) => req<SlashCommand[]>(`/sessions/${enc(id)}/commands`),
   dirCommands: (cwd: string, agent: string) => req<SlashCommand[]>(`/commands?cwd=${enc(cwd)}&agent=${enc(agent)}`),
   openFile: (id: string, path: string, line: number | null, root?: 'worktree') => post<OpenFileResult>(`/sessions/${enc(id)}/open-file`, { path, ...(line ? { line } : {}), ...(root ? { root } : {}) }),
-  seen: (id: string) => post<Card>(`/cards/${enc(id)}/seen`),
+  seen: (id: string, votes?: Card['pendingVotes']) => post<Card>(`/cards/${enc(id)}/seen`, votes && { votes }),
   hide: (id: string, hidden: boolean) => post<Card>(`/cards/${enc(id)}/hide`, { hidden }),
   deleteCard: (id: string) => req<{ removed: string[] }>(`/cards/${enc(id)}`, { method: 'DELETE' }),
   pin: (id: string, pinned: boolean) => post<Card>(`/cards/${enc(id)}/pin`, { pinned }),

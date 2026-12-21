@@ -63,7 +63,7 @@ The "Update KB" button (`b`) exists only when `config.json` has `kb.prompt`: it 
 
 You can attach images to a reply or send them without text. On phones, the message input starts open in the Inbox and on session cards. Tap the arrow next to the microphone to make more room for reading. Tap “Expand message input” to return to your draft and attachments.
 
-The "Inbox" tab (`/inbox`, `g i`) lets you clear the queue without opening cards. On the left are all cards that wait for you: first permissions, questions and plans, then votes and answers. Inside a group older ones are higher. On the right is the current card: the agent's question with options, the terminal dialog, the plan or the last answer, and the "Write to the agent" field. When you answer, the card leaves the queue and the next one opens. `j k` move through the queue, `v` marks the answer as seen, `Enter` opens the card, `i` opens its diff. The "Waiting for you" counter in the header sits on this tab.
+The "Inbox" tab (`/inbox`, `g i`) lets you clear the queue without opening cards. On the left are all cards that wait for you: first permissions, questions and plans, then votes and answers. Inside a group older ones are higher. On the right is the current card: the agent's question with options, the terminal dialog, the plan or the last answer, and the "Write to the agent" field. When you answer, the card leaves the queue and the next one opens. `j k` move through the queue, `v` marks the reply or vote as seen, `Enter` opens the card, `i` opens its diff. The "Waiting for you" counter in the header sits on this tab.
 
 A tile on the board shows in its main line what the agent needs from you: the text of the question or the plan, or the first line of the answer. The card title goes under it. A working card shows the current step ("edits cards.ts").
 
@@ -169,7 +169,7 @@ The "Journal" tab (`/journal`, `g j`) shows a day by projects: the sessions you 
 A vote is a page with a list of items. An agent makes it when it has many questions for you, or when it needs a decision on a long list: review findings, a plan, ideas. The `/vote-page` skill builds it.
 
 - Each item has decision buttons (by default Do it, Skip it, Discuss, Later) and a comment field. An item can have its own options, also as cards with code, a diff, a mermaid diagram or an image.
-- The "Votes" tab (`/votes`, `g v`) lists all votes. A card with an open vote moves to "Waiting for you".
+- The "Votes" tab (`/votes`, `g v`) lists all votes. A new or updated vote moves the card to "Waiting for you". Selecting "Seen" in the inbox or sending a new prompt removes earlier votes from the queue. They stay open on the card and in the "Votes" tab.
 - On the vote page: `j k` move through the items, `1-9` pick a decision, `c` or `Enter` focuses the comment field below the selected item, `/` searches, `⌘Enter` sends the answer to the agent.
 - Links to votes open in the same tab. After a successful submission, you return to the linked task card. Votes without a card stay open.
 - The agent gets a message that the answer is ready and reads it with `agc vote get <id>`. `agc vote tasks <id>` turns the approved items into subtasks of the card.

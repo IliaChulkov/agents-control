@@ -63,11 +63,11 @@ describe('stage inference', () => {
   });
 
   it('activity and attention', () => {
-    const ctx = { stage: 'working' as const, openVotes: 0, liveChildren: [] };
+    const ctx = { stage: 'working' as const, hasPendingVote: false, liveChildren: [] };
     expect(activityOf(row({ status: 'ended' }), ctx)).toEqual({ activity: 'ended', attention: null });
     expect(activityOf(row({ status: 'waiting', waiting_reason: 'permission' }), ctx)).toEqual({ activity: 'attention', attention: 'permission' });
     expect(activityOf(row({ status: 'waiting', waiting_reason: 'blocked' }), ctx)).toEqual({ activity: 'attention', attention: 'blocked' });
-    expect(activityOf(row({ status: 'active' }), { ...ctx, openVotes: 1 })).toEqual({ activity: 'attention', attention: 'vote' });
+    expect(activityOf(row({ status: 'active' }), { ...ctx, hasPendingVote: true })).toEqual({ activity: 'attention', attention: 'vote' });
     expect(activityOf(row({ status: 'idle', last_stop_at: 10, seen_at: 5 }), ctx)).toEqual({ activity: 'attention', attention: 'answered' });
     expect(activityOf(row({ status: 'idle', last_stop_at: 10, seen_at: 10 }), ctx)).toEqual({ activity: 'idle', attention: null });
     expect(activityOf(row({ status: 'idle', last_stop_at: 10 }), { ...ctx, stage: 'done' })).toEqual({ activity: 'idle', attention: null });

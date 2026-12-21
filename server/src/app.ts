@@ -506,7 +506,10 @@ export function createApp(services: Services, opts: AppOptions): Hono {
   app.get('/api/cards', async (c) => c.json(await cards.list(c.req.query('all') === '1')));
   app.patch('/api/cards/self', async (c) => c.json(await cards.patchSelf(await body(c))));
   app.get('/api/cards/:id', async (c) => c.json(await cards.detail(c.req.param('id'))));
-  app.post('/api/cards/:id/seen', (c) => c.json(cards.seen(c.req.param('id'))));
+  app.post('/api/cards/:id/seen', async (c) => {
+    const { votes } = asObject(await body(c));
+    return c.json(cards.seen(c.req.param('id'), votes == null ? undefined : asObject(votes)));
+  });
   app.get('/api/launch/options', (c) => c.json(launcher.options()));
   app.post('/api/launch/pick', async (c) => c.json(await launcher.pick(await body(c))));
   app.post('/api/launch', async (c) => {

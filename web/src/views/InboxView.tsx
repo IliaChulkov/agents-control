@@ -114,9 +114,12 @@ export function InboxView() {
     setCurId(queue[n].id);
     blurActive();
   };
+  const fresh = detail && detail.id === cur?.id ? detail : null;
+  const openVotes = (fresh?.votes ?? []).filter((v) => v.status === 'open' && fresh?.pendingVotes[v.id] != null);
+  const canMarkSeen = !cur?.dialog && (cur?.attention === 'answered' || (cur?.attention === 'vote' && openVotes.length > 0));
   const seen = () => {
-    if (!cur) return;
-    api.seen(cur.id).then(upsertCard, () => showToast(t('Не получилось отметить')));
+    if (!cur || !canMarkSeen) return;
+    api.seen(cur.id, cur.attention === 'vote' ? fresh?.pendingVotes : undefined).then(upsertCard, () => showToast(t('Не получилось отметить')));
   };
   const open = () => cur && navigate(`/cards/${encodeURIComponent(cur.id)}`);
   const focusTab = () => {
@@ -132,7 +135,7 @@ export function InboxView() {
     { keys: 'arrowdown', run: () => move(1) },
     { keys: 'k', run: () => move(-1) },
     { keys: 'arrowup', run: () => move(-1) },
-    { keys: 'v', run: seen, when: cur?.attention === 'answered' },
+    { keys: 'v', run: seen, when: canMarkSeen },
     { keys: 'm', run: () => focusByTestId('inbox-message-input'), when: !!cur?.canMessage },
     { keys: '/', run: () => focusByTestId('inbox-message-input'), when: !!cur?.canMessage },
     { keys: 'a', run: focusQuestion, when: cur?.attention === 'question' },
@@ -168,10 +171,8 @@ export function InboxView() {
     );
   }
 
-  const fresh = detail && detail.id === cur.id ? detail : null;
   const last = fresh?.lastMessage ?? null;
   const reason = cur.attention ?? 'answered';
-  const openVotes = (fresh?.votes ?? []).filter((v) => v.status === 'open');
 
   return (
     <div className="inbox" data-testid="inbox">
@@ -252,7 +253,7 @@ export function InboxView() {
           {cur.canMessage ? <MessageForm ref={quote} key={cur.id} card={cur} scope="inbox" /> : <div className="empty dside-off">{t('Сессия не открыта во вкладке agterm, написать в нее отсюда нельзя')}</div>}
 
           <footer className="inbox-foot">
-            {reason === 'answered' && (
+            {canMarkSeen && (
               <button type="button" className="btn btn-sm btn-primary" onClick={seen} title={t('Убрать из очереди (V)')} aria-keyshortcuts="v" data-testid="inbox-seen">
                 {t('Видел')}
               </button>

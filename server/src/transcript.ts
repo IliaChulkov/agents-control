@@ -37,7 +37,7 @@ interface Line {
   message?: { role?: string; content?: unknown };
 }
 
-function cleanText(text: string): string | null {
+export function cleanTranscriptText(text: string): string | null {
   const stripped = text.replace(SYSTEM_REMINDER_RE, '').trim();
   if (!stripped) return null;
   if (SKIP_PREFIXES.some((p) => stripped.startsWith(p))) return null;
@@ -58,13 +58,13 @@ export function entryFromLine(raw: string): TranscriptEntry | null {
   const role = line.type;
   let text: string | null = null;
   if (typeof content === 'string') {
-    text = cleanText(content);
+    text = cleanTranscriptText(content);
   } else if (Array.isArray(content)) {
     const blocks = content as Block[];
     if (role === 'user' && blocks.some((b) => b && b.type === 'tool_result')) return null;
     const parts = blocks
       .filter((b) => b && b.type === 'text' && typeof b.text === 'string')
-      .map((b) => cleanText(b.text as string))
+      .map((b) => cleanTranscriptText(b.text as string))
       .filter((t): t is string => t != null);
     text = parts.length ? parts.join('\n\n') : null;
   }

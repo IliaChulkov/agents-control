@@ -1,7 +1,7 @@
 import { t } from '../i18n.ts';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ClipboardEvent, type RefObject } from 'react';
 import type { SlashArg, SlashCommand } from '../../../shared/types.ts';
-import { applyArg, applyCommand, argToken, filterArgs, filterCommands, skillPrefix, slashToken, slashTyping } from '../../../shared/slash.ts';
+import { applyArg, applyCommand, argToken, enterCompletesCommand, filterArgs, filterCommands, skillPrefix, slashToken, slashTyping } from '../../../shared/slash.ts';
 import { api } from '../api.ts';
 import { inputHistory } from '../inputHistory.ts';
 import { isTouch } from '../viewport.ts';
@@ -86,17 +86,17 @@ export function ChatInput({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [closedFor, setClosedFor] = useState<string | null>(null);
-  const [active, setActive] = useState(0);
+  const [active, setActive] = useState({ index: 0, navigated: false });
 
-  const prefix = skillPrefix(source?.agent);
-  const token = key ? slashToken(value, caret, prefix) : null;
+  const agent = source?.agent;
+  const token = key ? slashToken(value, caret) : null;
+  const commandKey = token && value.slice(token.start, token.end);
   const matches = token ? filterCommands(commands, token.query) : [];
   const shown = matches.slice(0, MENU_LIMIT);
-  const listOpen = !!token && shown.length > 0 && closedFor !== token.word;
-  const notice = token && closedFor !== token.word && !shown.length ? (loadError ? t('Список команд не загрузился: {error}', { error: loadError }) : loading ? t('Загружаю команды') : commands.length ? t('Нет таких команд') : null) : null;
-  const open = listOpen;
-  const exact = !!token && commands.some((c) => c.name === token.word);
-  const index = Math.min(active, Math.max(0, shown.length - 1));
+  const open = !!token && shown.length > 0 && closedFor !== commandKey;
+  const notice = token && closedFor !== commandKey && !shown.length ? (loadError ? t('Список команд не загрузился: {error}', { error: loadError }) : loading ? t('Загружаю команды') : commands.length ? t('Нет таких команд') : null) : null;
+  const enterPicksCommand = !!commandKey && enterCompletesCommand(agent, commandKey, matches, active.navigated);
+  const index = Math.min(active.index, Math.max(0, shown.length - 1));
   const argT = key && !token ? argToken(value, caret, commands) : null;
   const argKey = argT ? `args:${argT.command.name}` : null;
   const argList = argT ? filterArgs(argT) : [];
@@ -133,7 +133,7 @@ export function ChatInput({
   }, [typing, key]);
 
   const query = token?.query;
-  useEffect(() => setActive(0), [query]);
+  useEffect(() => setActive({ index: 0, navigated: false }), [key, commandKey, query]);
   const argQuery = argT ? `${argT.command.name} ${argT.start} ${argT.query}` : null;
   const argTyped = !!argT?.word.startsWith('-');
   useEffect(() => setArgActive(argTyped ? 0 : -1), [argQuery, argTyped]);
@@ -176,20 +176,21 @@ export function ChatInput({
   };
 
   const recall = (text: string) => {
-    setClosedFor(slashToken(text, text.length, prefix)?.word ?? null);
+    const recalled = slashToken(text, text.length);
+    setClosedFor(recalled && text.slice(recalled.start));
     place(text, text.length);
   };
 
   const pick = (c: SlashCommand) => {
     if (!token) return;
-    const next = applyCommand(value, token, c.name);
+    const next = applyCommand(value, token, c.name, skillPrefix(agent, c));
     place(next.text, next.caret);
     ref.current?.focus();
   };
 
   const pickArg = (a: SlashArg) => {
     if (!argT) return;
-    const next = applyArg(value, argT, a.flag);
+    const next = applyArg(value, argT, a.flag, skillPrefix(agent, argT.command));
     place(next.text, next.caret);
     ref.current?.focus();
   };
@@ -221,10 +222,10 @@ export function ChatInput({
     if (open && token) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
-        setActive((index + (e.key === 'ArrowDown' ? 1 : shown.length - 1)) % shown.length);
+        setActive({ index: (index + (e.key === 'ArrowDown' ? 1 : shown.length - 1)) % shown.length, navigated: true });
         return;
       }
-      if ((e.key === 'Tab' && !e.shiftKey) || (e.key === 'Enter' && !e.shiftKey && !exact && (!!onSend || (!e.metaKey && !e.ctrlKey)))) {
+      if ((e.key === 'Tab' && !e.shiftKey) || (e.key === 'Enter' && !e.shiftKey && enterPicksCommand && (!!onSend || (!e.metaKey && !e.ctrlKey)))) {
         e.preventDefault();
         e.stopPropagation();
         pick(shown[index]);
@@ -233,7 +234,7 @@ export function ChatInput({
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
-        setClosedFor(token.word);
+        setClosedFor(commandKey);
         return;
       }
     }
@@ -272,7 +273,7 @@ export function ChatInput({
           <div className="slash-list">
             {shown.map((c, i) => (
               <div
-                key={c.name}
+                key={skillPrefix(agent, c) + c.name}
                 id={`${listId}-${i}`}
                 role="option"
                 aria-selected={i === index}
@@ -281,11 +282,11 @@ export function ChatInput({
                   e.preventDefault();
                   pick(c);
                 }}
-                onMouseMove={() => i !== index && setActive(i)}
+                onMouseMove={() => i !== index && setActive({ index: i, navigated: false })}
                 data-testid="slash-option"
               >
                 <span className="slash-name">
-                  <Name prefix={prefix} name={c.name} query={token?.query ?? ''} />
+                  <Name prefix={skillPrefix(agent, c)} name={c.name} query={token?.query ?? ''} />
                   {c.hint && <span className="slash-arghint"> {c.hint}</span>}
                 </span>
                 <span className="slash-tag">{sourceLabel(c)}</span>
@@ -294,14 +295,14 @@ export function ChatInput({
             ))}
           </div>
           <div className="slash-hint">
-            {matches.length > shown.length ? t('↑↓ выбрать, Tab или Enter вставить, Esc закрыть, еще {n}: уточни запрос', { n: matches.length - shown.length }) : t('↑↓ выбрать, Tab или Enter вставить, Esc закрыть')}
+            {!enterPicksCommand ? t('↑↓ выбрать, Tab вставить, Esc закрыть') : matches.length > shown.length ? t('↑↓ выбрать, Tab или Enter вставить, Esc закрыть, еще {n}: уточни запрос', { n: matches.length - shown.length }) : t('↑↓ выбрать, Tab или Enter вставить, Esc закрыть')}
           </div>
         </div>
       )}
       {argOpen && argT && (
         <div className="slash" role="listbox" id={listId} aria-label={t('Аргументы команды')} data-testid="slash-args">
           <div className="slash-usage" data-testid="slash-usage">
-            /{argT.command.name} <span className="slash-arghint">{argT.command.hint}</span>
+            {skillPrefix(agent, argT.command)}{argT.command.name} <span className="slash-arghint">{argT.command.hint}</span>
           </div>
           {argList.length > 0 && (
             <div className="slash-list">
@@ -333,7 +334,7 @@ export function ChatInput({
         id={id}
         className={className}
         rows={rows}
-        placeholder={placeholder ?? t('Сообщение агенту, {prefix} команды', { prefix })}
+        placeholder={placeholder ?? t('Сообщение агенту, / или $ для команд')}
         value={value}
         enterKeyHint={enterSends ? 'send' : 'enter'}
         role="combobox"
@@ -343,6 +344,7 @@ export function ChatInput({
         aria-autocomplete="list"
         onChange={(e) => {
           if (history) inputHistory().reset();
+          if (!e.target.value) setClosedFor(null);
           setCaret(e.target.selectionStart);
           onChange(e.target.value);
         }}

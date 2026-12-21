@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { InputHistory } from '../../shared/inputhistory.js';
 import { PATH_PLAIN_SOURCE, parsePathRef } from '../../shared/paths.js';
-import { applyArg, applyCommand, argToken, filterArgs, filterCommands, slashToken, slashTyping } from '../../shared/slash.js';
+import { applyArg, applyCommand, argToken, enterCompletesCommand, filterArgs, filterCommands, skillPrefix, slashToken, slashTyping } from '../../shared/slash.js';
 import type { SlashCommand } from '../../shared/types.js';
 
 const cmd = (name: string, description = ''): SlashCommand => ({ name, description, source: 'skill', origin: null });
@@ -13,6 +13,8 @@ describe('slash token', () => {
     expect(slashToken('/ag-review fix', 3)).toEqual({ start: 0, end: 10, word: 'ag-review', query: 'ag' });
     expect(slashToken('/ag-review fix', 12)).toBeNull();
     expect(slashToken('/', 1)).toEqual({ start: 0, end: 1, word: '', query: '' });
+    expect(slashToken('$', 1)).toEqual(slashToken('/', 1));
+    expect(slashToken('run $ag-review', 7)).toEqual(slashToken('run /ag-review', 7));
     expect(slashToken('/Users/me/file.kt', 6)).toBeNull();
     expect(slashToken('/ag', 0)).toBeNull();
   });
@@ -38,11 +40,15 @@ describe('slash token', () => {
     expect(slashToken('a /ag b', 7)).toBeNull();
     expect(slashToken('a /ag/b', 5)).toBeNull();
     expect(slashToken('a:/ag', 5)).toBeNull();
+    expect(slashToken('foo$bar', 7)).toBeNull();
+    expect(slashToken('$HOME/file', 5)).toBeNull();
   });
 
   it('detects a command followed by a space anywhere', () => {
     expect(slashTyping('/ag-review ')).toBe(true);
     expect(slashTyping('и через /ag-review ')).toBe(true);
+    expect(slashTyping('и через $ag-review ')).toBe(true);
+    expect(slashTyping('foo$bar ')).toBe(false);
     expect(slashTyping('/ag-review')).toBe(false);
     expect(slashTyping('src/a ')).toBe(false);
   });
@@ -62,6 +68,25 @@ describe('slash filter', () => {
 });
 
 describe('apply command', () => {
+  it('preserves Codex slash commands, paths and shell variables on Enter', () => {
+    const status: SlashCommand = { ...cmd('status'), source: 'builtin' };
+    expect(skillPrefix('codex', status)).toBe('/');
+    expect(enterCompletesCommand('codex', '/status', [status, cmd('status-page')], false)).toBe(false);
+    expect(enterCompletesCommand('codex', '/review', [cmd('review-agent')], false)).toBe(false);
+    expect(enterCompletesCommand('codex', '/tmp', [cmd('tmp-file')], false)).toBe(false);
+    expect(enterCompletesCommand('claude', '$PATH', [cmd('ag-review', '--path')], false)).toBe(false);
+    expect(enterCompletesCommand('codex', '/stat', [status], true)).toBe(true);
+    expect(enterCompletesCommand('codex', '/ag-review', LIST, false)).toBe(true);
+    expect(enterCompletesCommand('codex', '$ag-review', LIST, false)).toBe(false);
+    expect(enterCompletesCommand('claude', '/ag-re', LIST, false)).toBe(true);
+  });
+
+  it.each(['claude', 'kilo'])('inserts a slash for %s without changing other tokens', (agent) => {
+    const text = '$HOME и $ag fix';
+    const token = slashToken(text, text.indexOf(' fix'))!;
+    expect(applyCommand(text, token, 'ag-review', skillPrefix(agent))).toEqual({ text: '$HOME и /ag-review fix', caret: 19 });
+  });
+
   it('replaces the word and puts the caret after the space', () => {
     const t = slashToken('/ag-r', 5)!;
     expect(applyCommand('/ag-r', t, 'ag-review')).toEqual({ text: '/ag-review ', caret: 11 });
@@ -115,6 +140,8 @@ describe('command arguments', () => {
   });
 
   it('filters flags, hides used ones and the rest of a choice group', () => {
+    expect(flags('$ag-review --c')).toEqual(['--claude', '--codex']);
+    expect(flags('/compact $ag-review --codex ')).toEqual(['--branch']);
     expect(flags('/ag-review ')).toEqual(['--claude', '--codex', '--both', '--branch']);
     expect(flags('/ag-review --c')).toEqual(['--claude', '--codex']);
     expect(flags('/ag-review --codex ')).toEqual(['--branch']);
@@ -130,6 +157,12 @@ describe('command arguments', () => {
     expect(applyArg('/ag-review --b fix', mid, '--both')).toEqual({ text: '/ag-review --both fix', caret: 18 });
     const inner = argToken('через /ag-review --co и всё', 21, list)!;
     expect(applyArg('через /ag-review --co и всё', inner, '--codex')).toEqual({ text: 'через /ag-review --codex и всё', caret: 25 });
+  });
+
+  it('uses the agent prefix when completing a flag for a manually typed command', () => {
+    const text = 'run /ag-review --both\nthen /ag-review --co';
+    const token = argToken(text, text.length, list)!;
+    expect(applyArg(text, token, '--codex', '$').text).toBe('run /ag-review --both\nthen $ag-review --codex ');
   });
 });
 

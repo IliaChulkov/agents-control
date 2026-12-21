@@ -35,7 +35,7 @@ import { Youtrack, issuePrompt, type Fetcher, type YoutrackConfig } from './yout
 import { UPLOAD_MAX_BYTES, Uploads } from './uploads.js';
 import { readLocalImage } from './localimage.js';
 import { appFileOpener, resolveOpenTarget, type FileOpener } from './openfile.js';
-import { listCodexSkills, listSlashCommands } from './slashcommands.js';
+import { listAgentCommands } from './slashcommands.js';
 import { Dialogs } from './dialogs.js';
 import { JournalService } from './journal.js';
 import { Pipeline, type PipelineConfig } from './pipeline.js';
@@ -405,8 +405,7 @@ export function createApp(services: Services, opts: AppOptions): Hono {
   });
   app.get('/api/sessions/:id/commands', async (c) => {
     const row = cards.requireRow(c.req.param('id'), true);
-    const list = row.agent === 'codex' ? listCodexSkills : listSlashCommands;
-    return c.json(await list(launcher.homeDir, [row.cwd, row.project_path], launcher.codexHome));
+    return c.json(await listAgentCommands(row.agent, launcher.homeDir, [row.cwd, row.project_path], launcher.codexHome));
   });
   app.get('/api/commands', async (c) => {
     const raw = c.req.query('cwd')?.trim();
@@ -414,8 +413,7 @@ export function createApp(services: Services, opts: AppOptions): Hono {
     const cwd = expandHome(raw, launcher.homeDir);
     if (!isAbsolute(cwd)) throw badRequest('cwd must be absolute');
     const dir = (await stat(cwd).catch(() => null))?.isDirectory() ? cwd : null;
-    const list = c.req.query('agent') === 'codex' ? listCodexSkills : listSlashCommands;
-    return c.json(await list(launcher.homeDir, dir ? [dir, await projects.root(dir)] : [], launcher.codexHome));
+    return c.json(await listAgentCommands(c.req.query('agent'), launcher.homeDir, dir ? [dir, await projects.root(dir)] : [], launcher.codexHome));
   });
   app.post('/api/sessions/:id/open-file', async (c) => {
     if (c.req.header('sec-fetch-site') === 'cross-site') return c.json({ error: 'cross-origin request rejected' }, 403);

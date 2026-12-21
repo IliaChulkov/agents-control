@@ -225,17 +225,43 @@ async function pluginRoots(home: string, enabled: Record<string, boolean>): Prom
   return out;
 }
 
+async function collectSkills(groups: Promise<SlashCommand[]>[]): Promise<SlashCommand[]> {
+  const skills = new Map<string, SlashCommand>();
+  for (const skill of (await Promise.all(groups)).flat()) if (!skills.has(skill.name)) skills.set(skill.name, skill);
+  return [...skills.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
 export async function listCodexSkills(home: string, dirs: (string | null | undefined)[], codexHome = join(home, '.codex')): Promise<SlashCommand[]> {
   const roots = [...new Set(dirs.filter((d): d is string => !!d))];
-  const groups = await Promise.all([
+  return collectSkills([
     ...roots.map((dir) => skillsIn(join(dir, '.agents', 'skills'), '', 'skill', basename(dir))),
     skillsIn(join(home, '.agents', 'skills'), '', 'skill', null),
     skillsIn(join(codexHome, 'skills'), '', 'skill', null),
     skillsIn(join(codexHome, 'skills', '.system'), '', 'skill', null),
   ]);
-  const skills = new Map<string, SlashCommand>();
-  for (const skill of groups.flat()) if (!skills.has(skill.name)) skills.set(skill.name, skill);
-  return [...skills.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export async function listAgentCommands(agent: string | undefined, home: string, dirs: (string | null | undefined)[], codexHome?: string): Promise<SlashCommand[]> {
+  if (agent === 'codex') {
+    const skills = await listCodexSkills(home, dirs, codexHome);
+    const builtins: SlashCommand[] = [
+      { name: 'compact', description: t('Сжать контекст диалога'), source: 'builtin', origin: null },
+      { name: 'status', description: t('Показать статус сессии и лимиты'), source: 'builtin', origin: null },
+      { name: 'review', description: t('Запустить ревью кода'), source: 'builtin', origin: null },
+      { name: 'init', description: t('Создать AGENTS.md для проекта'), source: 'builtin', origin: null },
+    ];
+    return [...skills, ...builtins].sort((a, b) => a.name.localeCompare(b.name));
+  }
+  if (agent === 'kilo') {
+    const roots = [...new Set(dirs.filter((d): d is string => !!d))];
+    return collectSkills([
+      ...roots.flatMap((dir) => ['.kilo', '.agents', '.claude'].map((folder) => skillsIn(join(dir, folder, 'skills'), '', 'skill', basename(dir)))),
+      skillsIn(join(home, '.config', 'kilo', 'skills'), '', 'skill', null),
+      skillsIn(join(home, '.agents', 'skills'), '', 'skill', null),
+      skillsIn(join(home, '.claude', 'skills'), '', 'skill', null),
+    ]);
+  }
+  return listSlashCommands(home, dirs);
 }
 
 export async function listSlashCommands(home: string, dirs: (string | null | undefined)[]): Promise<SlashCommand[]> {

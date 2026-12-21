@@ -572,13 +572,13 @@ export function LaunchForm({ onClose, column, initial, mode = 'default' }: { onC
               <ChatInput
                 id={promptId}
                 inputRef={promptRef}
-                source={agent !== 'kilo' && cwd ? { cwd, agent } : null}
+                source={cwd ? { cwd, agent } : null}
                 history={false}
                 grow={false}
                 wrapClassName="lf-input"
                 className="input lf-prompt"
                 rows={3}
-                placeholder={agent === 'claude' ? t('Необязательно: первое сообщение агенту, / команды') : agent === 'codex' ? t('Необязательно: первое сообщение агенту, $ команды') : t('Необязательно: первое сообщение агенту')}
+                placeholder={t('Необязательно: первое сообщение агенту, / или $ для команд')}
                 value={prompt}
                 onChange={setPrompt}
                 testid="launch-prompt"

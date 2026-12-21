@@ -88,6 +88,20 @@ describe('slash commands', () => {
     expect((await t.json('GET', '/api/sessions/nope/commands')).status).toBe(404);
   });
 
+  it('keeps native Codex commands separate from skills and excludes Claude commands from Kilo', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'agc-cmd-home-'));
+    write(join(home, '.agents/skills/shared/SKILL.md'), '# Shared');
+    write(join(home, '.claude/commands/only-claude.md'), '# Claude');
+    write(join(home, '.config/kilo/skills/only-kilo/SKILL.md'), '# Kilo');
+    write(join(home, 'repo/.kilo/skills/local/SKILL.md'), '# Local');
+    const t = setup({ home });
+    const list = async (agent: string) => (await t.json<SlashCommand[]>('GET', '/api/commands?cwd=~/repo&agent=' + agent)).body;
+    const codex = await list('codex');
+    expect(codex.filter((c) => c.source === 'builtin').map((c) => c.name)).toEqual(expect.arrayContaining(['compact', 'status', 'init', 'review']));
+    expect(codex.find((c) => c.name === 'shared')?.source).toBe('skill');
+    expect((await list('kilo')).map((c) => c.name)).toEqual(['local', 'only-kilo', 'shared']);
+  });
+
   it('serves the list for a folder without a session, user skills only when the folder is missing', async () => {
     const home = mkdtempSync(join(tmpdir(), 'agc-cmd-home-'));
     write(join(home, '.claude/skills/make-plan/SKILL.md'), '---\ndescription: План\n---');

@@ -9,7 +9,7 @@ import { CodexThreads, matchCodexProcesses, matchSharedCodexLaunches } from './c
 import { ChatLog, loadChatLog } from './chat.js';
 import { shellCommand } from './launch.js';
 import { listCodexSkills } from './slashcommands.js';
-import { applyCommand, slashToken } from '../../shared/slash.js';
+import { applyCommand, skillPrefix, slashToken } from '../../shared/slash.js';
 
 const snapshot = () => parseTrees([{ result: { tree: { workspaces: [{ sessions: [
   { id: 'TAB-A', name: 'codex work', cwd: '/work', foreground: ['codex'] },
@@ -757,16 +757,16 @@ describe('Codex cards', () => {
     }
   });
 
-  it('completes Codex skills with a dollar sign in the first word', async () => {
+  it('completes Codex skills with a dollar sign from either trigger', async () => {
     const home = await mkdtemp(join(tmpdir(), 'agc-skills-'));
     try {
       const dir = join(home, '.agents/skills/ag-review');
       await mkdir(dir, { recursive: true });
       await writeFile(join(dir, 'SKILL.md'), '---\nname: ag-review\ndescription: Review\n---');
       expect((await listCodexSkills(home, [])).map((s) => s.name)).toEqual(['ag-review']);
-      const text = '$ag fix';
-      expect(applyCommand(text, slashToken(text, 3, '$')!, 'ag-review').text).toBe('$ag-review fix');
-      expect(slashToken('/ag', 3, '$')).toBeNull();
+      for (const text of ['$ag fix', '/ag fix']) {
+        expect(applyCommand(text, slashToken(text, 3)!, 'ag-review', skillPrefix('codex')).text).toBe('$ag-review fix');
+      }
     } finally {
       await rm(home, { recursive: true, force: true });
     }

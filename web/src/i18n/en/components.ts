@@ -237,9 +237,10 @@ const dict: Record<string, string> = {
   'Команды и скиллы': 'Commands and skills',
   '↑↓ выбрать, Tab или Enter вставить, Esc закрыть, еще {n}: уточни запрос': '↑↓ select, Tab or Enter insert, Esc close, {n} more: narrow the query',
   '↑↓ выбрать, Tab или Enter вставить, Esc закрыть': '↑↓ select, Tab or Enter insert, Esc close',
+  '↑↓ выбрать, Tab вставить, Esc закрыть': '↑↓ select, Tab insert, Esc close',
   '↑↓ выбрать, Tab вставить первый, Esc закрыть': '↑↓ select, Tab insert the first, Esc close',
   'Аргументы команды': 'Command arguments',
-  'Сообщение агенту, {prefix} команды': 'Message the agent, {prefix} for commands',
+  'Сообщение агенту, / или $ для команд': 'Message the agent, / or $ for commands',
 
   // Images
   'Не больше {n} картинок': 'No more than {n} images',
@@ -346,9 +347,7 @@ const dict: Record<string, string> = {
   'Модель': 'Model',
   'Вкладка': 'Tab',
   'Задача': 'Task',
-  'Необязательно: первое сообщение агенту, / команды': 'Optional: first message to the agent, / for commands',
-  'Необязательно: первое сообщение агенту, $ команды': 'Optional: first message to the agent, $ for commands',
-  'Необязательно: первое сообщение агенту': 'Optional: first message to the agent',
+  'Необязательно: первое сообщение агенту, / или $ для команд': 'Optional: first message to the agent, / or $ for commands',
   'git worktree add: отдельная папка и ветка, чтобы агенты в одном репо не мешали друг другу': 'git worktree add: a separate folder and branch, so agents in one repo do not disturb each other',
   'ветка, пусто: agc/дата-время': 'branch, empty: agc/date-time',
   'Ветка worktree': 'Worktree branch',

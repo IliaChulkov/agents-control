@@ -48,12 +48,12 @@ describe('launch', () => {
 
   it('quotes commands so the shell gets the exact argv', () => {
     expect(shq(`it's`)).toBe(`'it'\\''s'`);
-    const cmd = agentCommand('claude', 'claude-opus-5-5', 'high', `сделай 'это' && rm -rf $HOME`);
+    const cmd = agentCommand('claude', 'claude-opus-5-6', 'high', `сделай 'это' && rm -rf $HOME`);
     expect(cmd.startsWith(SHELL)).toBe(true);
     const inner = execFileSync('/bin/sh', ['-c', `printf '%s' ${cmd.slice(SHELL.length)}`], { encoding: 'utf8' });
-    expect(inner).toBe(`claude --model 'claude-opus-5-5' --effort 'high' -- 'сделай '\\''это'\\'' && rm -rf $HOME'`);
+    expect(inner).toBe(`claude --model 'claude-opus-5-6' --effort 'high' -- 'сделай '\\''это'\\'' && rm -rf $HOME'`);
     const argv = execFileSync('/bin/sh', ['-c', `set -- ${inner.replace(/^claude /, '')}; for a in "$@"; do printf '%s\\n' "$a"; done`], { encoding: 'utf8' });
-    expect(argv.trim().split('\n')).toEqual(['--model', 'claude-opus-5-5', '--effort', 'high', '--', `сделай 'это' && rm -rf $HOME`]);
+    expect(argv.trim().split('\n')).toEqual(['--model', 'claude-opus-5-6', '--effort', 'high', '--', `сделай 'это' && rm -rf $HOME`]);
     expect(agentCommand('codex', 'gpt-b', 'xhigh', null)).toContain(`codex -m '\\''gpt-b'\\'' -c '\\''model_reasoning_effort="xhigh"'\\''`);
   });
 
@@ -62,7 +62,7 @@ describe('launch', () => {
     expect(inner(agentCommand('claude', null, null, null))).toBe('claude');
     expect(inner(agentCommand('claude', null, null, 'привет'))).toBe(`claude -- 'привет'`);
     expect(inner(agentCommand('codex', null, null, null))).toBe('codex');
-    expect(inner(agentCommand('claude', 'claude-opus-5-5', null, null))).toBe(`claude --model 'claude-opus-5-5'`);
+    expect(inner(agentCommand('claude', 'claude-opus-5-6', null, null))).toBe(`claude --model 'claude-opus-5-6'`);
     expect(inner(agentCommand('claude', null, 'low', null))).toBe(`claude --effort 'low'`);
     expect(inner(agentCommand('codex', null, 'low', null))).toBe(`codex -c 'model_reasoning_effort="low"'`);
   });
@@ -77,7 +77,7 @@ describe('launch', () => {
     expect(body.defaults).toEqual({ cwd: '~/projects/app', agent: 'claude', model: null, effort: null });
     expect(body.agents.claude).toMatchObject({ model: null, effort: 'high', cliDefault: true });
     expect(body.dirs).toEqual(['~/projects/app', '~/git/shop-api', '~/projects/shop']);
-    expect(body.agents.claude.models.map((m) => m.id)).toContain('claude-opus-5-5');
+    expect(body.agents.claude.models.filter((m) => m.id.startsWith('claude-opus-'))).toEqual([{ id: 'claude-opus-5-6', label: 'Opus 5.6' }]);
     expect(body.agents.claude.efforts).toEqual(['low', 'medium', 'high', 'xhigh', 'max']);
     expect(body.agents.codex).toMatchObject({ model: null, effort: 'medium', cliDefault: true });
     expect(body.agents.codex.models.map((m) => m.id)).toEqual(['gpt-b', 'gpt-a']);
@@ -169,7 +169,7 @@ describe('launch', () => {
   it('validates and creates an agterm session', async () => {
     const { home, codexHome } = fakeHome();
     const t = setup({ home, codexHome });
-    const ok = { cwd: '~/projects/app', agent: 'claude', model: 'claude-opus-5-5', effort: 'high' };
+    const ok = { cwd: '~/projects/app', agent: 'claude', model: 'claude-opus-5-6', effort: 'high' };
     const bad = async (b: unknown) => (await t.json('POST', '/api/launch', b)).status;
     expect(await bad({ ...ok, agent: 'gemini' })).toBe(400);
     expect(await bad({ ...ok, model: 'x; rm' })).toBe(400);

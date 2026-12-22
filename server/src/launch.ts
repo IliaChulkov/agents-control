@@ -13,7 +13,7 @@ import { withImages, type Uploads } from './uploads.js';
 import { locale, t } from '../../shared/i18n.js';
 
 export const CLAUDE_MODELS: LaunchModel[] = [
-  { id: 'claude-opus-5-5', label: 'Opus 5.5' },
+  { id: 'claude-opus-5-6', label: 'Opus 5.6' },
   { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5' },
   { id: 'claude-haiku-5-5', label: 'Haiku 5.5' },
   { id: 'claude-fable-5-2', label: 'Fable 5.2' },

@@ -171,7 +171,7 @@ describe('home board', () => {
     mkdirSync(join(home, 'repo'));
     const t = board({ home });
     const col = t.services.home.state().columns[2];
-    const launch = { cwd: '~/repo', agent: 'claude', model: 'claude-opus-5-5', effort: 'high' };
+    const launch = { cwd: '~/repo', agent: 'claude', model: 'claude-opus-5-6', effort: 'high' };
     expect((await t.json('POST', '/api/launch', { ...launch, columnId: 999 })).status).toBe(404);
     expect(t.agterm.created).toHaveLength(0);
 
@@ -269,7 +269,7 @@ describe('home board', () => {
       t.services.home.remove(String(col.id));
       return create(input);
     };
-    const r = await t.json('POST', '/api/launch', { cwd: '~/repo', agent: 'claude', model: 'claude-opus-5-5', effort: 'high', columnId: col.id });
+    const r = await t.json('POST', '/api/launch', { cwd: '~/repo', agent: 'claude', model: 'claude-opus-5-6', effort: 'high', columnId: col.id });
     expect(r.status).toBe(200);
     expect(t.db.prepare('SELECT COUNT(*) AS n FROM home_column_pending').get()).toEqual({ n: 0 });
   });

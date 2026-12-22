@@ -44,7 +44,7 @@ describe('launch in a worktree', () => {
   mkdirSync(join(home, 'repo', 'pkg'), { recursive: true });
   mkdirSync(join(home, 'plain'), { recursive: true });
   afterAll(() => rmSync(home, { recursive: true, force: true }));
-  const ok = { cwd: '~/repo/pkg', agent: 'claude', model: 'claude-opus-5-5', effort: 'high' };
+  const ok = { cwd: '~/repo/pkg', agent: 'claude', model: 'claude-opus-5-6', effort: 'high' };
 
   it('adds a worktree next to the repo on a new branch and starts the agent in the same subfolder', async () => {
     const { git, added, repo } = fakeGit(home, ['old-branch']);

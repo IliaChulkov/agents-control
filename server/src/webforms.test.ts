@@ -4,7 +4,7 @@ import { CLI_DEFAULT, commandPreview, defaultEffort, defaultModel, initialChoice
 import { SHORTCUTS, visibleShortcuts } from '../../web/src/shortcuts.ts';
 
 const MODELS = [
-  { id: 'claude-opus-5-5', label: 'Opus 5.5' },
+  { id: 'claude-opus-5-6', label: 'Opus 5.6' },
   { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5' },
 ];
 const claude = (model: string | null, effort = 'high'): LaunchAgentOptions => ({ models: MODELS, efforts: ['low', 'medium', 'high'], model, effort, cliDefault: true });
@@ -20,9 +20,9 @@ const options = (c: LaunchAgentOptions): LaunchOptions => ({
 
 describe('launch form: model choice', () => {
   it('opens each agent preset with its own model and effort without changing the default', () => {
-    const opts = options(claude('claude-opus-5-5'));
+    const opts = options(claude('claude-opus-5-6'));
     opts.agents.codex = { ...opts.agents.codex!, model: 'gpt-6.3-astra', effort: 'high' };
-    const opus = { agent: 'claude', model: 'claude-opus-5-5', effort: 'high' };
+    const opus = { agent: 'claude', model: 'claude-opus-5-6', effort: 'high' };
     const astra = { agent: 'codex', model: 'gpt-6.3-astra', effort: 'high' };
     expect(initialChoice(null, 'codex').agent).toBe('codex');
     expect(initialChoice(opts, 'codex')).toEqual(astra);
@@ -45,7 +45,7 @@ describe('launch form: model choice', () => {
   });
 
   it('puts the CLI default first in the model row of claude and codex, not of kilo', () => {
-    expect(modelChips('claude', claude(null)).map((c) => c.id)).toEqual([CLI_DEFAULT, 'claude-opus-5-5', 'claude-sonnet-5-5']);
+    expect(modelChips('claude', claude(null)).map((c) => c.id)).toEqual([CLI_DEFAULT, 'claude-opus-5-6', 'claude-sonnet-5-5']);
     expect(modelChips('codex', { models: [], cliDefault: true }).map((c) => c.id)).toEqual([CLI_DEFAULT]);
     expect(modelChips('kilo', kilo).map((c) => c.id)).toEqual(['prov/a']);
     expect(modelChips('claude', claude(null))[2].title).toBe('claude-sonnet-5-5, ⌥S');
@@ -57,9 +57,9 @@ describe('launch form: model choice', () => {
     expect(needsEffort(opts, 'claude', CLI_DEFAULT)).toBe(false);
     expect(commandPreview('claude', CLI_DEFAULT, 'high')).toBe('claude');
     expect(commandPreview('codex', CLI_DEFAULT, '')).toBe('codex');
-    expect(launchChoice(opts, 'claude', 'claude-opus-5-5', 'low')).toEqual({ model: 'claude-opus-5-5', effort: 'low' });
-    expect(needsEffort(opts, 'claude', 'claude-opus-5-5')).toBe(true);
-    expect(commandPreview('claude', 'claude-opus-5-5', 'low')).toBe('claude --model claude-opus-5-5 --effort low');
+    expect(launchChoice(opts, 'claude', 'claude-opus-5-6', 'low')).toEqual({ model: 'claude-opus-5-6', effort: 'low' });
+    expect(needsEffort(opts, 'claude', 'claude-opus-5-6')).toBe(true);
+    expect(commandPreview('claude', 'claude-opus-5-6', 'low')).toBe('claude --model claude-opus-5-6 --effort low');
     expect(launchChoice(opts, 'kilo', 'prov/a', '')).toEqual({ model: 'prov/a' });
     expect(commandPreview('kilo', 'prov/a', '')).toBe('kilo -m prov/a');
   });
@@ -70,10 +70,10 @@ describe('launch form: model choice', () => {
     // Saved by an older version: always a model and an effort.
     expect(templateChoice({ agent: 'claude', model: 'claude-sonnet-5-5', effort: 'medium' }, o, false, current)).toEqual({ model: 'claude-sonnet-5-5', effort: 'medium' });
     // Its model is gone from the list: the form keeps its choice, after an agent switch it takes the agent default.
-    expect(templateChoice({ agent: 'claude', model: 'claude-old', effort: 'medium' }, o, false, { model: 'claude-opus-5-5', effort: 'low' })).toEqual({ model: 'claude-opus-5-5', effort: 'medium' });
+    expect(templateChoice({ agent: 'claude', model: 'claude-old', effort: 'medium' }, o, false, { model: 'claude-opus-5-6', effort: 'low' })).toEqual({ model: 'claude-opus-5-6', effort: 'medium' });
     expect(templateChoice({ agent: 'claude', model: 'claude-old', effort: null }, o, true, current)).toEqual({ model: CLI_DEFAULT, effort: 'high' });
     // Saved with the CLI default: no model.
-    expect(templateChoice({ agent: 'claude', model: null, effort: null }, o, false, { model: 'claude-opus-5-5', effort: 'low' })).toEqual({ model: CLI_DEFAULT, effort: 'low' });
+    expect(templateChoice({ agent: 'claude', model: null, effort: null }, o, false, { model: 'claude-opus-5-6', effort: 'low' })).toEqual({ model: CLI_DEFAULT, effort: 'low' });
     // Kilo has no CLI default.
     expect(templateChoice({ agent: 'kilo', model: null, effort: null }, kilo, true, current)).toEqual({ model: 'prov/a', effort: '' });
   });

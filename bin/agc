@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-import { readFileSync, existsSync, realpathSync } from 'node:fs'
+import { readFileSync, existsSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
 import { cmdImg } from './img.mjs'
@@ -32,7 +32,8 @@ const HELP = t(
                [--browser-note ..] [--ag-review ..] [--review-note ..] [--agent ..] [--note ..]
   agc launch [--cwd <папка>] [--prompt <текст> | --prompt-file <file|->] [--name ..] [--agent claude|codex|kilo]
              [--model ..] [--effort ..] [--no-wait]
-  agc backlog add --title .. [--prompt <текст> | --prompt-file <file|->] [--cwd <папка>]
+  agc backlog add --title .. [--prompt <текст> | --prompt-file <file|->] [--cwd <папка> | --project <имя>]
+  agc backlog projects
   agc backlog list
   agc shot add <file.png> --before|--after [--label <экран>] [--task <S1>] [--card <id>]
   agc artifact add <file|url> [--title ..]
@@ -59,7 +60,7 @@ vote tasks превращает пункты ответа в подзадачи 
 tasks push и task set пишут подзадачи в карточку текущей сессии (у дочернего агента - в карточку родителя).
 img mark рисует рамки, стрелки и подписи поверх скриншота и пишет svg с картинкой внутри, печатает путь и ![](путь) для ответа или голосования. Координаты в пикселях картинки (img size), а с --frame - в системе координат скриншота ШxВ, например от Claude in Chrome. Работает без сервиса.
 launch запускает новую сессию в отдельной вкладке agterm, как форма "Новая сессия": на доске появится отдельная карточка, не дочерняя. Папка по умолчанию текущая, агент, модель и effort из настроек формы. Задача до 12000 символов, длинную положи в файл и дай агенту путь к нему. Ждет карточку до 45 с и печатает ссылку, --no-wait не ждет.
-backlog add откладывает задачу на потом, ничего не запуская: она появится во вкладке "Бэклог", и пользователь сам решит, запускать ли ее. Так заводи работу, которую заметил по ходу, но она не про твою задачу. Папка по умолчанию - репо текущей сессии. backlog list печатает открытые задачи.
+backlog add откладывает задачу без запуска. Для другого проекта укажи --cwd с папкой запуска или --project с именем папки, репозитория origin или колонки с папкой. Без них используется репо текущей сессии. backlog projects показывает имена и папки, backlog list печатает открытые задачи.
 shot add прикрепляет скриншот к карточке для блока "До / после": --before до правки UI, --after после, с одинаковым --label для одного экрана. Файл копируется, временную папку можно чистить. У дочернего агента подзадача определяется автоматически. Если подходят несколько карточек, укажи --card <id>.
 artifact add показывает файл или ссылку в карточке, в списке "Артефакты". Документы (md, html, pdf, pptx, docx, xlsx, csv), которые агент пишет инструментом Write, и страницы Artifact попадают туда сами. Команда нужна для файла, который сделал скрипт, и для внешней ссылки. Файл не копируется.
 remote setup открывает этот мак с телефона: на сервере ставит Caddy с HTTPS и allowlist по IP, на маке поднимает launchd-туннель ssh -R на отдельный вход сервиса, где нужен пароль. У каждой машины свой домен и своя PWA. Сервер: Debian или Ubuntu с apt-get и systemd, вход по ssh под root.
@@ -470,12 +471,66 @@ function absDir(raw) {
   return raw === '~' || raw.startsWith('~/') ? join(homedir(), raw.slice(1)) : resolve(raw)
 }
 
+function originRepo(cwd) {
+  const gitDir = join(cwd, '.git')
+  if (!existsSync(gitDir)) return
+  const result = spawnSync('git', ['--git-dir', gitDir, 'config', '--local', '--get', 'remote.origin.url'], { encoding: 'utf8', timeout: 1500 })
+  if (result.status !== 0) return
+  const remote = result.stdout.trim().split(/[?#]/)[0].replace(/\/+$/, '')
+  return /[/:]([\w.-]+)$/.exec(remote)?.[1].replace(/\.git$/, '')
+}
+
+async function backlogTargets() {
+  const [{ data: projects }, { data: home }] = await Promise.all([request('GET', '/api/projects', undefined, 10000), request('GET', '/api/home', undefined, 10000)])
+  const targets = new Map()
+  function add(cwd, name) {
+    const path = absDir(cwd)
+    let real
+    try {
+      real = realpathSync(path)
+      if (!statSync(real).isDirectory()) return
+    } catch {
+      return
+    }
+    if (!targets.has(real)) targets.set(real, { path, names: new Set([basename(path), originRepo(real)].filter(Boolean)) })
+    targets.get(real).names.add(basename(path)).add(name)
+  }
+  for (const column of home.columns) if (column.cwd) add(column.cwd, column.name)
+  for (const project of projects) add(project.path, project.name)
+  return [...targets.values()]
+}
+
+async function backlogProjects() {
+  const targets = await backlogTargets()
+  if (!targets.length) console.log(t('Проектов нет. Укажи папку через --cwd'))
+  for (const { path, names } of targets) console.log(`${[...names].join(' | ')}  ${path}`)
+  return 0
+}
+
+async function backlogFolder(flags) {
+  if (flags.cwd !== undefined && flags.project !== undefined) throw new Error(t('backlog add: укажи либо --cwd, либо --project'))
+  if (flags.cwd !== undefined) return absDir(flags.cwd)
+  if (flags.project === undefined) return
+  const query = flags.project.trim().toLowerCase()
+  const paths = []
+  for (const { path, names } of await backlogTargets()) {
+    if ([...names].some((name) => name.toLowerCase() === query)) paths.push(path)
+  }
+  if (!paths.length) throw new Error(t('Проект "{name}" не найден. Проверь agc backlog projects или укажи --cwd', { name: flags.project }))
+  if (paths.length > 1) throw new Error(t('Для "{name}" найдено несколько папок. Укажи --cwd\n{paths}', { name: flags.project, paths: paths.join('\n') }))
+  return paths[0]
+}
+
 async function backlogAdd(args) {
   const { positional, flags } = parseArgs(args, {})
+  for (const [key, value] of Object.entries(flags)) {
+    if (!['title', 'prompt', 'prompt-file', 'cwd', 'project'].includes(key)) throw new Error(t('неизвестный флаг --{flag}', { flag: key }))
+    if (['cwd', 'project'].includes(key) && !value.trim()) throw new Error(t('флагу --{key} нужно значение', { key }))
+  }
   if (positional.length) throw new Error(t('backlog add: лишние аргументы {args}, название передай через --title', { args: positional.join(' ') }))
   if (!flags.title) throw new Error(t('backlog add: нужен --title'))
-  const body = { title: flags.title, prompt: readPrompt('backlog add', flags), ...callerFields() }
-  if (flags.cwd) body.cwd = absDir(flags.cwd)
+  const cwd = await backlogFolder(flags)
+  const body = { title: flags.title, prompt: readPrompt('backlog add', flags), cwd, ...callerFields() }
   const { data } = await request('POST', '/api/backlog', body, 10000)
   console.log(t('отложено в бэклог: "{title}" ({cwd}), {url}', { title: data.title, cwd: data.cwd, url: `${base()}/backlog` }))
   return 0
@@ -709,8 +764,12 @@ async function main(argv) {
       if (sub !== 'add') throw new Error('artifact: add <file|url> [--title ..]')
       return artifactAdd(rest)
     case 'backlog': {
-      const fn = { add: backlogAdd, list: backlogList }[sub]
-      if (!fn) throw new Error('backlog: add | list')
+      if (!sub || sub === '--help' || (sub === 'add' && rest.length === 1 && rest[0] === '--help')) {
+        console.log(HELP.split('\n').filter((line) => line.startsWith('  agc backlog ') || line.startsWith('backlog add ')).join('\n'))
+        return 0
+      }
+      const fn = { add: backlogAdd, list: backlogList, projects: backlogProjects }[sub]
+      if (!fn) throw new Error('backlog: add | list | projects')
       return fn(rest)
     }
     case 'tasks':

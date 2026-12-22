@@ -19,7 +19,8 @@ export const EN = {
                [--browser-note ..] [--ag-review ..] [--review-note ..] [--agent ..] [--note ..]
   agc launch [--cwd <папка>] [--prompt <текст> | --prompt-file <file|->] [--name ..] [--agent claude|codex|kilo]
              [--model ..] [--effort ..] [--no-wait]
-  agc backlog add --title .. [--prompt <текст> | --prompt-file <file|->] [--cwd <папка>]
+  agc backlog add --title .. [--prompt <текст> | --prompt-file <file|->] [--cwd <папка> | --project <имя>]
+  agc backlog projects
   agc backlog list
   agc shot add <file.png> --before|--after [--label <экран>] [--task <S1>] [--card <id>]
   agc artifact add <file|url> [--title ..]
@@ -46,7 +47,7 @@ vote tasks превращает пункты ответа в подзадачи 
 tasks push и task set пишут подзадачи в карточку текущей сессии (у дочернего агента - в карточку родителя).
 img mark рисует рамки, стрелки и подписи поверх скриншота и пишет svg с картинкой внутри, печатает путь и ![](путь) для ответа или голосования. Координаты в пикселях картинки (img size), а с --frame - в системе координат скриншота ШxВ, например от Claude in Chrome. Работает без сервиса.
 launch запускает новую сессию в отдельной вкладке agterm, как форма "Новая сессия": на доске появится отдельная карточка, не дочерняя. Папка по умолчанию текущая, агент, модель и effort из настроек формы. Задача до 12000 символов, длинную положи в файл и дай агенту путь к нему. Ждет карточку до 45 с и печатает ссылку, --no-wait не ждет.
-backlog add откладывает задачу на потом, ничего не запуская: она появится во вкладке "Бэклог", и пользователь сам решит, запускать ли ее. Так заводи работу, которую заметил по ходу, но она не про твою задачу. Папка по умолчанию - репо текущей сессии. backlog list печатает открытые задачи.
+backlog add откладывает задачу без запуска. Для другого проекта укажи --cwd с папкой запуска или --project с именем папки, репозитория origin или колонки с папкой. Без них используется репо текущей сессии. backlog projects показывает имена и папки, backlog list печатает открытые задачи.
 shot add прикрепляет скриншот к карточке для блока "До / после": --before до правки UI, --after после, с одинаковым --label для одного экрана. Файл копируется, временную папку можно чистить. У дочернего агента подзадача определяется автоматически. Если подходят несколько карточек, укажи --card <id>.
 artifact add показывает файл или ссылку в карточке, в списке "Артефакты". Документы (md, html, pdf, pptx, docx, xlsx, csv), которые агент пишет инструментом Write, и страницы Artifact попадают туда сами. Команда нужна для файла, который сделал скрипт, и для внешней ссылки. Файл не копируется.
 remote setup открывает этот мак с телефона: на сервере ставит Caddy с HTTPS и allowlist по IP, на маке поднимает launchd-туннель ssh -R на отдельный вход сервиса, где нужен пароль. У каждой машины свой домен и своя PWA. Сервер: Debian или Ubuntu с apt-get и systemd, вход по ssh под root.
@@ -76,7 +77,8 @@ Usage:
                [--browser-note ..] [--ag-review ..] [--review-note ..] [--agent ..] [--note ..]
   agc launch [--cwd <dir>] [--prompt <text> | --prompt-file <file|->] [--name ..] [--agent claude|codex|kilo]
              [--model ..] [--effort ..] [--no-wait]
-  agc backlog add --title .. [--prompt <text> | --prompt-file <file|->] [--cwd <dir>]
+  agc backlog add --title .. [--prompt <text> | --prompt-file <file|->] [--cwd <dir> | --project <name>]
+  agc backlog projects
   agc backlog list
   agc shot add <file.png> --before|--after [--label <screen>] [--task <S1>] [--card <id>]
   agc artifact add <file|url> [--title ..]
@@ -103,7 +105,7 @@ vote tasks turns the items of the answer into subtasks of the card (the approve 
 tasks push and task set write subtasks to the card of the current session (for a child agent, to the card of its parent).
 img mark draws frames, arrows and labels over a screenshot and writes an svg with the image inside; it prints the path and ![](path) for a reply or a vote. Coordinates are in image pixels (img size), and with --frame in the coordinate frame of a WxH screenshot, for example one from Claude in Chrome. Works without the service.
 launch starts a new session in a separate agterm tab, like the "New session" form: the board gets a separate card, not a child one. The default folder is the current one; the agent, the model and the effort come from the form settings. The task is up to 12000 characters; put a longer one in a file and give the agent its path. It waits for the card for up to 45 s and prints the link; --no-wait does not wait.
-backlog add puts a task aside and starts nothing: the task shows up in the "Backlog" tab, and the user decides whether to start it. Use it for work you noticed on the way that is not part of your task. The default folder is the repo of the current session. backlog list prints the open tasks.
+backlog add saves a task without starting it. For another project, use --cwd for the launch folder or --project for the folder name, origin repository name or board column with a folder. The default is the current session repo. backlog projects lists names and folders, backlog list prints open tasks.
 shot add attaches a screenshot to the card for the "Before / after" block: --before before the UI change, --after after it, with the same --label for the same screen. The file is copied, so you can clean the temp folder. The subtask is detected automatically for child agents. Use --card <id> to select a card explicitly.
 artifact add shows a file or a link in the card, in the "Artifacts" list. Documents (md, html, pdf, pptx, docx, xlsx, csv) that an agent writes with the Write tool, and Artifact pages, get there by themselves. Use the command for a file made by a script and for an external link. The file is not copied.
 remote setup opens this Mac to your phone: on the server it installs Caddy with HTTPS and an IP allowlist, on the Mac it starts a launchd ssh -R tunnel to a separate entry of the service that asks for a password. Each machine has its own domain and its own PWA. The server: Debian or Ubuntu with apt-get and systemd, ssh login as root.
@@ -157,6 +159,10 @@ Exit codes: 0 ok, 1 error, 2 wait timeout, 3 no answer, 10 service unavailable`,
     '{cmd}: the task is longer than {max} characters ({length}). Shorten it, or put the details in a file and give its path',
   'backlog add: лишние аргументы {args}, название передай через --title': 'backlog add: unexpected arguments {args}, pass the title with --title',
   'backlog add: нужен --title': 'backlog add: --title is required',
+  'Проектов нет. Укажи папку через --cwd': 'No projects found. Specify a folder with --cwd',
+  'backlog add: укажи либо --cwd, либо --project': 'backlog add: specify either --cwd or --project',
+  'Проект "{name}" не найден. Проверь agc backlog projects или укажи --cwd': 'Project "{name}" not found. Check agc backlog projects or specify --cwd',
+  'Для "{name}" найдено несколько папок. Укажи --cwd\n{paths}': 'Multiple folders match "{name}". Specify --cwd\n{paths}',
   'отложено в бэклог: "{title}" ({cwd}), {url}': 'added to the backlog: "{title}" ({cwd}), {url}',
   'бэклог пуст': 'the backlog is empty',
   'shot add: нужен один файл картинки': 'shot add: pass one image file',

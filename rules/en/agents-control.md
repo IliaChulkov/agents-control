@@ -2,6 +2,7 @@
 
 The service at http://127.0.0.1:7788 draws the board of cards from hooks by itself. You do not need to do anything for that. The rules below are only what the board needs to work.
 
+- For backlog tasks, including vote results, choose the launch folder separately for each item. Check names and folders with `~/.agents-control/bin/agc backlog projects`. Use `~/.agents-control/bin/agc backlog add --project "<project name>" --title "<title>" --prompt-file <file>`. If you know the folder or the name is ambiguous, replace `--project` with `--cwd "<launch folder>"`. Omitting both flags defaults to the current session repo. Check the folder in the command output.
 - The user asks for a new task or session on the board, or to hand work to a new agterm session: start it with `~/.agents-control/bin/agc launch --cwd <folder> --prompt-file <file with the task, up to 12000 characters> [--name <tab name, up to 40 characters>] [--model ..]`. This makes a separate card, the same as the "New session" form. Give the user the card link from the output. Do not set `AGC_PARENT_SESSION` here.
 - The card shows documents you write with `Write` (md, html, pdf, pptx, docx, xlsx, csv) and `Artifact` pages by itself. If a script made the file, or the result is an external link, add it: `~/.agents-control/bin/agc artifact add <file|url> [--title ..]`.
 - The user asks for subtasks, or you decide to split the work between agents (a skill script counts too): these are child sessions, not new cards. Make a new card only when the user directly asks for a new task.

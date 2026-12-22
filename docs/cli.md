@@ -47,7 +47,8 @@ The card is the session of the tab where the command runs. A child agent changes
 | Command | What it does |
 | --- | --- |
 | `agc launch [--cwd <folder>] [--prompt <text> \| --prompt-file <file\|->] [--name ..] [--agent claude\|codex\|kilo] [--model ..] [--effort ..] [--no-wait]` | Starts a new session in a separate agterm tab, like the "New session" form. The board gets a separate card, not a child one. |
-| `agc backlog add --title .. [--prompt <text> \| --prompt-file <file\|->] [--cwd <folder>]` | Puts a task aside and starts nothing. The task appears in the "Backlog" tab, and you decide whether to start it. |
+| `agc backlog add --title .. [--prompt <text> \| --prompt-file <file\|->] [--cwd <folder> \| --project <name>]` | Saves a task without starting it. Specify a folder or project, or use the current session repo by default. |
+| `agc backlog projects` | Lists folders and names for `--project` from folder names, origin repository names and board columns with a launch folder. Use `--cwd` for ambiguous names. |
 | `agc backlog list` | Prints the open backlog tasks. |
 
 `agc launch`: the default folder is the current one. The agent, the model and the effort come from the settings of the form, see [launch](config.md#launch). Without `--model` the agent starts with the default model of its own CLI. The task is up to 12000 characters: put a longer one into a file and give the agent the path. The command waits for the card for up to 45 s and prints its link. `--no-wait` does not wait.

@@ -153,7 +153,7 @@ Files that the agents of a card made for you are shown in the card header. One f
 
 ## Backlog
 
-The "Backlog" tab (`/backlog`, `g l`) holds tasks for later. An agent puts there work that it noticed on the way but that is not part of its task: `agc backlog add --title .. [--prompt-file ..] [--cwd ..]`. The default folder is the repo of its session. You can add a task yourself with the "+ Task" button. Tasks are grouped by the columns of the projects board. Nothing starts by itself: "Launch" (`Enter`) opens the new session form with the folder, the title and the task. After the launch the task moves to "Launched this week" with a link to the card. "Edit" (`e`) and "Delete" (press twice) are there too.
+The "Backlog" tab (`/backlog`, `g l`) holds tasks for later. An agent puts there work that it noticed on the way but that is not part of its task: `agc backlog add --title .. [--prompt-file ..] [--cwd .. | --project ..]`. The default folder is the session repo. For a different project, choose a name from `agc backlog projects` or set the launch folder with `--cwd`. The link to the original card stays intact. You can add a task yourself with the "+ Task" button. Tasks are grouped by the columns of the projects board. Nothing starts by itself: "Launch" (`Enter`) opens the new session form with the folder, the title and the task. After the launch the task moves to "Launched this week" with a link to the card. "Edit" (`e`) and "Delete" (press twice) are there too.
 
 ## Signals and journal
 

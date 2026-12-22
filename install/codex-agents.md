@@ -7,6 +7,10 @@ If you change UI in an agterm session that has an agents-control card, open the 
 
 Wait for the confirmation from `agc` for each file. If you could not capture or attach a shot, give the reason in the task report.
 
+## agents-control backlog
+
+For backlog tasks, including vote results, choose the launch folder separately for each item. Check names and folders with `~/.agents-control/bin/agc backlog projects`. Use `~/.agents-control/bin/agc backlog add --project "<project name>" --title "<title>" --prompt-file <file>`. If you know the folder or the name is ambiguous, replace `--project` with `--cwd "<launch folder>"`. Omitting both flags defaults to the current session repo. Check the folder in the command output.
+
 ## Codex model for delegation
 
 When you create child sessions and hand tasks to other Codex instances, review and testing included, leave the choice of the model and the reasoning effort to Codex. In a `spawn_agent` call, omit the `model` and `reasoning_effort` parameters and inherit the settings. When you start a separate Codex process, omit the model and effort parameters and the profiles that override them. This rule also applies to nested workers, even if a skill suggests a cheaper model.

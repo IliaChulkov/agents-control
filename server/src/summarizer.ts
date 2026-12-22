@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { TranscriptEntry } from '../../shared/types.js';
@@ -78,6 +78,25 @@ export async function findClaudeBin(env: NodeJS.ProcessEnv = process.env): Promi
   return which('claude');
 }
 
+async function applyClaudeProxy(env: NodeJS.ProcessEnv): Promise<void> {
+  const dir = env.CLAUDE_CONFIG_DIR || join(env.HOME || homedir(), '.claude');
+  let settings;
+  try {
+    settings = JSON.parse(await readFile(join(dir, 'settings.json'), 'utf8'));
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return;
+    throw new Error('Cannot read Claude proxy settings from settings.json');
+  }
+  for (const key of ['HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY']) {
+    const lower = key.toLowerCase();
+    if (env[key] != null || env[lower] != null) continue;
+    for (const name of [key, lower]) {
+      const value = settings?.env?.[name];
+      if (typeof value === 'string' && value.trim()) env[name] = value;
+    }
+  }
+}
+
 export class CliSummaryRunner implements SummaryRunner {
   private claudeBin: Promise<string | null> | null = null;
 
@@ -105,6 +124,7 @@ export class CliSummaryRunner implements SummaryRunner {
     delete env.AGC_TASK;
     delete env.CODEX_THREAD_ID;
     delete env.AGTERM_SESSION_ID;
+    if (!luna) await applyClaudeProxy(env);
     return new Promise((resolve, reject) => {
       const child = execFile(bin, luna ? codexArgs(model) : claudeArgs(model), { cwd: this.cwd, env, signal, timeout: this.timeoutMs, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
         if (err) {

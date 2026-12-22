@@ -104,6 +104,8 @@ The form shows the chip "CLI default" first when the model is not set. `agc laun
 
 The summarizer writes the title, the summary and the stage of each card, and the short briefs of subtasks. It runs your own `claude -p` (for Codex cards `codex exec`) with your account, so it uses the limit of your plan. The card text goes to the model through that command.
 
+For internal Claude calls the controller reads only `env.HTTP_PROXY`, `env.HTTPS_PROXY`, `env.NO_PROXY` and their lowercase equivalents from `~/.claude/settings.json` or `$CLAUDE_CONFIG_DIR/settings.json`. The service environment takes precedence. Hooks and tools remain disabled.
+
 Opening an idle Codex card or viewing it in Inbox can also run `codex exec` to suggest a quick reply. The model receives the task title, the latest user prompt and the agent's last answer. This uses your plan quota. The service caches the suggestion for that turn. Set `"summarizer": false` to disable both summaries and Codex quick replies.
 
 | Value | Meaning |

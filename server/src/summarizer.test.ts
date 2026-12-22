@@ -43,6 +43,29 @@ function transcript(lines: { type: 'user' | 'assistant'; text: string }[]): stri
 }
 
 describe('summarizer parsing', () => {
+  it('passes only Claude proxy settings to the isolated CLI and respects existing environment overrides', async () => {
+    const cwd = mkdtempSync(join(tmpdir(), 'agc-claude-proxy-'));
+    try {
+      const bin = join(cwd, 'claude');
+      writeFileSync(bin, `#!${process.execPath}
+const { HTTPS_PROXY, http_proxy, NO_PROXY, no_proxy, UNRELATED } = process.env;
+process.stdout.write(JSON.stringify({ HTTPS_PROXY, http_proxy, NO_PROXY, no_proxy, UNRELATED }));
+`, { mode: 0o700 });
+      const env = { AGC_CLAUDE_BIN: bin, CLAUDE_CONFIG_DIR: cwd, no_proxy: 'localhost' };
+      const runner = new CliSummaryRunner(cwd, 5000, env);
+      expect(JSON.parse(await runner.run('title', 'claude'))).toEqual({ no_proxy: 'localhost' });
+      const proxy = 'http://127.0.0.1:19129';
+      const file = join(cwd, 'settings.json');
+      writeFileSync(file, JSON.stringify({ env: { HTTPS_PROXY: proxy, http_proxy: proxy, NO_PROXY: '*', UNRELATED: 'private' } }));
+      expect(JSON.parse(await runner.run('title', 'claude'))).toEqual({ HTTPS_PROXY: proxy, http_proxy: proxy, no_proxy: 'localhost' });
+      expect(env).not.toHaveProperty('HTTPS_PROXY');
+      writeFileSync(file, 'invalid settings');
+      await expect(runner.run('title', 'claude')).rejects.toThrow('Cannot read Claude proxy settings');
+    } finally {
+      rmSync(cwd, { force: true, recursive: true });
+    }
+  });
+
   it('uses ephemeral codex exec with stdin for both JSON summaries and plain titles without requiring Claude', async () => {
     const cwd = mkdtempSync(join(tmpdir(), 'agc-luna-'));
     try {

@@ -22,6 +22,7 @@ import { t } from '../../shared/i18n.js';
 const RESUME_MODEL = /^[\w.-]+(\[1m\])?$/;
 const RESUME_GUARD_MS = 30_000;
 const AGTERM_NUDGE_MS = 5000;
+const CLAUDE_SCRATCHPAD = /\/claude-\d+\/(?:[^/]+\/)*scratchpad(?:\/|$)/;
 const NO_AGENT = () => t('В этой вкладке агент не запущен, сообщение не отправлено. Возобнови сессию или открой вкладку.');
 /** An empty session outside agterm (an IDE warmup that never sends SessionEnd) goes after this long without hooks. */
 export const EMPTY_GRACE_MS = 10 * 60_000;
@@ -782,7 +783,8 @@ export class Sessions {
 
     const agtermSessionId = ctx.agtermSessionId;
     const agtermPane = agtermSessionId ? (normalizePane(ctx.agtermPane) ?? 'left') : null;
-    const cwd = str(body.cwd) ?? existing?.cwd ?? '';
+    const reportedCwd = str(body.cwd);
+    const cwd = reportedCwd && !CLAUDE_SCRATCHPAD.test(reportedCwd) ? reportedCwd : existing?.cwd ?? '';
     const project = cwd ? await this.projects.resolve(cwd).catch(() => null) : null;
     const incomingTranscript = str(body.transcript_path);
     const keptTranscript = existing?.transcript_path && incomingTranscript && !existsSync(incomingTranscript) && existsSync(existing.transcript_path) ? existing.transcript_path : null;

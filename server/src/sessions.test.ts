@@ -14,6 +14,20 @@ function hookBody(event: string, extra: Record<string, unknown> = {}) {
 }
 
 describe('hooks -> session status', () => {
+  it('keeps the project when Claude runs a command in its scratchpad and still follows real folder changes', async () => {
+    const t = setup();
+    const send = (event: string, cwd: string) => t.req('POST', '/api/hooks/' + event, hookBody(event, { cwd }), AG);
+    const get = async () => (await t.json<Session>('GET', '/api/sessions/s1')).body;
+    await send('SessionStart', '/work/repo');
+    const { projectId } = await get();
+    await send('Stop', '/private/tmp/claude-501/s/12345/scratchpad/browser');
+    await send('Notification', '/tmp/claude-501/-work-repo/session/scratchpad');
+    expect(await get()).toMatchObject({ cwd: '/work/repo', projectId, projectName: 'repo', status: 'idle' });
+    expect(t.db.prepare('SELECT name FROM projects').all()).toEqual([{ name: 'repo' }]);
+    await send('UserPromptSubmit', '/work/scratchpad');
+    expect(await get()).toMatchObject({ cwd: '/work/scratchpad', projectName: 'scratchpad', status: 'active' });
+  });
+
   it('follows SessionStart -> UserPromptSubmit -> AskUserQuestion -> PostToolUse -> Stop -> SessionEnd', async () => {
     const t = setup();
     const events: StreamEvent[] = [];

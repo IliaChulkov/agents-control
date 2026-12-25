@@ -79,3 +79,9 @@ export function templateChoice(tpl: Pick<LaunchTemplate, 'agent' | 'model' | 'ef
   if (tpl.agent && !tpl.model && o.cliDefault) return { model: CLI_DEFAULT, effort };
   return { model: switched ? defaultModel(o) : current.model, effort };
 }
+
+export function backlogMessage(title: string, prompt: string, template?: string) {
+  const task = prompt.trim() || title.trim();
+  const extra = template?.trim();
+  return extra && extra !== task ? { message: [task, extra].filter(Boolean).join('\n\n'), extra } : { message: task, extra: '' };
+}

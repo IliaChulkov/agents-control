@@ -721,8 +721,6 @@ export function CardView() {
     { keys: 'r c', run: () => clickByTestId('card-remote-control-button'), when: canMsg && !busy },
     { keys: '.', run: () => clickByTestId('card-stop-button'), when: canMsg },
     { keys: 'o', run: () => clickByTestId('card-focus-button'), when: canMsg },
-    { keys: 'f', run: () => clickByTestId('card-open-finder-button'), when: !!data },
-    { keys: 'v', run: () => clickByTestId('card-open-code-button'), when: !!data },
     { keys: 'i', run: () => navigate(`/cards/${encodeURIComponent(id)}/diff`), when: !!data },
     { keys: 'x', run: () => clickByTestId('card-close-button'), when: canMsg, once: true },
     { keys: 'd', run: () => clickByTestId('card-delete-button'), when: !!data && !data.parentId && !busy, once: true },

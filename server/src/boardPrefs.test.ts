@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { boardMode, boardRepos, setBoardMode, setBoardRepos, toggleBoardAll } from '../../web/src/boardPrefs.ts';
+import { boardMode, boardRepos, setBoardMode, setBoardRepos, cycleBoardMode } from '../../web/src/boardPrefs.ts';
 
 function browser(mobile: boolean) {
   const items = new Map<string, string>();
@@ -38,16 +38,15 @@ describe('board filters', () => {
     expect(boardMode(new URLSearchParams())).toBe('recent');
   });
 
-  it('returns from All to the previous mode even after navigation', () => {
-    browser(true);
-    for (const mode of ['open', 'recent'] as const) {
-      const params = new URLSearchParams('repo=app');
-      setBoardMode(params, mode);
-      toggleBoardAll(params);
-      expect(boardMode(params)).toBe('all');
-      expect(params.get('repo')).toBe('app');
-      toggleBoardAll(new URLSearchParams());
+  it('cycles through all three modes in display order and preserves other filters', () => {
+    browser(false);
+    const params = new URLSearchParams('repo=app&q=foo&open=1');
+    for (const mode of ['recent', 'all', 'open'] as const) {
+      cycleBoardMode(params);
+      expect(boardMode(params)).toBe(mode);
       expect(boardMode(new URLSearchParams())).toBe(mode);
+      expect(params.get('repo')).toBe('app');
+      expect(params.get('q')).toBe('foo');
     }
   });
 

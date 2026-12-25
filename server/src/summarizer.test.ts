@@ -54,7 +54,7 @@ process.stdout.write(JSON.stringify({ HTTPS_PROXY, http_proxy, NO_PROXY, no_prox
       const env = { AGC_CLAUDE_BIN: bin, CLAUDE_CONFIG_DIR: cwd, no_proxy: 'localhost' };
       const runner = new CliSummaryRunner(cwd, 5000, env);
       expect(JSON.parse(await runner.run('title', 'claude'))).toEqual({ no_proxy: 'localhost' });
-      const proxy = 'http://127.0.0.1:19129';
+      const proxy = 'http://127.0.0.1:8080';
       const file = join(cwd, 'settings.json');
       writeFileSync(file, JSON.stringify({ env: { HTTPS_PROXY: proxy, http_proxy: proxy, NO_PROXY: '*', UNRELATED: 'private' } }));
       expect(JSON.parse(await runner.run('title', 'claude'))).toEqual({ HTTPS_PROXY: proxy, http_proxy: proxy, no_proxy: 'localhost' });

@@ -54,10 +54,13 @@ const dict: Record<string, string> = {
   'запущена:': 'launched:',
   'скрыть задачу': 'hide task',
   'задача': 'task',
-  'Править': 'Edit',
+  'Задача из бэклога': 'Backlog task',
+  'Сохранить название, папку, задачу и автовыполнение без запуска (⌘Enter)': 'Save the title, folder, prompt and auto-run setting without launching (⌘Enter)',
+  'При запуске': 'On launch',
+  'Закрыть задачу и потерять несохранённые изменения?': 'Close this task and discard unsaved changes?',
+  'Скриншоты доступны только при запуске. Убери их, чтобы сохранить задачу в бэклоге.': 'Screenshots are only available when launching. Remove them to save this task in the backlog.',
   '+ Задача': '+ Task',
-  'Задачи на потом. Агент откладывает сюда работу, которую заметил по ходу (agc backlog add), или добавь сам. Ничего не запускается, пока ты не нажмешь "Запустить".':
-    'Tasks for later. The agent puts here the work it noticed along the way (agc backlog add), or add one yourself. Nothing starts until you press "Launch".',
+  'Нажми на задачу, чтобы изменить её, сохранить на потом или запустить.': 'Select a task to edit it, save it for later or launch it.',
   'Бэклог пуст': 'The backlog is empty',
   'Запущено за неделю': 'Launched this week',
 

@@ -61,7 +61,7 @@ const dict: Record<string, string> = {
   'недавние': 'recent',
   'Новая сессия claude, codex или kilo во вкладке agterm (N)': 'New claude, codex or kilo session in an agterm tab (N)',
   '+ Новая сессия': '+ New session',
-  'Показать скрытые карточки и завершенные старше суток (A)': 'Show hidden cards and cards that ended over a day ago (A)',
+  'Показать скрытые карточки и завершенные старше суток': 'Show hidden cards and cards that ended over a day ago',
   'все': 'all',
   'Не удалось перенести': 'Could not move',
   'Не удалось показать колонку': 'Could not show the column',

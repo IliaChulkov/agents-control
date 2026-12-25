@@ -1,7 +1,7 @@
 import { t } from '../i18n.ts';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
-import type { LaunchAgent, LaunchOptions, LaunchTemplate } from '../../../shared/types.ts';
+import type { BacklogItem, LaunchAgent, LaunchOptions, LaunchTemplate } from '../../../shared/types.ts';
 import { useNavigate } from 'react-router';
 import { AutoRunCheck } from './AutoRunCheck.tsx';
 import { ApiError, api } from '../api.ts';
@@ -13,7 +13,7 @@ import { isTouch } from '../viewport.ts';
 import { ChatInput } from './ChatInput.tsx';
 import { VoiceButton, useVoiceInput } from './VoiceButton.tsx';
 import { AttachButton, AttachStrip, useImageAttach } from './ImageAttach.tsx';
-import { commandPreview, defaultEffort, defaultModel, initialChoice, launchChoice, modelChips, needsEffort, sonnetOf, templateChoice, type LaunchMode } from '../launchModel.ts';
+import { backlogMessage, commandPreview, defaultEffort, defaultModel, initialChoice, launchChoice, modelChips, needsEffort, sonnetOf, templateChoice, type LaunchMode } from '../launchModel.ts';
 
 export { commandPreview, modelChips, needsEffort };
 
@@ -161,15 +161,13 @@ export function prefetchLaunchOptions(): void {
 }
 
 export interface LaunchInitial {
-  cwd: string;
-  prompt: string;
-  name: string;
-  autoRun?: boolean;
+  item: BacklogItem;
   onLaunched?: (cardId: string | null) => void;
 }
 
 export function LaunchForm({ onClose, column, initial, mode = 'default' }: { onClose: () => void; column?: { id: number; name: string; cwd: string | null }; initial?: LaunchInitial; mode?: LaunchMode }) {
-  const initialDir = initial?.cwd ?? column?.cwd ?? null;
+  const item = initial?.item;
+  const initialDir = item?.cwd ?? column?.cwd ?? null;
   const [opts, setOpts] = useState<LaunchOptions | null>(cached);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [dir, setDir] = useState(initialDir ?? cached?.defaults.cwd ?? '');
@@ -178,22 +176,28 @@ export function LaunchForm({ onClose, column, initial, mode = 'default' }: { onC
   const [agent, setAgent] = useState<LaunchAgent>(() => initialChoice(cached, mode).agent);
   const [model, setModel] = useState(() => initialChoice(cached, mode).model);
   const [effort, setEffort] = useState(() => initialChoice(cached, mode).effort);
-  const [name, setName] = useState(initial?.name.slice(0, 40) ?? '');
-  const [prompt, setPrompt] = useState(initial?.prompt ?? '');
-  const [autoRun, setAutoRun] = useState(initial?.autoRun ?? false);
+  const [title, setTitle] = useState(item?.title ?? '');
+  const [name, setName] = useState<string | null>(null);
+  const defaultTabName = title.trim().slice(0, 40);
+  const tabName = name ?? defaultTabName;
+  const [prompt, setPrompt] = useState(item?.prompt ?? '');
+  const [autoRun, setAutoRun] = useState(item?.autoRun ?? false);
   const [worktree, setWorktree] = useState(false);
   const [branch, setBranch] = useState('');
   const [tplId, setTplId] = useState<number | null>(null);
   const [tplName, setTplName] = useState<string | null>(null);
   const [tplColumn, setTplColumn] = useState(!!column);
   const [tplArmed, tplArm, tplDisarm] = useArmed();
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<'save' | 'launch' | null>(null);
+  const savedItem = useRef(item);
   const [error, setError] = useState<string | null>(null);
   const boxRef = useRef<HTMLFormElement>(null);
   const promptRef = useRef<HTMLTextAreaElement>(null);
   const voice = useVoiceInput({ inputRef: promptRef, onChange: setPrompt, onError: setError, modal: true, hotkey: false });
   const restoreRef = useRef<HTMLElement | null>(null);
   const att = useImageAttach();
+  const titleId = useId();
+  const dirId = useId();
   const nameId = useId();
   const promptId = useId();
   useModalLock(true);
@@ -209,7 +213,7 @@ export function LaunchForm({ onClose, column, initial, mode = 'default' }: { onC
         if (dead) return;
         setOpts(o);
         if (hadCache) return;
-        setDir(initialDir ?? o.defaults.cwd);
+        if (!item) setDir(initialDir ?? o.defaults.cwd);
         const first = initialChoice(o, mode);
         setAgent(first.agent);
         setModel(first.model);
@@ -224,15 +228,18 @@ export function LaunchForm({ onClose, column, initial, mode = 'default' }: { onC
     };
   }, []);
 
-  const ready = opts !== null;
+  const ready = !!item || opts !== null;
   useLayoutEffect(() => {
     if (!ready) return;
-    if (mode === 'default') boxRef.current?.querySelector<HTMLButtonElement>('[role="radio"][tabindex="0"]')?.focus();
+    if (item) {
+      const focus = isTouch() ? boxRef.current : document.getElementById(titleId);
+      focus?.focus({ preventScroll: true });
+    } else if (mode === 'default') boxRef.current?.querySelector<HTMLButtonElement>('[role="radio"][tabindex="0"]')?.focus();
     else promptRef.current?.focus();
   }, [ready, mode]);
 
   const agentOpts = opts?.agents[agent];
-  const cwd = dir;
+  const cwd = dir.trim();
   const dirName = cwd.replace(/\/+$/, '').split('/').pop() || cwd;
   const autoName = `${agent === 'claude' ? 'cc' : agent} ${dirName}`;
 
@@ -249,6 +256,8 @@ export function LaunchForm({ onClose, column, initial, mode = 'default' }: { onC
   };
 
   const templates = (opts?.templates ?? []).filter((t) => t.columnId == null || t.columnId === column?.id);
+  const template = templates.find((tpl) => tpl.id === tplId);
+  const { message, extra } = backlogMessage(title, prompt, item ? template?.prompt : undefined);
   const setTemplates = (list: LaunchTemplate[]) => {
     if (cached) cached = { ...cached, templates: list };
     setOpts((o) => (o ? { ...o, templates: list } : o));
@@ -261,9 +270,11 @@ export function LaunchForm({ onClose, column, initial, mode = 'default' }: { onC
       return;
     }
     setTplId(t.id);
-    setPrompt(t.prompt);
+    if (!item) {
+      setPrompt(t.prompt);
+      setAutoRun(t.autoRun);
+    }
     setWorktree(t.worktree);
-    setAutoRun(t.autoRun);
     const a = t.agent && (opts?.agents[t.agent]?.models.length || opts?.agents[t.agent]?.cliDefault) ? t.agent : agent;
     const o = opts?.agents[a];
     if (a !== agent) setAgent(a);
@@ -283,7 +294,7 @@ export function LaunchForm({ onClose, column, initial, mode = 'default' }: { onC
       const choice = launchChoice(opts, agent, model, effort);
       const list = await api.saveTemplate({ name: title, prompt: prompt.trim(), agent, model: choice.model || null, effort: choice.effort || null, worktree, autoRun, columnId: tplColumn && column ? column.id : null });
       setTemplates(list);
-      setTplId(list.find((t) => t.name.toLowerCase() === title.toLowerCase() && t.columnId === (tplColumn && column ? column.id : null))?.id ?? null);
+      setTplId(item ? null : list.find((t) => t.name.toLowerCase() === title.toLowerCase() && t.columnId === (tplColumn && column ? column.id : null))?.id ?? null);
       setTplName(null);
       showToast(t('Шаблон «{name}» сохранен', { name: title }));
     } catch (e) {
@@ -315,7 +326,10 @@ export function LaunchForm({ onClose, column, initial, mode = 'default' }: { onC
         const path = r.path;
         setPicked((list) => (list.includes(path) ? list : [...list, path]));
         setDir(path);
-        window.setTimeout(() => boxRef.current?.querySelector<HTMLButtonElement>('[data-testid="launch-dir"] [aria-checked="true"]')?.focus(), 0);
+        window.setTimeout(() => {
+          const target = item ? document.getElementById(dirId) : boxRef.current?.querySelector<HTMLButtonElement>('[data-testid="launch-dir"] [aria-checked="true"]');
+          target?.focus();
+        }, 0);
       }
     } catch (e) {
       setError(
@@ -352,6 +366,52 @@ export function LaunchForm({ onClose, column, initial, mode = 'default' }: { onC
     return () => window.clearTimeout(timer);
   }, [launched]);
 
+  const itemChanges = () => {
+    const saved = savedItem.current;
+    if (!saved) return {};
+    return {
+      ...(title.trim() !== saved.title && { title: title.trim() }),
+      ...(prompt.trim() !== saved.prompt && { prompt: prompt.trim() }),
+      ...(cwd !== saved.cwd && { cwd }),
+      ...(autoRun !== saved.autoRun && { autoRun }),
+    };
+  };
+
+  const close = () => {
+    if (item && !launched) {
+      if (busy) return;
+      const dirty = Object.keys(itemChanges()).length > 0 || att.items.length > 0 || !!branch.trim() || tabName !== defaultTabName;
+      if (dirty && !window.confirm(t('Закрыть задачу и потерять несохранённые изменения?'))) return;
+    }
+    onClose();
+  };
+
+  const saveItem = async () => {
+    const saved = savedItem.current;
+    if (!saved) return;
+    if (!title.trim()) {
+      setError(t('Назови задачу'));
+      document.getElementById(titleId)?.focus();
+      return;
+    }
+    const patch = itemChanges();
+    if (Object.keys(patch).length) savedItem.current = await api.backlogUpdate(saved.id, patch);
+    return savedItem.current;
+  };
+
+  const saveForLater = async () => {
+    if (busy || launched || att.items.length) return;
+    setBusy('save');
+    setError(null);
+    try {
+      if (await saveItem()) onClose();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : t('Не удалось сохранить'));
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const submit = async () => {
     if (busy || !opts || launched) return;
     if (!cwd) {
@@ -366,20 +426,21 @@ export function LaunchForm({ onClose, column, initial, mode = 'default' }: { onC
       setError(t('Картинка еще загружается, секунду'));
       return;
     }
-    if (autoRun && !prompt.trim() && !att.ids.length) {
+    if (autoRun && !message && !att.ids.length) {
       setError(t('Для автовыполнения опиши задачу или прикрепи скриншот'));
       promptRef.current?.focus();
       return;
     }
-    setBusy(true);
+    setBusy('launch');
     setError(null);
     try {
+      if (item && !(await saveItem())) return;
       const r = await api.launch({
         cwd,
         agent,
         ...launchChoice(opts, agent, model, effort),
-        ...(name.trim() ? { name: name.trim() } : {}),
-        ...(prompt.trim() ? { prompt: prompt.trim() } : {}),
+        ...(tabName.trim() ? { name: tabName.trim() } : {}),
+        ...(message ? { prompt: message } : {}),
         ...(att.ids.length ? { images: att.ids } : {}),
         ...(column ? { columnId: column.id } : {}),
         ...(autoRun ? { autoRun } : {}),
@@ -390,21 +451,22 @@ export function LaunchForm({ onClose, column, initial, mode = 'default' }: { onC
     } catch (e) {
       setError(e instanceof ApiError && e.message.startsWith('worktree:') ? worktreeError(e.message) : e instanceof ApiError && e.status === 409 ? t('agterm не запущен') : e instanceof ApiError ? e.message : t('Не удалось запустить'));
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
 
   const onKeyDown = (e: ReactKeyboardEvent<HTMLFormElement>) => {
     if (e.key === 'Escape') {
       e.preventDefault();
-      onClose();
+      close();
       return;
     }
     if (quickPick(e, opts, agent, { agent: pickAgent, model: setModel, effort: setEffort })) return;
     if (jumpToPrompt(e, promptRef.current)) return;
     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
       e.preventDefault();
-      void submit();
+      if (item) void saveForLater();
+      else void submit();
       return;
     }
     if (e.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT') {
@@ -429,16 +491,17 @@ export function LaunchForm({ onClose, column, initial, mode = 'default' }: { onC
   };
 
   return (
-    <div className="lf-overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()} data-testid="launch-overlay">
+    <div className="lf-overlay" onMouseDown={(e) => e.target === e.currentTarget && close()} data-testid="launch-overlay">
       <form
         ref={boxRef}
-        className={att.dragging ? 'lf is-drop' : 'lf'}
+        className={`lf${item ? ' lf-backlog' : ''}${att.dragging ? ' is-drop' : ''}`}
+        tabIndex={item ? -1 : undefined}
         role="dialog"
         aria-modal="true"
-        aria-label={t('Новая сессия агента')}
+        aria-label={item ? t('Задача из бэклога') : t('Новая сессия агента')}
         onKeyDown={onKeyDown}
-        onPaste={launched ? undefined : att.onPaste}
-        {...(launched ? {} : att.dropProps)}
+        onPaste={launched || !opts ? undefined : att.onPaste}
+        {...(launched || !opts ? {} : att.dropProps)}
         onSubmit={(e) => {
           e.preventDefault();
           void submit();
@@ -446,8 +509,8 @@ export function LaunchForm({ onClose, column, initial, mode = 'default' }: { onC
         data-testid="launch-form"
       >
         <div className="lf-head">
-          <span className="lf-title">{column ? t('Новая сессия в колонке «{name}»', { name: column.name }) : t('Новая сессия')}</span>
-          <button type="button" className="lf-x" aria-label={t('Закрыть')} onClick={onClose} tabIndex={-1}>
+          <span className="lf-title">{item ? t('Задача из бэклога') : column ? t('Новая сессия в колонке «{name}»', { name: column.name }) : t('Новая сессия')}</span>
+          <button type="button" className="lf-x" aria-label={t('Закрыть')} onClick={close} tabIndex={-1}>
             ×
           </button>
         </div>
@@ -460,11 +523,18 @@ export function LaunchForm({ onClose, column, initial, mode = 'default' }: { onC
               {t('Не ждать')}
             </button>
           </div>
-        ) : !opts ? (
+        ) : !ready ? (
           <div className="empty">{loadError ?? t('Загрузка')}</div>
         ) : (
           <>
-            {!opts.agterm && <div className="dside-warn">{t('agterm сейчас не запущен, сессию создать не получится')}</div>}
+            {!opts && <div className="dside-warn" role="status">{loadError ?? t('Загрузка')}</div>}
+            {opts && !opts.agterm && <div className="dside-warn">{t('agterm сейчас не запущен, сессию создать не получится')}</div>}
+            {item && (
+              <div className="lf-row">
+                <label className="lf-label" htmlFor={titleId}>{t('Название')}</label>
+                <input id={titleId} className="input lf-input" value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} data-testid="backlog-edit-title" />
+              </div>
+            )}
             {templates.length > 0 && (
               <div className="lf-row">
                 <span className="lf-label">{t('Шаблон')}</span>
@@ -476,7 +546,7 @@ export function LaunchForm({ onClose, column, initial, mode = 'default' }: { onC
                       className={tpl.id === tplId ? 'fchip is-on' : 'fchip'}
                       aria-pressed={tpl.id === tplId}
                       onClick={() => applyTemplate(tpl)}
-                      title={[tpl.columnId != null ? t('шаблон этой колонки') : t('общий шаблон'), tpl.worktree ? t('в новом worktree') : '', tpl.autoRun ? t('Автовыполнение') : '', tpl.prompt].filter(Boolean).join('\n')}
+                      title={[tpl.columnId != null ? t('шаблон этой колонки') : t('общий шаблон'), tpl.worktree ? t('в новом worktree') : '', !item && tpl.autoRun ? t('Автовыполнение') : '', tpl.prompt].filter(Boolean).join('\n')}
                       data-testid={`launch-template-${tpl.id}`}
                     >
                       {tpl.name}
@@ -490,18 +560,28 @@ export function LaunchForm({ onClose, column, initial, mode = 'default' }: { onC
                 </div>
               </div>
             )}
-            <ChipGroup
-              label={t('Папка')}
-              value={dir}
-              options={[...opts.dirs, ...picked.filter((p) => !opts.dirs.includes(p))].map((d) => ({
-                id: d,
-                label: d.replace(/\/+$/, '').split('/').pop() || d,
-                title: d,
-              }))}
-              onChange={setDir}
-              testid="launch-dir"
-            />
-            {opts.pickRoots.length > 0 && !isTouch() && (
+            {item ? (
+              <div className="lf-row">
+                <label className="lf-label" htmlFor={dirId}>{t('Папка')}</label>
+                <input id={dirId} className="input lf-input" list={`${dirId}-dirs`} value={dir} autoCapitalize="off" spellCheck={false} onChange={(e) => setDir(e.target.value)} data-testid="backlog-edit-cwd" />
+                <datalist id={`${dirId}-dirs`}>
+                  {opts?.dirs.map((d) => <option key={d} value={d} />)}
+                </datalist>
+              </div>
+            ) : opts && (
+              <ChipGroup
+                label={t('Папка')}
+                value={dir}
+                options={[...opts.dirs, ...picked.filter((p) => !opts.dirs.includes(p))].map((d) => ({
+                  id: d,
+                  label: d.replace(/\/+$/, '').split('/').pop() || d,
+                  title: d,
+                }))}
+                onChange={setDir}
+                testid="launch-dir"
+              />
+            )}
+            {opts && opts.pickRoots.length > 0 && !isTouch() && (
               <div className="lf-row">
                 <span className="lf-label" />
                 <div className="lf-pick">
@@ -522,49 +602,53 @@ export function LaunchForm({ onClose, column, initial, mode = 'default' }: { onC
                 </div>
               </div>
             )}
-            <ChipGroup
-              label={t('Агент')}
-              value={agent}
-              options={agentChips(opts)}
-              onChange={pickAgent}
-              testid="launch-agent"
-            />
-            {agentOpts && (agentOpts.models.length > 0 || agentOpts.cliDefault) && (
-              <ChipGroup
-                label={t('Модель')}
-                value={model}
-                options={modelChips(agent, agentOpts)}
-                onChange={setModel}
-                testid="launch-model"
-              />
+            {opts && (
+              <>
+                <ChipGroup
+                  label={t('Агент')}
+                  value={agent}
+                  options={agentChips(opts)}
+                  onChange={pickAgent}
+                  testid="launch-agent"
+                />
+                {agentOpts && (agentOpts.models.length > 0 || agentOpts.cliDefault) && (
+                  <ChipGroup
+                    label={t('Модель')}
+                    value={model}
+                    options={modelChips(agent, agentOpts)}
+                    onChange={setModel}
+                    testid="launch-model"
+                  />
+                )}
+                {agentOpts && needsEffort(opts, agent, model) && (
+                  <ChipGroup
+                    label="Effort"
+                    value={effort}
+                    options={effortChips(agentOpts.efforts)}
+                    onChange={setEffort}
+                    testid="launch-effort"
+                  />
+                )}
+                <div className="lf-row">
+                  <label className="lf-label" htmlFor={nameId}>
+                    {t('Вкладка')}
+                  </label>
+                  <input
+                    id={nameId}
+                    className="input lf-input"
+                    enterKeyHint="next"
+                    autoCapitalize="off"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    placeholder={autoName}
+                    value={tabName}
+                    maxLength={40}
+                    onChange={(e) => setName(e.target.value)}
+                    data-testid="launch-name"
+                  />
+                </div>
+              </>
             )}
-            {agentOpts && needsEffort(opts, agent, model) && (
-              <ChipGroup
-                label="Effort"
-                value={effort}
-                options={effortChips(agentOpts.efforts)}
-                onChange={setEffort}
-                testid="launch-effort"
-              />
-            )}
-            <div className="lf-row">
-              <label className="lf-label" htmlFor={nameId}>
-                {t('Вкладка')}
-              </label>
-              <input
-                id={nameId}
-                className="input lf-input"
-                enterKeyHint="next"
-                autoCapitalize="off"
-                autoCorrect="off"
-                spellCheck={false}
-                placeholder={autoName}
-                value={name}
-                maxLength={40}
-                onChange={(e) => setName(e.target.value)}
-                data-testid="launch-name"
-              />
-            </div>
             <div className="lf-row lf-row-top">
               <label className="lf-label" htmlFor={promptId}>
                 {t('Задача')}
@@ -578,49 +662,59 @@ export function LaunchForm({ onClose, column, initial, mode = 'default' }: { onC
                 wrapClassName="lf-input"
                 className="input lf-prompt"
                 rows={3}
-                placeholder={t('Необязательно: первое сообщение агенту, / или $ для команд')}
+                placeholder={item ? title : t('Необязательно: первое сообщение агенту, / или $ для команд')}
                 value={prompt}
                 onChange={setPrompt}
                 testid="launch-prompt"
               />
             </div>
+            {extra && (
+              <div className="lf-row lf-row-top">
+                <span className="lf-label">{t('При запуске')}</span>
+                <span className="lf-extra sub">{extra}</span>
+              </div>
+            )}
             <div className="lf-row">
               <span className="lf-label" />
               <AutoRunCheck checked={autoRun} onChange={setAutoRun} testid="launch-auto-run" />
             </div>
-            <div className="lf-row">
-              <span className="lf-label">Worktree</span>
-              <div className="lf-wt">
-                <label className="pb-set-check" title={t('git worktree add: отдельная папка и ветка, чтобы агенты в одном репо не мешали друг другу')}>
-                  <input type="checkbox" checked={worktree} onChange={(e) => setWorktree(e.target.checked)} data-testid="launch-worktree" />
-                  <span>{t('в новом worktree')}</span>
-                </label>
-                {worktree && (
-                  <input
-                    className="input lf-branch"
-                    autoCapitalize="off"
-                    autoCorrect="off"
-                    spellCheck={false}
-                    value={branch}
-                    maxLength={80}
-                    placeholder={t('ветка, пусто: agc/дата-время')}
-                    aria-label={t('Ветка worktree')}
-                    onChange={(e) => setBranch(e.target.value)}
-                    data-testid="launch-branch"
-                  />
-                )}
-              </div>
-            </div>
-            <div className="lf-row lf-attachments">
-              <span className="lf-label">{t('Скриншоты')}</span>
-              <AttachButton onFiles={att.add} testid="launch-attach" />
-              {(att.items.length > 0 || att.hint) && (
-                <div className="sf-ctx">
-                  <AttachStrip items={att.items} onRemove={att.remove} testid="launch-images" />
-                  {att.hint && <span className="sub" role="status">{att.hint}</span>}
+            {opts && (
+              <>
+                <div className="lf-row">
+                  <span className="lf-label">Worktree</span>
+                  <div className="lf-wt">
+                    <label className="pb-set-check" title={t('git worktree add: отдельная папка и ветка, чтобы агенты в одном репо не мешали друг другу')}>
+                      <input type="checkbox" checked={worktree} onChange={(e) => setWorktree(e.target.checked)} data-testid="launch-worktree" />
+                      <span>{t('в новом worktree')}</span>
+                    </label>
+                    {worktree && (
+                      <input
+                        className="input lf-branch"
+                        autoCapitalize="off"
+                        autoCorrect="off"
+                        spellCheck={false}
+                        value={branch}
+                        maxLength={80}
+                        placeholder={t('ветка, пусто: agc/дата-время')}
+                        aria-label={t('Ветка worktree')}
+                        onChange={(e) => setBranch(e.target.value)}
+                        data-testid="launch-branch"
+                      />
+                    )}
+                  </div>
                 </div>
-              )}
-            </div>
+                <div className="lf-row lf-attachments">
+                  <span className="lf-label">{t('Скриншоты')}</span>
+                  <AttachButton onFiles={att.add} testid="launch-attach" />
+                  {(att.items.length > 0 || att.hint) && (
+                    <div className="sf-ctx">
+                      <AttachStrip items={att.items} onRemove={att.remove} testid="launch-images" />
+                      {att.hint && <span className="sub" role="status">{att.hint}</span>}
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
             {tplName != null && (
               <div className="lf-tpl">
                 <input
@@ -661,17 +755,25 @@ export function LaunchForm({ onClose, column, initial, mode = 'default' }: { onC
               </div>
             )}
             <div className="lf-foot lf-launch-actions">
-              {tplName == null && (
-                <button type="button" className="linkbtn" onClick={() => setTplName(templates.find((t) => t.id === tplId)?.name ?? '')} data-testid="launch-template-new">
+              {error && <div className="sent-err" role="alert">{error}</div>}
+              {item && att.items.length > 0 && (
+                <div className="sub lf-save-hint" role="status">{t('Скриншоты доступны только при запуске. Убери их, чтобы сохранить задачу в бэклоге.')}</div>
+              )}
+              {opts && tplName == null && (
+                <button type="button" className="linkbtn" onClick={() => setTplName(item ? '' : template?.name ?? '')} data-testid="launch-template-new">
                   {t('Сохранить как шаблон')}
                 </button>
               )}
               <VoiceButton voice={voice} testid="launch-voice" />
-              <button type="submit" className="btn btn-primary btn-sm" disabled={busy || !opts.agterm} title={preview} data-testid="launch-submit">
-                {busy ? t('Запускаю') : t('Запустить')}
+              {item && (
+                <button type="button" className="btn btn-sm" disabled={!!busy || !!att.items.length} onClick={() => void saveForLater()} aria-keyshortcuts="Meta+Enter Control+Enter" title={t('Сохранить название, папку, задачу и автовыполнение без запуска (⌘Enter)')} data-testid="backlog-edit-save">
+                  {t('Сохранить')}{!isTouch() && <span className="sub"> ⌘↵</span>}
+                </button>
+              )}
+              <button type="submit" className="btn btn-primary btn-sm" disabled={!!busy || !opts?.agterm} title={preview} data-testid="launch-submit">
+                {busy === 'launch' ? t('Запускаю') : t('Запустить')}
               </button>
             </div>
-            {error && <div className="sent-err">{error}</div>}
           </>
         )}
       </form>

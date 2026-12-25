@@ -6,7 +6,7 @@ import { blurActive, focusByTestId, useHotkeys } from '../hotkeys.ts';
 
 export function BoardBar({ f, waiting, onSearchDone, children }: { f: BoardFilters; waiting: number; onSearchDone: () => void; children?: ReactNode }) {
   useHotkeys([
-    { keys: 'a', run: f.toggleAll },
+    { keys: 'a', run: f.cycleMode, once: true },
     { keys: '/', run: () => focusByTestId('board-search', true) },
   ]);
 
@@ -59,7 +59,7 @@ export function BoardBar({ f, waiting, onSearchDone, children }: { f: BoardFilte
         )}
       </div>
       {children}
-      <div className="seg kb-mode" role="group" aria-label={t('Фильтр сессий')}>
+      <div className="seg kb-mode" role="group" aria-label={t('Фильтр сессий')} aria-keyshortcuts="a">
         <button
           type="button"
           className={f.mode === 'open' ? 'seg-btn is-on' : 'seg-btn'}
@@ -86,8 +86,7 @@ export function BoardBar({ f, waiting, onSearchDone, children }: { f: BoardFilte
           className={f.all ? 'seg-btn is-on' : 'seg-btn'}
           aria-pressed={f.all}
           onClick={() => f.setMode('all')}
-          title={t('Показать скрытые карточки и завершенные старше суток (A)')}
-          aria-keyshortcuts="a"
+          title={t('Показать скрытые карточки и завершенные старше суток')}
           data-testid="board-all-toggle"
         >
           {t('все')}

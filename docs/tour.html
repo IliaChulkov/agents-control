@@ -680,12 +680,12 @@ pre.cfg { font: 12.5px/1.5 var(--mono); background: var(--code); color: var(--fg
     <span class="kicker">Step 11 · Backlog</span>
     <h2>Do not lose what the agent noticed on the way</h2>
     <p>The agent found a bug next to its task. It does not drop its work and does not fix what is not its own. It puts a task into "Backlog" with a ready description.</p>
-    <p>Nothing starts by itself. When you have time, press "Launch": the new session form opens with the folder and the task filled in.</p>
+    <p>Click a task to edit it, save it for later or launch it.</p>
     <p>Add your own task for later with the "+ Task" button.</p>
     <p class="gain"><b>What you get</b>Side findings do not bloat the current task and do not get lost. The backlog becomes the list of next tasks for agents.</p>
   </div>
   <div class="show">
-    <figure class="screen" role="img" aria-label="Backlog: the web-shop group has two postponed tasks with the buttons Launch, Edit, Delete. Below is the section Launched this week">
+    <figure class="screen" role="img" aria-label="Backlog: the web-shop group has two postponed tasks with the buttons Launch and Delete. Below is the section Launched this week">
       <div class="bar"><span class="logo">agents</span><span class="tab">Projects</span><span class="tab">Inbox</span><span class="tab on">Backlog<span class="badge n">2</span></span></div>
       <div class="pane">
         <div class="row"><span class="page-t">Backlog</span><span class="btn">+ Task</span></div>
@@ -697,7 +697,7 @@ pre.cfg { font: 12.5px/1.5 var(--mono); background: var(--code); color: var(--fg
             <div class="bl-prompt">With an empty filter <code>total = 0</code>, and Pagination gets <code>pages = 0</code>. The component crashes. Reproduce it on an empty period, add a test and fix it.</div>
           </div>
           <span class="kc-time">12 min</span>
-          <span class="row"><span class="btn pri">Launch</span><span class="btn">Edit</span><span class="btn">Delete</span></span>
+          <span class="row"><span class="btn pri">Launch</span><span class="btn">Delete</span></span>
         </div>
         <div class="vrow">
           <div class="vrow-main">
@@ -705,7 +705,7 @@ pre.cfg { font: 12.5px/1.5 var(--mono); background: var(--code); color: var(--fg
             <div class="vrow-sub"><span>~/projects/web-shop</span><span>from <span class="lk">WEB-209 Export orders to CSV</span></span><span class="lk">task</span></div>
           </div>
           <span class="kc-time">1 h</span>
-          <span class="row"><span class="btn pri">Launch</span><span class="btn">Edit</span><span class="btn">Delete</span></span>
+          <span class="row"><span class="btn pri">Launch</span><span class="btn">Delete</span></span>
         </div>
         <div class="col-h">Launched this week</div>
         <div class="vrow done">
@@ -717,7 +717,7 @@ pre.cfg { font: 12.5px/1.5 var(--mono); background: var(--code); color: var(--fg
         </div>
       </div>
     </figure>
-    <ul class="legend"><li>the agent adds a task with the command <code>agc backlog add</code></li><li><kbd>Enter</kbd> launches</li><li><kbd>e</kbd> edits</li></ul>
+    <ul class="legend"><li>the agent adds a task with the command <code>agc backlog add</code></li><li><kbd>Enter</kbd> or <kbd>e</kbd> opens the task</li></ul>
   </div>
 </section>
 

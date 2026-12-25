@@ -5,14 +5,14 @@ import { describe, expect, it } from 'vitest';
 import { setup, tick } from '../test/helpers.js';
 import Database from 'better-sqlite3';
 import { SCHEMA_VERSION, migrate, openDb, pruneEvents } from './db.js';
-import { findEditor, loadConfig } from './config.js';
+import { findEditor, hasWinc, loadConfig } from './config.js';
 import { editorLabel, openDirArgs } from './cards.js';
 
 describe('app', () => {
   it('health', async () => {
     const t = setup();
     const res = await t.json('GET', '/api/health');
-    expect(res.body).toEqual({ ok: true, version: 'test', agterm: true, pid: process.pid, dataDir: '/tmp/agc-test', editor: null, voice: false, magicTitle: false });
+    expect(res.body).toEqual({ ok: true, version: 'test', agterm: true, pid: process.pid, dataDir: '/tmp/agc-test', editor: null, winc: hasWinc(), voice: false, magicTitle: false });
     t.agterm.running = false;
     expect((await t.json('GET', '/api/health')).body.agterm).toBe(false);
     expect((await setup({ editor: 'Cursor' }).json('GET', '/api/health')).body.editor).toBe('Cursor');
@@ -36,6 +36,16 @@ describe('app', () => {
     expect(openDirArgs('WebStorm', 'code', '/w/repo')).toEqual(['-a', 'WebStorm', '/w/repo']);
     expect(openDirArgs('WebStorm', 'finder', '/w/repo')).toEqual(['/w/repo']);
     expect(openDirArgs(null, 'code', '/w/repo')).toEqual(['/w/repo']);
+    expect(openDirArgs('Visual Studio Code', 'winc', '/w/my repo')).toEqual(['-a', 'Winc', '/w/my repo']);
+    expect(openDirArgs(null, 'winc', '/w/repo')).toEqual(['-a', 'Winc', '/w/repo']);
+  });
+
+  it('detects Winc separately from the default editor', () => {
+    const dirs = ['/Applications', '/Users/me/Applications'];
+    expect(hasWinc(dirs, () => false)).toBe(false);
+    expect(hasWinc(dirs, (p) => p === '/Applications/winc.app')).toBe(true);
+    expect(hasWinc(dirs, (p) => p === '/Users/me/Applications/Winc.app')).toBe(true);
+    expect(findEditor(dirs, (p) => p === '/Applications/winc.app')).toBeNull();
   });
 
   it('picks the first installed editor: the JetBrains IDEs, then VS Code, Cursor, Zed, Sublime Text; none when nothing is installed', () => {

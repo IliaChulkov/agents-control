@@ -10,7 +10,7 @@ The examples write `agc` for `~/.agents-control/bin/agc`.
 
 ## Board
 
-On the board and in Projects, Open shows sessions you can message, excluding hidden sessions. Recent includes sessions closed in the last 24 hours. All also shows older and hidden cards. Press `A` to show all cards and press it again to return to the previous mode. Phones start on Open and desktops start on Recent. Your browser remembers the selection for both boards and the repository filters on the stage board.
+On the board and in Projects, Open shows sessions you can message, excluding hidden sessions. Recent includes sessions closed in the last 24 hours. All also shows older and hidden cards. Press `A` to cycle through Open → Recent → All → Open. Phones start on Open and desktops start on Recent. Your browser remembers the selection for both boards and the repository filters on the stage board.
 
 A card is a top-level session: repo and branch, title, summary, stage, and what happens now. Columns: Waiting for you, Planning, In progress, Testing, Review, Done. The stage, the title and the summary are set automatically. The summarizer does this through your own `claude` or `codex` command, see [summarizer](config.md#summarizer). The first auto summary sets the title once. After that only the agent (`agc card --title`) or you (`e`) change it.
 
@@ -135,7 +135,7 @@ A subtask asks its parent, not you: `agc ask-parent "<question>" [--option "<opt
 
 ## Before / after
 
-An agent that edits the UI takes a screenshot before and after the edit and attaches both to the card: `agc shot add <png> --before|--after --label "<screen>" [--task S1]`. The service copies the file to `~/.agents-control/shots/<card>/`, so you can clean the temporary folder with the original. The card has a "Before / after" section: pairs by `--label`, "before" on the left, "after" on the right. A click opens the full screenshot. If subtasks have screenshots, a filter by subtask is on top, and the subtask table shows the number of screenshots. Delete a screenshot with a double press. Deleting a card deletes its screenshots too. Formats: png, jpeg, gif, webp, svg, up to 10 MB.
+An agent that edits the UI takes a screenshot before and after the edit and attaches both to the card: `agc shot add <png> --before|--after --label "<screen>" [--task S1]`. The service copies the file to `~/.agents-control/shots/<card>/`, so you can clean the temporary folder with the original. The card has a "Before / after" section: pairs by `--label`, "before" on the left, "after" on the right. A click opens the full screenshot. Press `Esc` to close the viewer and return to the same card, including when comparing two screenshots. If subtasks have screenshots, a filter by subtask is on top, and the subtask table shows the number of screenshots. Delete a screenshot with a double press. Deleting a card deletes its screenshots too. Formats: png, jpeg, gif, webp, svg, up to 10 MB.
 
 Agents take these screenshots by themselves only with the optional style rules, see [Optional style rules](../README.md#optional-style-rules). With them the installer also adds a rule about screenshots to the global `AGENTS.md` for Codex (`~/.codex/AGENTS.md` or `$CODEX_HOME/AGENTS.md`), and the service asks workers of subtasks for the same. After an install restart Codex so that it reads the rule. In Chrome DevTools MCP save the PNG through `take_screenshot` with an absolute `filePath`.
 
@@ -153,7 +153,9 @@ Files that the agents of a card made for you are shown in the card header. One f
 
 ## Backlog
 
-The "Backlog" tab (`/backlog`, `g l`) holds tasks for later. An agent puts there work that it noticed on the way but that is not part of its task: `agc backlog add --title .. [--prompt-file ..] [--cwd .. | --project ..]`. The default folder is the session repo. For a different project, choose a name from `agc backlog projects` or set the launch folder with `--cwd`. The link to the original card stays intact. You can add a task yourself with the "+ Task" button. Tasks are grouped by the columns of the projects board. Nothing starts by itself: "Launch" (`Enter`) opens the new session form with the folder, the title and the task. After the launch the task moves to "Launched this week" with a link to the card. "Edit" (`e`) and "Delete" (press twice) are there too.
+The "Backlog" tab (`/backlog`, `g l`) holds tasks for later. An agent puts there work that it noticed on the way but that is not part of its task: `agc backlog add --title .. [--prompt-file ..] [--cwd .. | --project ..]`. The default folder is the session repo. For a different project, choose a name from `agc backlog projects` or set the launch folder with `--cwd`. The link to the original card stays intact. You can add a task yourself with the "+ Task" button. Tasks are grouped by the columns of the projects board.
+
+Click a task or select it with `j` and `k` and press `Enter` or `E`. In the dialog, Save (`⌘Enter` or `Ctrl+Enter`) stores the title, folder, prompt and auto-run setting. Template instructions are appended to the message only at launch. The task controls auto-run. Screenshots can only be sent at launch. To start a session, choose the agent, model and other session options and press Launch. Task edits are saved before launch. Launched tasks appear in "Launched this week" with a link to the card. To delete a task, press Delete twice.
 
 ## Signals and journal
 

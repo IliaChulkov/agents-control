@@ -15,11 +15,11 @@ import { useAppState } from '../store.ts';
 
 const NO_COLUMN = t('Без колонки');
 
-function ItemForm({ item, onDone }: { item?: BacklogItem; onDone: () => void }) {
-  const [title, setTitle] = useState(item?.title ?? '');
-  const [autoRun, setAutoRun] = useState(item?.autoRun ?? false);
-  const [prompt, setPrompt] = useState(item?.prompt ?? '');
-  const [cwd, setCwd] = useState(item?.cwd ?? cachedLaunchOptions()?.defaults.cwd ?? '');
+function AddForm({ onDone }: { onDone: () => void }) {
+  const [title, setTitle] = useState('');
+  const [autoRun, setAutoRun] = useState(false);
+  const [prompt, setPrompt] = useState('');
+  const [cwd, setCwd] = useState(cachedLaunchOptions()?.defaults.cwd ?? '');
   const [dirs, setDirs] = useState<string[]>(cachedLaunchOptions()?.dirs ?? []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -47,8 +47,7 @@ function ItemForm({ item, onDone }: { item?: BacklogItem; onDone: () => void }) 
     setError(null);
     try {
       const values = { title: title.trim(), prompt: prompt.trim(), cwd: cwd.trim(), autoRun };
-      if (item) await api.backlogUpdate(item.id, values);
-      else await api.backlogCreate(values);
+      await api.backlogCreate(values);
       onDone();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : t('Не удалось сохранить'));
@@ -91,7 +90,7 @@ function ItemForm({ item, onDone }: { item?: BacklogItem; onDone: () => void }) 
           {t('Отмена')}
         </button>
         <button type="submit" className="btn btn-sm btn-primary" disabled={busy} data-testid="backlog-form-save">
-          {item ? t('Сохранить') : t('Отложить')}
+          {t('Отложить')}
         </button>
       </div>
       {error && <div className="sent-err">{error}</div>}
@@ -99,7 +98,7 @@ function ItemForm({ item, onDone }: { item?: BacklogItem; onDone: () => void }) 
   );
 }
 
-function Row({ item, now, selected, onLaunch, onEdit }: { item: BacklogItem; now: number; selected: boolean; onLaunch: () => void; onEdit: () => void }) {
+function Row({ item, now, selected, onOpen }: { item: BacklogItem; now: number; selected: boolean; onOpen?: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [armed, arm, disarm] = useArmed(4000);
   const [open, setOpen] = useState(false);
@@ -121,7 +120,15 @@ function Row({ item, now, selected, onLaunch, onEdit }: { item: BacklogItem; now
   };
   const launched = item.state === 'launched';
   return (
-    <div ref={ref} className={`vrow bl-row${selected ? ' is-selected' : ''}${launched ? ' bl-launched' : ''}`} data-testid={`backlog-row-${item.id}`}>
+    <div
+      ref={ref}
+      className={`vrow bl-row${selected ? ' is-selected' : ''}${launched ? ' bl-launched' : ''}`}
+      data-testid={`backlog-row-${item.id}`}
+      onClick={(e) => {
+        if ((e.target as Element).closest('a, button, [role="link"]') || window.getSelection()?.type === 'Range') return;
+        onOpen?.();
+      }}
+    >
       <span className="vrow-main">
         <span className="vrow-title">
           <TicketTitle title={item.title} />
@@ -155,15 +162,10 @@ function Row({ item, now, selected, onLaunch, onEdit }: { item: BacklogItem; now
       <span className="time" title={clock(item.createdAt)}>
         {relTime(item.createdAt, now)}
       </span>
-      {!launched && (
-        <span className="bl-actions">
-          <button type="button" className="btn btn-sm btn-primary" onClick={onLaunch} data-testid={`backlog-launch-${item.id}`}>
-            {t('Запустить')}
-          </button>
-          <button type="button" className="btn btn-sm" onClick={onEdit} data-testid={`backlog-edit-${item.id}`}>
-            {t('Править')}
-          </button>
-        </span>
+      {onOpen && (
+        <button type="button" className="btn btn-sm btn-primary" aria-haspopup="dialog" onClick={onOpen} data-testid={`backlog-launch-${item.id}`}>
+          {t('Запустить')}
+        </button>
       )}
       <button type="button" className={armed ? 'btn btn-sm btn-danger' : 'btn btn-sm'} onClick={() => void remove()} data-testid={`backlog-delete-${item.id}`}>
         {armed ? t('Точно удалить?') : t('Удалить')}
@@ -188,7 +190,6 @@ export function BacklogView() {
   const now = useNow();
   const navigate = useNavigate();
   const [adding, setAdding] = useState(false);
-  const [editId, setEditId] = useState<string | null>(null);
   const [launch, setLaunch] = useState<BacklogItem | null>(null);
   const [selId, setSelId] = useState<string | null>(null);
   const open = backlog.filter((i) => i.state === 'open');
@@ -196,7 +197,7 @@ export function BacklogView() {
   const grouped = groups(open, home?.columns ?? []);
   const order = grouped.flatMap((g) => g.items);
   const idx = selId ? order.findIndex((i) => i.id === selId) : -1;
-  const busy = adding || editId !== null || launch !== null;
+  const busy = adding || launch !== null;
 
   const move = (d: number) => {
     if (order.length === 0) return;
@@ -210,7 +211,7 @@ export function BacklogView() {
     { keys: 'k', run: () => move(-1), when: !busy },
     { keys: 'arrowup', run: () => move(-1), when: !busy },
     { keys: 'enter', run: () => setLaunch(order[idx]), when: !busy && idx >= 0 },
-    { keys: 'e', run: () => setEditId(order[idx].id), when: !busy && idx >= 0 },
+    { keys: 'e', run: () => setLaunch(order[idx]), when: !busy && idx >= 0 },
     { keys: 'a', run: () => setAdding(true), when: !busy },
     { keys: 'escape', run: () => (idx >= 0 ? setSelId(null) : navigate('/')), when: !busy },
   ]);
@@ -229,8 +230,8 @@ export function BacklogView() {
           </button>
         )}
       </div>
-      <p className="sub">{t('Задачи на потом. Агент откладывает сюда работу, которую заметил по ходу (agc backlog add), или добавь сам. Ничего не запускается, пока ты не нажмешь "Запустить".')}</p>
-      {adding && <ItemForm onDone={() => setAdding(false)} />}
+      <p className="sub">{t('Нажми на задачу, чтобы изменить её, сохранить на потом или запустить.')}</p>
+      {adding && <AddForm onDone={() => setAdding(false)} />}
       {open.length === 0 && !adding && <div className="empty empty-big">{loaded ? t('Бэклог пуст') : t('Загрузка')}</div>}
       {grouped.map((g) => (
         <section key={g.name}>
@@ -238,13 +239,9 @@ export function BacklogView() {
             {g.name} <span className="h2-aside">{g.items.length}</span>
           </h2>
           <div className="panel">
-            {g.items.map((item) =>
-              editId === item.id ? (
-                <ItemForm key={item.id} item={item} onDone={() => setEditId(null)} />
-              ) : (
-                <Row key={item.id} item={item} now={now} selected={item.id === selId} onLaunch={() => setLaunch(item)} onEdit={() => setEditId(item.id)} />
-              ),
-            )}
+            {g.items.map((item) => (
+              <Row key={item.id} item={item} now={now} selected={item.id === selId} onOpen={() => setLaunch(item)} />
+            ))}
           </div>
         </section>
       ))}
@@ -253,7 +250,7 @@ export function BacklogView() {
           <h2>{t('Запущено за неделю')}</h2>
           <div className="panel">
             {launched.map((item) => (
-              <Row key={item.id} item={item} now={now} selected={false} onLaunch={() => undefined} onEdit={() => undefined} />
+              <Row key={item.id} item={item} now={now} selected={false} />
             ))}
           </div>
         </section>
@@ -261,7 +258,7 @@ export function BacklogView() {
       {launch && (
         <LaunchForm
           onClose={() => setLaunch(null)}
-          initial={{ cwd: launch.cwd, prompt: launch.prompt || launch.title, name: launch.title, autoRun: launch.autoRun, onLaunched: markLaunched(launch) }}
+          initial={{ item: launch, onLaunched: markLaunched(launch) }}
         />
       )}
     </div>

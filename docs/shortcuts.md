@@ -44,7 +44,7 @@ The source of this list is `web/src/shortcuts.ts`.
 | T | Send to testing |
 | . | Stop the agent |
 | / | Search: Enter or ↓ to the first card, Esc back to the board, / and Backspace to clear |
-| A | Show all cards |
+| A | Cycle through Open → Recent → All |
 | P | Pin the selected card to the top of its column, or unpin it |
 | 1 - 9 | Filter by repo |
 | 0 | Clear the repo filter |
@@ -65,7 +65,7 @@ The source of this list is `web/src/shortcuts.ts`.
 | T | Send to testing |
 | . | Stop the agent |
 | / | Search: Enter or ↓ to the first card, Esc back to the board, / and Backspace to clear |
-| A | Show all cards |
+| A | Cycle through Open → Recent → All |
 | P | Pin the selected card to the top of its column, or unpin it |
 | 1 - 9 | Filter by repo |
 | 0 | Clear the repo filter |
@@ -94,6 +94,7 @@ Only with YouTrack.
 | O | Go to the chat (agterm tab) |
 | F | Open the project folder in Finder |
 | V | Open the task worktree or the project folder in the editor |
+| V then V | Open the same folder in Winc (if installed) |
 | I | Session diff with line comments |
 | R then R | Review |
 | T | Test |
@@ -191,7 +192,7 @@ Only with YouTrack.
 | Keys | Action |
 | --- | --- |
 | J K or ↑ ↓ | Task below and above |
-| Enter | Start the selected task: the new session form with the task filled in |
-| E | Edit the selected task |
+| Enter / E | Open the task to edit or launch it |
+| ⌘Enter / Ctrl+Enter | Save the task without launching it |
 | A | Add a task |
 | Esc | Clear the selection, then go back |

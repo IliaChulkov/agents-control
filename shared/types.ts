@@ -90,6 +90,8 @@ export interface FocusResult {
   error: string | null;
 }
 
+export type OpenDirTarget = 'finder' | 'code' | 'winc';
+
 export interface OpenResult {
   opened: boolean;
   dir: string;

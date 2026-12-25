@@ -1,7 +1,7 @@
 import { skillPrefix } from '../../shared/slash.js';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
-import type { AgentQuestion, BoardGit, Card, CardChild, CardDetail, CardDiff, DiffCommits, ReviewSent, ReviewState, ReviewThread, CardLastMessage, CardMessageKind, CardTask, OpenResult, RemoteControlResult, SentMessage, Stage, VoteSummary } from '../../shared/types.js';
+import type { AgentQuestion, BoardGit, Card, CardChild, CardDetail, CardDiff, DiffCommits, ReviewSent, ReviewState, ReviewThread, CardLastMessage, CardMessageKind, CardTask, OpenDirTarget, OpenResult, RemoteControlResult, SentMessage, Stage, VoteSummary } from '../../shared/types.js';
 import { answerKeys, answerSummary, parseAnswers } from './answers.js';
 import type { ChildAsks } from './childask.js';
 import type { Shots } from './shots.js';
@@ -295,9 +295,7 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return value != null && typeof value === 'object' && !Array.isArray(value);
 }
 
-export type OpenTarget = 'finder' | 'code';
-
-export type DirOpener = (target: OpenTarget, dir: string) => Promise<void>;
+export type DirOpener = (target: OpenDirTarget, dir: string) => Promise<void>;
 
 export function isIdea(app: string): boolean {
   return /^intellij idea\b/i.test(app.trim());
@@ -311,8 +309,10 @@ export function editorLabel(app: string | null): string | null {
   return name === 'visual studio code' ? 'VS Code' : name === 'pycharm ce' ? 'PyCharm' : app;
 }
 
-/** Opens a folder in Finder or in the editor. Without an editor both targets are a plain `open`: Finder. */
-export const openDirArgs = (editor: string | null, target: OpenTarget, dir: string): string[] => (target === 'code' && editor ? ['-a', editor, dir] : [dir]);
+export function openDirArgs(editor: string | null, target: OpenDirTarget, dir: string): string[] {
+  if (target === 'winc') return ['-a', 'Winc', dir];
+  return target === 'code' && editor ? ['-a', editor, dir] : [dir];
+}
 
 export const appOpener = (editor: string | null): DirOpener => (target, dir) => openWith(openDirArgs(editor, target, dir));
 
@@ -1194,7 +1194,7 @@ export class Cards {
   async openDir(id: string, body: unknown): Promise<OpenResult> {
     const row = this.requireRow(id, true);
     const target = body && typeof body === 'object' ? (body as Record<string, unknown>).app : undefined;
-    if (target !== 'finder' && target !== 'code') throw badRequest('app must be finder or code');
+    if (target !== 'finder' && target !== 'code' && target !== 'winc') throw badRequest('app must be finder, code or winc');
     const dir = await this.projectDir(id, row);
     if (!dir) throw conflict('project directory not found');
     try {

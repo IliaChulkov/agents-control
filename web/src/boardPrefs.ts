@@ -28,10 +28,6 @@ export function boardMode(params: URLSearchParams): BoardMode {
 }
 
 export function setBoardMode(params: URLSearchParams, mode: BoardMode) {
-  if (mode === 'all') {
-    const previous = boardMode(params);
-    if (previous !== 'all') save('agc.board.beforeAll', previous);
-  }
   save('agc.board.mode', mode);
   params.delete('open');
   params.delete('all');
@@ -39,10 +35,9 @@ export function setBoardMode(params: URLSearchParams, mode: BoardMode) {
   else params.set(mode, '1');
 }
 
-export function toggleBoardAll(params: URLSearchParams) {
-  if (boardMode(params) !== 'all') return setBoardMode(params, 'all');
-  const previous = read('agc.board.beforeAll');
-  setBoardMode(params, previous === 'open' || previous === 'recent' ? previous : isMobile() ? 'open' : 'recent');
+export function cycleBoardMode(params: URLSearchParams) {
+  const mode = boardMode(params);
+  setBoardMode(params, mode === 'open' ? 'recent' : mode === 'recent' ? 'all' : 'open');
 }
 
 export function boardRepos(params: URLSearchParams): string {

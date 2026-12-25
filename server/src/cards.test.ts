@@ -738,7 +738,8 @@ describe('open project directory', () => {
     const ok = await t.json<{ opened: boolean; dir: string }>('POST', '/api/cards/o1/open', { app: 'finder' });
     expect(ok.body).toEqual({ opened: true, dir: '/tmp', error: null });
     await t.json('POST', '/api/cards/o1/open', { app: 'code' });
-    expect(calls).toEqual([['finder', '/tmp'], ['code', '/tmp']]);
+    await t.json('POST', '/api/cards/o1/open', { app: 'winc' });
+    expect(calls).toEqual([['finder', '/tmp'], ['code', '/tmp'], ['winc', '/tmp']]);
     expect((await t.json('POST', '/api/cards/o1/open', { app: 'vim' })).status).toBe(400);
     expect((await t.json('POST', '/api/cards/o1/open')).status).toBe(400);
     expect((await t.json('POST', '/api/cards/nope/open', { app: 'code' })).status).toBe(404);
@@ -772,7 +773,8 @@ describe('open project directory', () => {
       await hook(t, 'SessionStart', 'w1', { cwd: wtTask });
       const res = await t.json<{ dir: string }>('POST', '/api/cards/w1/open', { app: 'code' });
       expect(res.body.dir).toBe(wtTask);
-      expect(o.calls).toEqual([wtTask]);
+      await t.json('POST', '/api/cards/w1/open', { app: 'winc' });
+      expect(o.calls).toEqual([wtTask, wtTask]);
     });
 
     it('from the main checkout opens the worktree of the board target branch, then of a task branch', async () => {

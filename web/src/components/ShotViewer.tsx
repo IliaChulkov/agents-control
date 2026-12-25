@@ -47,6 +47,7 @@ export function ShotViewer({
   };
   useModalLock(true);
   useHotkeys([
+    { keys: 'escape', run: onClose, modal: true, typing: true },
     { keys: 'arrowleft', run: showBefore, modal: true, when: !comparing },
     { keys: 'arrowright', run: showAfter, modal: true, when: !comparing },
   ]);
@@ -102,7 +103,7 @@ export function ShotViewer({
               </button>
             </div>
           )}
-          <button type="button" className="icon-btn shot-viewer-close" onClick={onClose} aria-label={t('Закрыть')} autoFocus>
+          <button type="button" className="icon-btn shot-viewer-close" onClick={onClose} aria-label={t('Закрыть')} aria-keyshortcuts="Escape" autoFocus>
             <Icon name="close" />
           </button>
         </div>

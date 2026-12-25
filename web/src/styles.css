@@ -3231,6 +3231,19 @@ code.h {
   border-top: 1px solid var(--line);
 }
 
+.lf-extra {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 8em;
+  overflow: auto;
+}
+
+.lf-launch-actions > .lf-save-hint,
+.lf-launch-actions > .sent-err {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}
+
 .lf-launch-actions > .linkbtn {
   margin-inline-end: auto;
 }
@@ -6584,9 +6597,23 @@ a.btn {
   opacity: 0.75;
 }
 
-.bl-actions {
-  display: flex;
-  gap: 6px;
+.bl-row:not(.bl-launched) {
+  cursor: pointer;
+}
+
+@media (min-width: 761px) {
+  .lf-backlog .lf-prompt {
+    height: clamp(140px, 26dvh, 340px);
+  }
+
+  .lf-backlog .lf-foot {
+    position: sticky;
+    bottom: -16px;
+    background: var(--panel);
+    padding-bottom: 12px;
+    margin-bottom: -12px;
+    z-index: 2;
+  }
 }
 
 .bl-prompt {

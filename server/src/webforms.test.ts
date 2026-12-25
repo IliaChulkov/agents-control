@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LaunchAgentOptions, LaunchOptions } from '../../shared/types.js';
-import { CLI_DEFAULT, commandPreview, defaultEffort, defaultModel, initialChoice, launchChoice, modelChips, needsEffort, templateChoice } from '../../web/src/launchModel.ts';
+import { CLI_DEFAULT, backlogMessage, commandPreview, defaultEffort, defaultModel, initialChoice, launchChoice, modelChips, needsEffort, templateChoice } from '../../web/src/launchModel.ts';
 import { SHORTCUTS, visibleShortcuts } from '../../web/src/shortcuts.ts';
 
 const MODELS = [
@@ -16,6 +16,13 @@ const options = (c: LaunchAgentOptions): LaunchOptions => ({
   agterm: true,
   pickRoots: ['~'],
   templates: [],
+});
+
+it('keeps the backlog task when applying launch instructions, including empty and identical templates', () => {
+  expect(backlogMessage('Title', 'Task', 'Check tests')).toEqual({ message: 'Task\n\nCheck tests', extra: 'Check tests' });
+  expect(backlogMessage('Title', 'Task', '  ').message).toBe('Task');
+  expect(backlogMessage('Title', 'Task', 'Task').message).toBe('Task');
+  expect(backlogMessage('Title', '', 'Check tests').message).toBe('Title\n\nCheck tests');
 });
 
 describe('launch form: model choice', () => {
@@ -93,6 +100,12 @@ describe('shortcuts help', () => {
     expect(on.some((g) => g.scope === 'yt')).toBe(true);
     expect(on.find((g) => g.scope === 'card')!.rows.some(([keys]) => keys === 'B')).toBe(true);
     expect(texts({ youtrack: true, kb: false }).some((r) => r.includes('YouTrack'))).toBe(true);
+  });
+
+  it('shows the Winc shortcut only when available on the card', () => {
+    const card = (winc: boolean) => visibleShortcuts({ winc }).find((g) => g.scope === 'card')!.rows;
+    expect(card(false).some(([, text]) => text.includes('Winc'))).toBe(false);
+    expect(card(true).find(([, text]) => text.includes('Winc'))?.[0]).toMatch(/^V .+ V$/);
   });
 
   it('names no editor', () => {

@@ -6,6 +6,7 @@ import { streamSSE } from 'hono/streaming';
 import type { StreamEvent } from '../../shared/types.js';
 import type { Agterm } from './agterm.js';
 import { Bus } from './bus.js';
+import { hasWinc } from './config.js';
 import { CARD_DEBOUNCE_MS, CardFeed, Cards, editorLabel, type DirOpener } from './cards.js';
 import { Home, type HomeConfig } from './home.js';
 import { Backlog } from './backlog.js';
@@ -336,7 +337,7 @@ export function createApp(services: Services, opts: AppOptions): Hono {
   app.get('/api/health', (c) => {
     // Through the remote entry the process id and the data folder of this Mac are nobody's business.
     const viaRemote = remoteUrl != null && c.req.header('host') === remoteUrl.host;
-    return c.json({ ok: true, version: opts.version, agterm: agterm.running, ...(viaRemote ? {} : { pid: process.pid, dataDir: opts.dataDir }), editor: editorLabel(cards.editor), voice: transcriber.available, magicTitle: services.summarizer.enabled });
+    return c.json({ ok: true, version: opts.version, agterm: agterm.running, ...(viaRemote ? {} : { pid: process.pid, dataDir: opts.dataDir }), editor: editorLabel(cards.editor), winc: hasWinc(), voice: transcriber.available, magicTitle: services.summarizer.enabled });
   });
 
   app.get('/api/lang', (c) => c.json({ lang: getLang() }));

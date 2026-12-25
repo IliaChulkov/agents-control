@@ -1,11 +1,13 @@
 import { t } from '../i18n.ts';
 import { useEffect, useState } from 'react';
+import type { OpenDirTarget } from '../../../shared/types.ts';
+import { useHotkeys } from '../hotkeys.ts';
 import { ApiError, api } from '../api.ts';
 import { showToast } from '../toast.ts';
 import { isTouch } from '../viewport.ts';
 import { Icon } from './Icon.tsx';
 
-type Target = 'finder' | 'code';
+type Target = Exclude<OpenDirTarget, 'winc'>;
 
 const META: Record<Target, { key: string; testid: string }> = {
   finder: { key: 'f', testid: 'card-open-finder-button' },
@@ -15,12 +17,13 @@ const META: Record<Target, { key: string; testid: string }> = {
 /** Editor of the service: its short name, null when the service has none (the folder then opens in Finder), undefined while unknown. */
 export type Editor = string | null | undefined;
 
-let known: Editor;
-let loading: Promise<Editor> | null = null;
+type Editors = { editor: string | null; winc: boolean } | undefined;
+let known: Editors;
+let loading: Promise<Editors> | null = null;
 
-function loadEditor(): Promise<Editor> {
+function loadEditors(): Promise<Editors> {
   loading ??= api.health().then(
-    (h) => (known = h.editor || null),
+    (h) => (known = { editor: h.editor || null, winc: h.winc === true }),
     () => {
       loading = null;
       return undefined;
@@ -29,16 +32,20 @@ function loadEditor(): Promise<Editor> {
   return loading;
 }
 
-export function useEditor(): Editor {
-  const [name, setName] = useState<Editor>(known);
+export function useEditors(): Editors {
+  const [editors, setEditors] = useState<Editors>(known);
   useEffect(() => {
     let live = true;
-    void loadEditor().then((n) => live && setName(n));
+    void loadEditors().then((v) => live && setEditors(v));
     return () => {
       live = false;
     };
   }, []);
-  return name;
+  return editors;
+}
+
+export function useEditor(): Editor {
+  return useEditors()?.editor;
 }
 
 /** Name of the editor inside a sentence like "open in {editor}". Without an editor macOS opens the file with its default app. */
@@ -47,10 +54,10 @@ export function editorPhrase(editor: Editor): string {
 }
 
 export function OpenDirButtons({ cardId, onError, hide }: { cardId: string; onError?: (message: string | null) => void; hide?: Partial<Record<Target, boolean>> }) {
-  const [busy, setBusy] = useState<Target | null>(null);
-  const editor = useEditor();
+  const [busy, setBusy] = useState<OpenDirTarget | null>(null);
+  const { editor, winc } = useEditors() ?? {};
 
-  const open = async (target: Target) => {
+  const open = async (target: OpenDirTarget) => {
     if (busy) return;
     setBusy(target);
     onError?.(null);
@@ -70,7 +77,14 @@ export function OpenDirButtons({ cardId, onError, hide }: { cardId: string; onEr
     }
   };
 
-  if (isTouch()) return null;
+  const touch = isTouch();
+  useHotkeys([
+    { keys: META.finder.key, run: () => void open('finder'), when: !touch, once: true },
+    { keys: META.code.key, run: () => void open('code'), when: !touch, once: true },
+    { keys: 'v v', run: () => void open('winc'), when: !touch && !!winc, once: true },
+  ]);
+
+  if (touch) return null;
 
   return (
     <>

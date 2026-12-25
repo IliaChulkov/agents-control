@@ -3,7 +3,7 @@ import { t } from './i18n.ts';
 export type ShortcutScope = 'global' | 'home' | 'board' | 'yt' | 'card' | 'votes' | 'vote' | 'inbox' | 'diff' | 'journal' | 'backlog';
 
 /** A part of the app that config.json turns on: the YouTrack board (`youtrack`), the knowledge base button (`kb.prompt`). */
-export type ShortcutFeature = 'youtrack' | 'kb';
+export type ShortcutFeature = 'youtrack' | 'kb' | 'winc';
 
 /** Keys, what they do and, for a row of an optional feature, the feature that must be on. */
 export type ShortcutRow = [keys: string, text: string, feature?: ShortcutFeature];
@@ -48,7 +48,7 @@ export const SHORTCUTS: ShortcutGroup[] = [
       ['T', t('Отправить на тест')],
       ['.', t('Остановить агента')],
       ['/', t('Поиск: Enter или ↓ к первой карточке, Esc на доску, / и Backspace стереть')],
-      ['A', t('Показать все карточки')],
+      ['A', t('Переключить фильтр «Открытые» → «Недавние» → «Все»')],
       ['P', t('Закрепить выбранную карточку наверху колонки или открепить')],
       ['1 - 9', t('Фильтр по репо')],
       ['0', t('Сбросить фильтр по репо')],
@@ -70,7 +70,7 @@ export const SHORTCUTS: ShortcutGroup[] = [
       ['T', t('Отправить на тест')],
       ['.', t('Остановить агента')],
       ['/', t('Поиск: Enter или ↓ к первой карточке, Esc на доску, / и Backspace стереть')],
-      ['A', t('Показать все карточки')],
+      ['A', t('Переключить фильтр «Открытые» → «Недавние» → «Все»')],
       ['P', t('Закрепить выбранную карточку наверху колонки или открепить')],
       ['1 - 9', t('Фильтр по репо')],
       ['0', t('Сбросить фильтр по репо')],
@@ -100,6 +100,7 @@ export const SHORTCUTS: ShortcutGroup[] = [
       ['O', t('Перейти в чат (вкладка agterm)')],
       ['F', t('Открыть папку проекта в Finder')],
       ['V', t('Открыть worktree задачи или папку проекта в редакторе')],
+      [t('V затем V'), t('Открыть ту же папку в Winc'), 'winc'],
       ['I', t('Дифф сессии с замечаниями к строкам')],
       [t('R затем R'), t('На ревью')],
       ['T', t('На тест')],
@@ -203,8 +204,8 @@ export const SHORTCUTS: ShortcutGroup[] = [
     title: t('Бэклог'),
     rows: [
       [t('J K или ↑ ↓'), t('Задача ниже и выше')],
-      ['Enter', t('Запустить выбранную: форма новой сессии с задачей')],
-      ['E', t('Править выбранную')],
+      ['Enter / E', t('Открыть задачу для редактирования и запуска')],
+      ['⌘Enter / Ctrl+Enter', t('Сохранить задачу без запуска')],
       ['A', t('Добавить задачу')],
       ['Esc', t('Снять выбор, потом назад')],
     ],
@@ -212,7 +213,7 @@ export const SHORTCUTS: ShortcutGroup[] = [
 ];
 
 /** Shortcut groups without the rows and groups of the features that are off. */
-export function visibleShortcuts(on: Record<ShortcutFeature, boolean>): ShortcutGroup[] {
+export function visibleShortcuts(on: Partial<Record<ShortcutFeature, boolean>>): ShortcutGroup[] {
   return SHORTCUTS.filter((g) => !g.feature || on[g.feature]).map((g) => ({ ...g, rows: g.rows.filter(([, , feature]) => !feature || on[feature]) }));
 }
 

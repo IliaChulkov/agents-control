@@ -6,7 +6,7 @@ import { OPEN_ACTION_MENU, clickByTestId, useHotkeys } from './hotkeys.ts';
 import { ApiError, api } from './api.ts';
 import { useFocusTab } from './components/FocusButton.tsx';
 import { isTouch } from './viewport.ts';
-import { boardMode, setBoardMode, toggleBoardAll, type BoardMode } from './boardPrefs.ts';
+import { boardMode, setBoardMode, cycleBoardMode, type BoardMode } from './boardPrefs.ts';
 import { setAllMode, updateHome, upsertCard, useAppState } from './store.ts';
 import { showToast } from './toast.ts';
 import { t } from './i18n.ts';
@@ -105,7 +105,7 @@ export function useBoardFilters(now: number, extra?: (c: Card) => boolean) {
     setParams(next, { replace: true });
   }, [params, setParams]);
 
-  return { loaded, params, update, all, mode, setMode, toggleAll: () => update(toggleBoardAll), emptyText, query, setQuery, terms, visible, shown, openCount, launching, setLaunching };
+  return { loaded, params, update, all, mode, setMode, cycleMode: () => update(cycleBoardMode), emptyText, query, setQuery, terms, visible, shown, openCount, launching, setLaunching };
 }
 
 export type BoardFilters = ReturnType<typeof useBoardFilters>;

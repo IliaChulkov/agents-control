@@ -3,12 +3,15 @@ import { useEffect, useRef } from 'react';
 import { useModalLock, useHotkeys } from '../hotkeys.ts';
 import { scopeOf, visibleShortcuts } from '../shortcuts.ts';
 import { useAppState } from '../store.ts';
+import { isTouch } from '../viewport.ts';
+import { useEditors } from './OpenDirButtons.tsx';
 
 export function ShortcutsHelp({ pathname, onClose }: { pathname: string; onClose: () => void }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const { home } = useAppState();
   const scope = scopeOf(pathname, home?.start ?? true);
-  const all = visibleShortcuts({ youtrack: home?.youtrack === true, kb: !!home?.kbPrompt });
+  const editors = useEditors();
+  const all = visibleShortcuts({ youtrack: home?.youtrack === true, kb: !!home?.kbPrompt, winc: !!editors?.winc && !isTouch() });
   const groups = [...all.filter((g) => g.scope === scope), ...all.filter((g) => g.scope === 'global'), ...all.filter((g) => g.scope !== scope && g.scope !== 'global')];
   useModalLock(true);
   useHotkeys([

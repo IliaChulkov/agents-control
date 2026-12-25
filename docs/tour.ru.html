@@ -680,12 +680,12 @@ pre.cfg { font: 12.5px/1.5 var(--mono); background: var(--code); color: var(--fg
     <span class="kicker">Шаг 11 · Бэклог</span>
     <h2>Не теряй то, что агент заметил по ходу</h2>
     <p>Агент нашел баг рядом со своей задачей. Он не бросает работу и не чинит чужое. Он кладет задачу в «Бэклог» с готовым описанием.</p>
-    <p>Ничего не запускается само. Когда есть время, нажми «Запустить»: откроется форма новой сессии, папка и задача уже заполнены.</p>
+    <p>Нажми на задачу, чтобы изменить её, сохранить на потом или запустить.</p>
     <p>Свою задачу на потом добавь кнопкой «+ Задача».</p>
     <p class="gain"><b>Что это дает</b>Побочные находки не раздувают текущую задачу и не пропадают. Бэклог становится списком следующих задач для агентов.</p>
   </div>
   <div class="show">
-    <figure class="screen" role="img" aria-label="Бэклог: в группе web-shop две отложенные задачи с кнопками Запустить, Править, Удалить. Ниже раздел Запущено за неделю">
+    <figure class="screen" role="img" aria-label="Бэклог: в группе web-shop две отложенные задачи с кнопками Запустить и Удалить. Ниже раздел Запущено за неделю">
       <div class="bar"><span class="logo">agents</span><span class="tab">Проекты</span><span class="tab">Входящие</span><span class="tab on">Бэклог<span class="badge n">2</span></span></div>
       <div class="pane">
         <div class="row"><span class="page-t">Бэклог</span><span class="btn">+ Задача</span></div>
@@ -697,7 +697,7 @@ pre.cfg { font: 12.5px/1.5 var(--mono); background: var(--code); color: var(--fg
             <div class="bl-prompt">При пустом фильтре <code>total = 0</code>, и Pagination получает <code>pages = 0</code>. Компонент падает. Воспроизведи на пустом периоде, добавь тест и поправь.</div>
           </div>
           <span class="kc-time">12 мин</span>
-          <span class="row"><span class="btn pri">Запустить</span><span class="btn">Править</span><span class="btn">Удалить</span></span>
+          <span class="row"><span class="btn pri">Запустить</span><span class="btn">Удалить</span></span>
         </div>
         <div class="vrow">
           <div class="vrow-main">
@@ -705,7 +705,7 @@ pre.cfg { font: 12.5px/1.5 var(--mono); background: var(--code); color: var(--fg
             <div class="vrow-sub"><span>~/projects/web-shop</span><span>из <span class="lk">WEB-209 Экспорт заказов в CSV</span></span><span class="lk">задача</span></div>
           </div>
           <span class="kc-time">1 ч</span>
-          <span class="row"><span class="btn pri">Запустить</span><span class="btn">Править</span><span class="btn">Удалить</span></span>
+          <span class="row"><span class="btn pri">Запустить</span><span class="btn">Удалить</span></span>
         </div>
         <div class="col-h">Запущено за неделю</div>
         <div class="vrow done">
@@ -717,7 +717,7 @@ pre.cfg { font: 12.5px/1.5 var(--mono); background: var(--code); color: var(--fg
         </div>
       </div>
     </figure>
-    <ul class="legend"><li>агент добавляет задачу командой <code>agc backlog add</code></li><li><kbd>Enter</kbd> запускает</li><li><kbd>e</kbd> правит</li></ul>
+    <ul class="legend"><li>агент добавляет задачу командой <code>agc backlog add</code></li><li><kbd>Enter</kbd> или <kbd>e</kbd> открывает задачу</li></ul>
   </div>
 </section>
 

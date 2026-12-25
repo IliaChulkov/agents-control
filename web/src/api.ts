@@ -1,4 +1,4 @@
-import type { ChildAsk, BacklogItem, Card, CardDetail, CardTerminal, CardDiff, ChatPage, DiffCommits, DiffScope, Journal, LaunchTemplate, LaunchTemplateRequest, PrereviewStatus, ReviewQuestionRequest, ReviewRequest, ReviewSent, ReviewState, ReviewThread, DialogChoice, LaunchOptions, LaunchPickResult, LaunchRequest, LaunchResult, QuestionAnswerRequest, RemoteControlResult, SubtaskBrief, SubtaskRequest, SubtaskResult, SentMessage, StopResult, UploadResult, CloseResult, FocusResult, HomeBoard, HomeColumn, OpenResult, OpenFileResult, SlashCommand, Vote, VoteAnswer, VoteSummary, YtBoard, YtIssue } from '../../shared/types.ts';
+import type { ChildAsk, BacklogItem, Card, CardDetail, CardTerminal, CardDiff, ChatPage, DiffCommits, DiffScope, Journal, LaunchTemplate, LaunchTemplateRequest, PrereviewStatus, ReviewQuestionRequest, ReviewRequest, ReviewSent, ReviewState, ReviewThread, DialogChoice, LaunchOptions, LaunchPickResult, LaunchRequest, LaunchResult, QuestionAnswerRequest, RemoteControlResult, SubtaskBrief, SubtaskRequest, SubtaskResult, SentMessage, StopResult, UploadResult, CloseResult, FocusResult, HomeBoard, HomeColumn, OpenDirTarget, OpenResult, OpenFileResult, SlashCommand, Vote, VoteAnswer, VoteSummary, YtBoard, YtIssue } from '../../shared/types.ts';
 
 export type CardActionKind = 'review' | 'test';
 export type CardActionAgents = 'claude' | 'codex' | 'both';
@@ -93,7 +93,7 @@ export const api = {
   terminalInterrupt: (id: string) => post<void>(`/cards/${enc(id)}/terminal/interrupt`),
   terminalFocus: (id: string) => post<void>(`/cards/${enc(id)}/terminal/focus`),
   focusTab: (id: string) => post<FocusResult>(`/cards/${enc(id)}/focus`),
-  openDir: (id: string, app: 'finder' | 'code') => post<OpenResult>(`/cards/${enc(id)}/open`, { app }),
+  openDir: (id: string, app: OpenDirTarget) => post<OpenResult>(`/cards/${enc(id)}/open`, { app }),
   closeTab: (id: string) => post<CloseResult>(`/cards/${enc(id)}/close`),
   remoteControl: (id: string) => post<RemoteControlResult>(`/cards/${enc(id)}/remote-control`),
   compact: (id: string) => post<SentMessage>(`/cards/${enc(id)}/compact`),
@@ -101,7 +101,7 @@ export const api = {
   brief: (id: string, fresh = false) => post<SubtaskBrief>(`/cards/${enc(id)}/brief`, fresh ? { fresh: true } : undefined),
   subtask: (id: string, body: SubtaskRequest) => post<SubtaskResult>(`/cards/${enc(id)}/subtasks`, body),
   launchOptions: () => req<LaunchOptions>('/launch/options'),
-  health: () => req<{ editor?: string | null; voice?: boolean; magicTitle?: boolean }>('/health'),
+  health: () => req<{ editor?: string | null; winc?: boolean; voice?: boolean; magicTitle?: boolean }>('/health'),
   push: () => req<PushState>('/push'),
   awake: () => req<AwakeState>('/awake'),
   setAwake: (on: boolean, minutes: number | null = null) => req<AwakeState>('/awake', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on, minutes }) }),

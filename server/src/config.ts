@@ -331,8 +331,14 @@ export const EDITOR_APPS = [
   'Sublime Text',
 ];
 
+const APP_DIRS = ['/Applications', join(homedir(), 'Applications')];
+
+export function hasWinc(dirs: string[] = APP_DIRS, exists: (path: string) => boolean = existsSync): boolean {
+  return dirs.some((dir) => exists(join(dir, 'winc.app')) || exists(join(dir, 'Winc.app')));
+}
+
 /** The first installed app of EDITOR_APPS in /Applications or ~/Applications, null when there is none. */
-export function findEditor(dirs: string[] = ['/Applications', join(homedir(), 'Applications')], exists: (path: string) => boolean = existsSync): string | null {
+export function findEditor(dirs: string[] = APP_DIRS, exists: (path: string) => boolean = existsSync): string | null {
   for (const app of EDITOR_APPS) {
     if (dirs.some((dir) => exists(join(dir, `${app}.app`)))) return app;
   }

@@ -26,7 +26,6 @@
   }
 
   .md-copy,
-  .md-copy.chat-copy,
   .dh-title-edit {
     opacity: 0.8;
   }
@@ -683,7 +682,6 @@
     box-shadow: 0 0 0 1px var(--line), 0 2px 8px #0001;
   }
 
-  .speech-button,
   .speech-player button {
     min-width: var(--tap);
     height: var(--tap);
@@ -710,10 +708,22 @@
     max-width: 92%;
   }
 
-  .md-copy.chat-copy {
-    width: 30px;
-    height: 30px;
-    bottom: -14px;
+  .message-actions {
+    gap: 6px;
+    bottom: -12px;
+  }
+
+  .message-actions > button {
+    position: relative;
+    inset: auto;
+    width: 24px;
+    height: 24px;
+  }
+
+  .message-actions > button::after {
+    content: '';
+    position: absolute;
+    inset: -3px;
   }
 
   .chat-user > .chat-copy {

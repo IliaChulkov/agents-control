@@ -9,7 +9,8 @@ import { useNow, useScreenPoll } from '../hooks.ts';
 import { Md } from './Md.tsx';
 import { QuestionForm } from './QuestionForm.tsx';
 import { DialogForm } from './DialogForm.tsx';
-import { SpeechButton, SpeechProvider } from './Speech.tsx';
+import { SpeechProvider } from './Speech.tsx';
+import { AgentMessage } from './AgentMessage.tsx';
 import { Chat } from './Chat.tsx';
 import { ChatResizer } from './ChatResizer.tsx';
 import { Icon } from './Icon.tsx';
@@ -150,8 +151,9 @@ export function SessionSide({
                   {last.at ? t('Предыдущее сообщение агента, {ago}', { ago: ago(last.at, now) }) : t('Предыдущее сообщение агента')}
                 </summary>
                 <div className="dside-msg">
-                  {last.kind !== 'permission' && <SpeechButton text={last.text} />}
-                  <Md text={last.text} onQuote={onQuote} />
+                  <AgentMessage text={last.kind === 'permission' ? undefined : last.text}>
+                    <Md text={last.text} onQuote={onQuote} />
+                  </AgentMessage>
                 </div>
               </details>
             )}
@@ -181,8 +183,11 @@ export function SessionSide({
             )}
           </div>
           <div className="dside-msg" ref={msgRef} data-testid="card-last-message">
-            {last && last.kind !== 'permission' && <SpeechButton text={last.text} />}
-            {last ? <Md text={last.text} onQuote={onQuote} /> : <div className="empty">{t('Агент пока ничего не написал')}</div>}
+            {last ? (
+              <AgentMessage text={last.kind === 'permission' ? undefined : last.text}>
+                <Md text={last.text} onQuote={onQuote} />
+              </AgentMessage>
+            ) : <div className="empty">{t('Агент пока ничего не написал')}</div>}
           </div>
         </section>
         )}

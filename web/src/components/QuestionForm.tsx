@@ -4,7 +4,7 @@ import type { AgentQuestion, QuestionAnswer, SentMessage } from '../../../shared
 import { ApiError, api } from '../api.ts';
 import { showToast } from '../toast.ts';
 import { spokenQuestion } from '../speech.ts';
-import { SpeechButton } from './Speech.tsx';
+import { AgentMessage } from './AgentMessage.tsx';
 import { Md } from './Md.tsx';
 
 type Draft = { picks: number[]; text: string };
@@ -97,12 +97,11 @@ export function QuestionForm({
     >
       {questions.map((q, i) => (
         <div key={i} className="aq-item" data-testid={`card-question-${i}`}>
-          <div className="aq-q">
-            <SpeechButton text={spokenQuestion(q)} />
+          <AgentMessage className="aq-q" text={spokenQuestion(q)}>
             {q.header && <span className="vtag">{q.header}</span>}
             <Md text={q.question} />
             {q.multiSelect && <span className="sub">{t('можно несколько')}</span>}
-          </div>
+          </AgentMessage>
           <div className="vchoices aq-options">
             {q.options.map((o, p) => {
               const picked = drafts[i]?.picks.includes(p) ?? false;

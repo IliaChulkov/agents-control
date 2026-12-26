@@ -9,7 +9,8 @@ import { AgentIcon } from '../components/AgentIcon.tsx';
 import { MessageForm } from '../components/MessageForm.tsx';
 import { useShowAgentIcons } from '../viewPrefs.ts';
 import { DialogForm } from '../components/DialogForm.tsx';
-import { SpeechButton, SpeechProvider } from '../components/Speech.tsx';
+import { SpeechProvider } from '../components/Speech.tsx';
+import { AgentMessage } from '../components/AgentMessage.tsx';
 import { Md } from '../components/Md.tsx';
 import { QuestionForm, focusQuestion } from '../components/QuestionForm.tsx';
 import { ATTENTION_LABEL, ago, clock, plural, relTime, repoOf } from '../format.ts';
@@ -244,10 +245,9 @@ export function InboxView() {
               ) : last?.kind === 'question' && last.questions?.length && cur.canMessage ? (
                 <QuestionForm cardId={cur.id} at={last.at} questions={last.questions} onSent={() => undefined} />
               ) : last ? (
-                <div className="inbox-msg" data-testid="inbox-message">
-                  {last.kind !== 'permission' && <SpeechButton text={last.text} />}
+                <AgentMessage className="inbox-msg" data-testid="inbox-message" text={last.kind === 'permission' ? undefined : last.text}>
                   <Md text={last.text} onQuote={cur.canMessage ? (line) => quote.current?.(line) : undefined} />
-                </div>
+                </AgentMessage>
               ) : (
                 <div className="empty">{error ?? (fresh ? t('Агент ничего не написал, открой его вкладку') : t('Загрузка'))}</div>
               )}

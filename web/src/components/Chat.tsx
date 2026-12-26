@@ -12,7 +12,7 @@ import { SentImages } from './ImageAttach.tsx';
 import { showToast } from '../toast.ts';
 import { CopyButton, Md, OpenPathContext } from './Md.tsx';
 import { QuestionForm } from './QuestionForm.tsx';
-import { SpeechButton } from './Speech.tsx';
+import { AgentMessage } from './AgentMessage.tsx';
 import { DialogForm } from './DialogForm.tsx';
 
 const PAGE = 60;
@@ -100,8 +100,7 @@ function QuestionView({ item }: { item: Extract<ChatItem, { kind: 'question' }> 
   return (
     <div className="chat-asst chat-question">
       {item.questions.map((q, n) => (
-        <div key={n} className="chat-q">
-          <SpeechButton text={spokenQuestion(q)} />
+        <AgentMessage key={n} className="chat-q" text={spokenQuestion(q)}>
           {q.header && <span className="vtag">{q.header}</span>}
           <Md text={q.question} />
           <div className="chat-q-opts">
@@ -111,7 +110,7 @@ function QuestionView({ item }: { item: Extract<ChatItem, { kind: 'question' }> 
               </span>
             ))}
           </div>
-        </div>
+        </AgentMessage>
       ))}
     </div>
   );
@@ -302,7 +301,6 @@ export function Chat({
           toolsOnly = false;
           content.push(
             <div key={step.i} className="chat-asst" title={clock(step.ts)}>
-              <SpeechButton text={step.text} />
               <Md text={step.text} />
             </div>,
           );
@@ -324,19 +322,18 @@ export function Chat({
     if (item.kind === 'user') rows.push(<UserBubble key={key} cardId={card.id} item={item} />);
     else if (item.kind === 'assistant')
       rows.push(
-        <div key={key} className="chat-asst is-final" title={clock(item.ts)}>
-          <SpeechButton text={item.text} />
+        <AgentMessage key={key} className="chat-asst is-final" text={item.text} title={clock(item.ts)}>
           <Md text={item.text} onQuote={onQuote} />
-          <CopyButton text={item.text} className="chat-copy" />
-        </div>,
+        </AgentMessage>,
       );
     else if (item.kind === 'note') rows.push(<div key={key} className="chat-note" title={clock(item.ts)}>{item.text}</div>);
     else if (item.kind === 'plan')
       rows.push(
         <details key={key} className="chat-asst chat-plan" open={item === tail}>
           <summary>{t('План')}</summary>
-          <SpeechButton text={item.text} />
-          <Md text={item.text} />
+          <AgentMessage text={item.text}>
+            <Md text={item.text} />
+          </AgentMessage>
         </details>,
       );
     else if (item.kind === 'question' && !(askInline && item === tail)) rows.push(<QuestionView key={key} item={item} />);

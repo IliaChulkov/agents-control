@@ -45,6 +45,7 @@ function booleanPreference(key: string, enabledValue = 'show') {
 const emptyColumns = booleanPreference('agc:empty-cols');
 const agentIcons = booleanPreference('agc:agent-icons');
 const autoCollapse = booleanPreference('agc:auto-collapse-progress', 'on');
+const mobileCardHeader = booleanPreference('agc:mobile-card-header', 'collapsed');
 
 export function setHideEmptyColumns(next: boolean) {
   emptyColumns.set(!next);
@@ -58,3 +59,5 @@ export const setShowAgentIcons = agentIcons.set;
 export const useShowAgentIcons = agentIcons.useEnabled;
 export const setAutoCollapseProgress = autoCollapse.set;
 export const useAutoCollapseProgress = autoCollapse.useEnabled;
+export const setMobileCardHeaderCollapsed = mobileCardHeader.set;
+export const useMobileCardHeaderCollapsed = mobileCardHeader.useEnabled;

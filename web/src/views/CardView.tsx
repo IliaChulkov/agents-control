@@ -50,6 +50,7 @@ import { lang, t } from '../i18n.ts';
 import { showToast } from '../toast.ts';
 import { upsertCard, useAppState } from '../store.ts';
 import { isMobile } from '../viewport.ts';
+import { setMobileCardHeaderCollapsed, useMobileCardHeaderCollapsed } from '../viewPrefs.ts';
 import { VOTE_STATUS_LABEL } from './VotesList.tsx';
 import { TicketTitle, useTicketLinks } from '../components/TicketTitle.tsx';
 
@@ -431,6 +432,8 @@ export function CardView() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [panel, setPanel] = useState<CardActionKind | 'commit' | 'kb' | 'subtask' | 'question' | null>(null);
   const shownButtons = useCardButtons();
+  const headerCollapsed = useMobileCardHeaderCollapsed();
+  const headerToggleLabel = headerCollapsed ? t('Развернуть шапку карточки') : t('Свернуть шапку карточки');
   const off = (b: CardButton) => !shownButtons.has(b);
   const [poll, setPoll] = useState(0);
   const isChild = data?.parentId != null;
@@ -753,7 +756,7 @@ export function CardView() {
           {t('Подзадача карточки: {title}', { title: data.parentTitle ?? data.parentId })}
         </Link>
       )}
-      <div className="detail-head">
+      <div className={headerCollapsed ? 'detail-head is-collapsed' : 'detail-head'}>
         <header className={`dh dh-${card.activity}`}>
           {card.emoji && (
             <span className="dh-emoji" aria-hidden="true">
@@ -819,6 +822,17 @@ export function CardView() {
             )}
           </div>
           <div className="dh-actions">
+            <button
+              type="button"
+              className="btn btn-sm dh-toggle"
+              aria-expanded={!headerCollapsed}
+              aria-label={headerToggleLabel}
+              title={headerToggleLabel}
+              onClick={() => setMobileCardHeaderCollapsed(!headerCollapsed)}
+              data-testid="card-header-toggle"
+            >
+              <Icon name="chevron" />
+            </button>
             {canResume && (
               <button
                 type="button"

@@ -1,4 +1,5 @@
 .mnav,
+.dh-toggle,
 .message-toggle,
 .vote-dock {
   display: none;
@@ -640,6 +641,43 @@
     margin: -8px -8px -8px 0;
     align-items: center;
     justify-content: center;
+  }
+
+  .dh-toggle {
+    display: inline-grid;
+    place-items: center;
+    width: var(--tap);
+    padding: 0;
+  }
+
+  .dh-toggle .icon {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    transform: rotate(-90deg);
+  }
+
+  .dh-toggle[aria-expanded='false'] .icon {
+    transform: rotate(90deg);
+  }
+
+  .detail-head.is-collapsed .dh {
+    padding-block: 10px 8px;
+  }
+
+  .detail-head.is-collapsed .dh > :not(.dh-title, .dh-actions, .dh-panel),
+  .detail-head.is-collapsed .dh-title-edit,
+  .detail-head.is-collapsed .dh-title-pr,
+  .detail-head.is-collapsed .kids-line {
+    display: none;
+  }
+
+  .detail-head.is-collapsed .dh-title {
+    margin: 0;
+  }
+
+  .detail-head.is-collapsed .dh-actions {
+    margin-top: 8px;
   }
 
   .dh-actions {

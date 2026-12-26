@@ -122,6 +122,8 @@ const dict: Record<string, string> = {
   'автосаммари': 'auto-summary',
   'Подзадача карточки: {title}': 'Subtask of the card: {title}',
   'ждет тебя: {reason}': 'waiting for you: {reason}',
+  'Развернуть шапку карточки': 'Expand card header',
+  'Свернуть шапку карточки': 'Collapse card header',
   'Стадия {source}': 'Stage {source}',
   'стадия {source}': 'stage {source}',
   'скрыта': 'hidden',

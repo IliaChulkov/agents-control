@@ -37,6 +37,7 @@ export interface Config {
   remoteEntry: RemoteEntryConfig | null;
   push: PushConfig;
   voice: VoiceConfig;
+  openaiToken: string | null;
 }
 
 export const DEFAULT_PORT = 7788;
@@ -373,5 +374,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     remoteEntry: remoteEntryConfig(file, home, port),
     push: pushConfig(file, env),
     voice: voiceConfig(file),
+    openaiToken: text(object(file.openai).token),
   };
 }

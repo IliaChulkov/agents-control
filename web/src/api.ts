@@ -101,7 +101,13 @@ export const api = {
   brief: (id: string, fresh = false) => post<SubtaskBrief>(`/cards/${enc(id)}/brief`, fresh ? { fresh: true } : undefined),
   subtask: (id: string, body: SubtaskRequest) => post<SubtaskResult>(`/cards/${enc(id)}/subtasks`, body),
   launchOptions: () => req<LaunchOptions>('/launch/options'),
-  health: () => req<{ editor?: string | null; winc?: boolean; voice?: boolean; magicTitle?: boolean }>('/health'),
+  speech: async (text: string, signal: AbortSignal) => {
+    const res = await fetch('/api/speech', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }), signal });
+    if (!res.ok) throw new ApiError(res.status, (await res.json().catch(() => null))?.error ?? 'speech failed');
+    if (!res.headers.get('content-type')?.startsWith('audio/')) throw new ApiError(502, 'invalid audio');
+    return res.blob();
+  },
+  health: () => req<{ editor?: string | null; winc?: boolean; voice?: boolean; speech?: boolean; magicTitle?: boolean }>('/health'),
   push: () => req<PushState>('/push'),
   awake: () => req<AwakeState>('/awake'),
   setAwake: (on: boolean, minutes: number | null = null) => req<AwakeState>('/awake', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on, minutes }) }),

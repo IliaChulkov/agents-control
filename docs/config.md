@@ -2,7 +2,7 @@
 
 # Data and settings
 
-Contents: [Data folder](#data-folder) · [config.json](#configjson) · [launch](#launch) · [summarizer](#summarizer) · [editor](#editor) · [home](#home) · [kb](#kb) · [tickets](#tickets) · [youtrack](#youtrack) · [pipeline](#pipeline) · [rules](#rules) · [remote](#remote) · [push](#push) · [voice](#voice) · [Environment variables](#environment-variables)
+Contents: [Data folder](#data-folder) · [config.json](#configjson) · [launch](#launch) · [summarizer](#summarizer) · [editor](#editor) · [home](#home) · [kb](#kb) · [tickets](#tickets) · [youtrack](#youtrack) · [pipeline](#pipeline) · [rules](#rules) · [remote](#remote) · [push](#push) · [voice](#voice) · [openai](#openai) · [Environment variables](#environment-variables)
 
 ## Data folder
 
@@ -67,6 +67,7 @@ Top-level keys:
 | `remote` | object | off | Remote access, see [remote](#remote). |
 | `push` | object | off | Push notifications, see [push](#push). |
 | `voice` | object | see [voice](#voice) | Voice input. |
+| `openai` | object | off | [Read replies aloud](#openai) with the OpenAI API. |
 
 ### launch
 
@@ -266,6 +267,18 @@ Off without the block. The example and what a push sends: [Push notifications](p
 | `voice.prompt` | string | none | Words that help the recognition: names, terms. |
 
 What you need to install: [Voice input](phone.md#voice-input).
+
+### openai
+
+To enable the speaker button in cards and the inbox, add this field to `~/.agents-control/config.json` on the Mac, replace the placeholder with your OpenAI API key and run `~/.agents-control/bin/agc service restart`.
+
+```json
+"openai": { "token": "YOUR_OPENAI_API_KEY" }
+```
+
+Without a nonempty token the button is hidden. The phone uses the same authenticated connection as the board. The key stays on the Mac. Anyone with access to the board can use this paid API feature.
+
+Tapping the speaker sends the selected message (including choices for questions) to OpenAI in parts, skipping fenced code blocks and URLs. The player preloads the next part and discards old audio when the cache fills up. Replaying a long message may incur additional charges. The Mac uses [Realtime](https://developers.openai.com/api/docs/guides/realtime-conversations) with `gpt-realtime-2.1-mini` and the AI voice Marin. The wording can vary. Audio plays on the device that requested it. Install ffmpeg on the Mac to reduce mobile data usage with MP3. WAV works without it.
 
 ## Environment variables
 

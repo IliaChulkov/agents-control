@@ -7218,3 +7218,110 @@ a.btn {
   align-items: center;
   gap: 4px;
 }
+
+.speech-button,
+.speech-player button {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  height: 38px;
+  min-width: 38px;
+  padding: 0 4px;
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  color: var(--accent);
+  cursor: pointer;
+  font-weight: 600;
+  touch-action: manipulation;
+}
+
+.speech-button {
+  float: right;
+  position: relative;
+  z-index: 1;
+  margin: 0 0 4px 8px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.speech-button .icon,
+.speech-player .icon {
+  width: 18px;
+  height: 18px;
+}
+
+.speech-button:hover,
+.speech-button[aria-pressed='true'],
+.speech-player button:hover {
+  color: var(--accent-fg);
+  background: var(--accent);
+}
+
+.speech-player {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  border-radius: 12px;
+  padding: 3px 4px;
+  font-size: 12px;
+  color: var(--fg);
+  background: var(--accent-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.speech-player > [role='alert'] {
+  flex: 1;
+  min-width: 0;
+  padding-left: 8px;
+  white-space: normal;
+}
+
+.speech-player .speech-retry {
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.aq-q:has(.speech-button) {
+  position: relative;
+  min-height: 40px;
+  padding-right: 46px;
+  align-items: center;
+}
+
+.aq-q .speech-button {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+
+.speech-player > span {
+  white-space: nowrap;
+}
+
+.speech-player [role='status'] {
+  margin-left: 10px;
+  flex: 1;
+}
+
+.speech-progress {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: 11px;
+}
+
+.chat-asst.is-final:has(.speech-button),
+.chat-q:has(.speech-button) {
+  display: flow-root;
+}
+
+.speech-progress input {
+  width: 100%;
+  margin: 0;
+  height: 22px;
+  cursor: pointer;
+  accent-color: var(--accent);
+}

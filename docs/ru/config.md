@@ -2,7 +2,7 @@
 
 # Данные и настройки
 
-Содержание: [Папка данных](#папка-данных) · [config.json](#configjson) · [launch](#launch) · [summarizer](#summarizer) · [editor](#editor) · [home](#home) · [kb](#kb) · [tickets](#tickets) · [youtrack](#youtrack) · [pipeline](#pipeline) · [rules](#rules) · [remote](#remote) · [push](#push) · [voice](#voice) · [Переменные окружения](#переменные-окружения)
+Содержание: [Папка данных](#папка-данных) · [config.json](#configjson) · [launch](#launch) · [summarizer](#summarizer) · [editor](#editor) · [home](#home) · [kb](#kb) · [tickets](#tickets) · [youtrack](#youtrack) · [pipeline](#pipeline) · [rules](#rules) · [remote](#remote) · [push](#push) · [voice](#voice) · [openai](#openai) · [Переменные окружения](#переменные-окружения)
 
 ## Папка данных
 
@@ -67,6 +67,7 @@
 | `remote` | объект | выключено | Доступ снаружи, см. [remote](#remote). |
 | `push` | объект | выключено | Пуши, см. [push](#push). |
 | `voice` | объект | см. [voice](#voice) | Голосовой ввод. |
+| `openai` | объект | выкл. | [Озвучка ответов](#openai) через API OpenAI. |
 
 ### launch
 
@@ -266,6 +267,18 @@ YOUTRACK_URL=https://youtrack.example.com
 | `voice.prompt` | строка | нет | Слова, которые помогают распознаванию: имена, термины. |
 
 Что нужно поставить: [Голосовой ввод](phone.md#голосовой-ввод).
+
+### openai
+
+Чтобы включить озвучку в карточке и во входящих, добавь поле в `~/.agents-control/config.json` на Mac. Подставь свой ключ API OpenAI и выполни `~/.agents-control/bin/agc service restart`.
+
+```json
+"openai": { "token": "КЛЮЧ_API_OPENAI" }
+```
+
+Без ключа кнопка динамика скрыта. На телефоне достаточно войти на доску. Ключ остается на Mac. Запросы к API платные, запускать озвучку может любой пользователь с доступом к доске.
+
+Нажатие на динамик отправляет в OpenAI выбранное сообщение по частям. Для вопросов озвучиваются и варианты ответа. Плеер заранее загружает следующую часть и освобождает старые записи по мере заполнения кеша. Повторное прослушивание длинного сообщения может потребовать новых платных запросов. Блоки кода и URL пропускаются. Mac использует [Realtime API](https://developers.openai.com/api/docs/guides/realtime-conversations), модель `gpt-realtime-2.1-mini` и синтезированный голос Marin. Формулировки могут отличаться от оригинала. Звук воспроизводится на устройстве, с которого запустили озвучку. Для экономии мобильного трафика установи ffmpeg на Mac, тогда сервер будет передавать MP3. Без ffmpeg используется WAV.
 
 ## Переменные окружения
 

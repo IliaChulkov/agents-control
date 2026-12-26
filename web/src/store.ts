@@ -11,6 +11,7 @@ export interface AppState {
   backlog: BacklogItem[];
   all: boolean;
   connected: boolean | null;
+  speech: boolean;
   loaded: boolean;
   epoch: number;
   cardRev: Record<string, number>;
@@ -25,6 +26,7 @@ let state: AppState = {
   backlog: [],
   all: typeof window !== 'undefined' && boardMode(new URLSearchParams(window.location?.search)) === 'all',
   connected: null,
+  speech: false,
   loaded: false,
   epoch: 0,
   cardRev: {},
@@ -90,7 +92,22 @@ export async function updateHome(run: () => Promise<HomeBoard>) {
   if (rev === homeRev) setHome(home);
 }
 
+let healthSeq = 0;
+let healthRetry: number | undefined;
+
+async function refreshSpeech(delay = 2000) {
+  const seq = ++healthSeq;
+  window.clearTimeout(healthRetry);
+  try {
+    const health = await api.health();
+    if (seq === healthSeq) set({ speech: health.speech === true });
+  } catch {
+    if (seq === healthSeq) healthRetry = window.setTimeout(() => void refreshSpeech(Math.min(delay * 2, 30000)), delay);
+  }
+}
+
 async function refreshAll() {
+  void refreshSpeech();
   const rev = homeRev;
   const [cards, votes, home, backlog] = await Promise.allSettled([loadCards(), api.votes(), api.home(), api.backlog()]);
   const patch: Partial<AppState> = { loaded: true, epoch: state.epoch + 1 };

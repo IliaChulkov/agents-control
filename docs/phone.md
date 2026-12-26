@@ -102,6 +102,12 @@ The moon button in the header turns on `caffeinate -d -i` for 1, 3 or 8 hours, o
 
 With ntfy enabled, you get a reminder 10 minutes before the timer ends. Tap it to open the board and extend the timer. There is no reminder when you keep the Mac awake indefinitely.
 
+## Read messages aloud
+
+With [OpenAI speech](config.md#openai) configured on the Mac, tap the speaker in a card or in the inbox to listen on your phone. The key owner pays for generation. Retry a failed part directly in the player.
+
+For an older Caddy installation with `flush_interval -1`, add `reverse_proxy /api/speech 127.0.0.1:PORT` inside `handle @allowed` before the catch-all proxy. Use the same upstream port, validate and reload Caddy. This lets stopping playback cancel a pending generation request. New remote setups include this rule.
+
 ## Voice input
 
 The microphone button is next to the answer field in the inbox, in the card and in the new session form. On the desktop there is also `⌥M`. The browser records the sound, the Mac recognizes it locally through `whisper-cli` and puts the text into the field. The sound does not leave the Mac.

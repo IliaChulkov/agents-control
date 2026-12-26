@@ -43,7 +43,8 @@ import { Pipeline, type PipelineConfig } from './pipeline.js';
 import { PwaAssets, brandIndex, iconColor, iconSvg, manifest, type RemoteConfig } from './pwa.js';
 import { Push, type PushConfig } from './push.js';
 import { AWAKE_MAX_MINUTES, Awake, type AwakeSpawn } from './awake.js';
-import { Transcriber, VOICE_MAX_BYTES, VOICE_OFF, type VoiceConfig, type VoiceRunner } from './voice.js';
+import { Speech, type SpeechRunner } from './speech.js';
+import { findBin, Transcriber, VOICE_MAX_BYTES, VOICE_OFF, type VoiceConfig, type VoiceRunner } from './voice.js';
 import { bodyLimit } from 'hono/body-limit';
 import { PrCache, ghPrLookup, type PrLookup } from './pr.js';
 import { Prereview, type PrereviewRunner } from './prereview.js';
@@ -81,6 +82,8 @@ export interface ServicesOptions {
   childAskTimeoutMs?: number;
   voice?: VoiceConfig;
   voiceRunner?: VoiceRunner;
+  openaiToken?: string | null;
+  speechRunner?: SpeechRunner;
   tmpDir?: string;
   summarizer?: { enabled: boolean; runner: SummaryRunner | null; minIntervalMs?: number; periodicMs?: number; concurrency?: number; settleMs?: number; renameSession?: boolean };
   push?: PushConfig;
@@ -118,6 +121,7 @@ export interface Services {
   push: Push;
   awake: Awake;
   transcriber: Transcriber;
+  speech: Speech;
   backlog: Backlog;
   shots: Shots;
   terminals: Terminals;
@@ -203,10 +207,11 @@ export function createServices(opts: ServicesOptions): Services {
   if (opts.pipeline) home.checks = { ...opts.pipeline };
   cards.pipeline = pipeline;
   const journal = new JournalService(opts.db, opts.git, cards);
+  const speech = new Speech(opts.openaiToken?.trim() || null, opts.voice && opts.openaiToken ? findBin(opts.voice.ffmpeg, 'ffmpeg', opts.voice.binDirs) : null, opts.speechRunner);
   const transcriber = new Transcriber(opts.voice ?? VOICE_OFF, { tmpDir: opts.tmpDir, run: opts.voiceRunner, log: opts.log });
   const awake = new Awake({ bin: opts.awake?.bin ?? null, stateFile: opts.awake?.stateFile, spawn: opts.awake?.spawn, now: opts.awake?.now, onExpiring: (minutes) => void push.awakeExpiring(minutes), log: opts.log });
   const prereview = new Prereview(cards, { dir: opts.prereview?.dir ?? join(opts.tmpDir ?? tmpdir(), 'agc-prereview'), runner: opts.prereview?.runner ?? null, log: opts.log });
-  return { prereview, childAsks, shots, artifacts, terminals, backlog, transcriber, db: opts.db, bus, agterm: opts.agterm, projects, sessions, votes, tasks, feed, cards, dialogs, pipeline, journal, summarizer, naming, launcher, subtasks, uploads, kiloChat, youtrack, home, fileOpener: opts.fileOpener ?? appFileOpener, push, awake };
+  return { speech, prereview, childAsks, shots, artifacts, terminals, backlog, transcriber, db: opts.db, bus, agterm: opts.agterm, projects, sessions, votes, tasks, feed, cards, dialogs, pipeline, journal, summarizer, naming, launcher, subtasks, uploads, kiloChat, youtrack, home, fileOpener: opts.fileOpener ?? appFileOpener, push, awake };
 }
 
 export interface AppOptions {
@@ -337,7 +342,7 @@ export function createApp(services: Services, opts: AppOptions): Hono {
   app.get('/api/health', (c) => {
     // Through the remote entry the process id and the data folder of this Mac are nobody's business.
     const viaRemote = remoteUrl != null && c.req.header('host') === remoteUrl.host;
-    return c.json({ ok: true, version: opts.version, agterm: agterm.running, ...(viaRemote ? {} : { pid: process.pid, dataDir: opts.dataDir }), editor: editorLabel(cards.editor), winc: hasWinc(), voice: transcriber.available, magicTitle: services.summarizer.enabled });
+    return c.json({ ok: true, version: opts.version, agterm: agterm.running, ...(viaRemote ? {} : { pid: process.pid, dataDir: opts.dataDir }), editor: editorLabel(cards.editor), winc: hasWinc(), voice: transcriber.available, speech: services.speech.available, magicTitle: services.summarizer.enabled });
   });
 
   app.get('/api/lang', (c) => c.json({ lang: getLang() }));
@@ -639,6 +644,14 @@ export function createApp(services: Services, opts: AppOptions): Hono {
     if (!(await services.push.test())) throw new HttpError(502, 'ntfy did not accept the message');
     return c.json({ ok: true });
   });
+  app.post(
+    '/api/speech',
+    bodyLimit({ maxSize: 8192, onError: (c) => c.json({ error: 'speech text too long' }, 413) }),
+    async (c) => {
+      const { data, mime } = await services.speech.generate(asObject(await body(c)).text, c.req.raw.signal);
+      return c.body(new Uint8Array(data), 200, { 'Content-Type': mime, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
+    },
+  );
   app.post(
     '/api/transcribe',
     bodyLimit({ maxSize: VOICE_MAX_BYTES, onError: (c) => c.json({ error: `audio is larger than ${VOICE_MAX_BYTES / 1024 / 1024} MB` }, 413) }),

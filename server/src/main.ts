@@ -61,6 +61,7 @@ const services = createServices({
   publicUrl: config.remote.url,
   machine: config.remote.name,
   voice: config.voice,
+  openaiToken: config.openaiToken,
   tmpDir: config.tmpDir,
   styleRules: () => styleRules(config.home),
   prereview: { dir: join(config.home, 'prereview'), runner: scriptRunner(join(config.repoRoot, 'skills', 'ag-review', 'scripts', 'ag-review.sh'), { agtermctl: config.agtermctl }) },

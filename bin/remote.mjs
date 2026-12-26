@@ -224,6 +224,7 @@ function siteConfig({ domain, port, httpsPort, host }) {
 				header Content-Type image/svg+xml*
 			}
 		}
+		reverse_proxy /api/speech 127.0.0.1:${port}
 		reverse_proxy 127.0.0.1:${port} {
 			flush_interval -1
 			health_uri /icon.svg

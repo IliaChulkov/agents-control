@@ -37,6 +37,8 @@ export interface SetupOptions {
   pipelineDelayMs?: number;
   voice?: VoiceConfig;
   voiceRunner?: VoiceRunner;
+  openaiToken?: string;
+  speechRunner?: ServicesOptions['speechRunner'];
   tmpDir?: string;
   awake?: ServicesOptions['awake'];
   prereview?: ServicesOptions['prereview'];
@@ -73,6 +75,8 @@ export function setup(opts: SetupOptions = {}) {
     autocloseDelayMs: 0,
     voice: opts.voice,
     voiceRunner: opts.voiceRunner,
+    openaiToken: opts.openaiToken,
+    speechRunner: opts.speechRunner,
     awake: opts.awake,
     styleRules: () => opts.styleRules === true,
     tmpDir: opts.tmpDir,

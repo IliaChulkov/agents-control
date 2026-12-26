@@ -134,7 +134,8 @@ The setting changes the board, the output of `agc`, the text that the service se
 
 - The summarizer writes the title and the summary of every card. It runs your own `claude` CLI, so it uses the limit of your plan and sends the card text to the model.
 - Turn it off with `"summarizer": false` in `config.json`, or change the model: `"summarizer": { "claudeModel": "<model>" }` (the default is `haiku`). See [summarizer](docs/config.md#summarizer).
-- Nothing else leaves the Mac unless you turn on push notifications, remote access or the YouTrack board.
+- [Reading aloud](docs/config.md#openai) is off by default. Tapping the speaker sends the selected message text to OpenAI. The API key owner pays for requests by everyone with board access.
+- Push notifications, remote access and the YouTrack board use external services when enabled.
 
 ## Security
 

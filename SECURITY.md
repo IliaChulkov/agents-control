@@ -89,6 +89,7 @@ The service itself calls no outside server, with these exceptions that you turn 
 - Push notifications are off by default. When on, each push sends to your ntfy server the card title, the first 300 characters of the agent's question or summary, the project name, the machine name and the board address. On the public `ntfy.sh` anyone who knows the topic can read them.
 - The YouTrack board, when configured, calls your YouTrack server with your token.
 - Voice input is recognized on the Mac. The sound is not sent anywhere.
+- Reading aloud is off until you set `openai.token`. Even on localhost, tapping the speaker sends the selected message text to OpenAI in parts. The next part is requested during playback. The key stays on the Mac. Anyone with access to the board or local API can generate speech at the key owner's expense.
 
 The agents that you start talk to their own providers. That is outside this service.
 

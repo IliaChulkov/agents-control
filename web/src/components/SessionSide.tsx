@@ -9,6 +9,7 @@ import { useNow, useScreenPoll } from '../hooks.ts';
 import { Md } from './Md.tsx';
 import { QuestionForm } from './QuestionForm.tsx';
 import { DialogForm } from './DialogForm.tsx';
+import { SpeechButton, SpeechProvider } from './Speech.tsx';
 import { Chat } from './Chat.tsx';
 import { ChatResizer } from './ChatResizer.tsx';
 import { Icon } from './Icon.tsx';
@@ -108,97 +109,100 @@ export function SessionSide({
           )}
         </span>
       </div>
-      {card.chat ? (
-        <Chat key={card.chatThread ?? card.id} card={card} last={last} sent={sent} onSent={onSent} onQuote={onQuote} />
-      ) : card.dialog ? (
-        <section className="dside-last">
-          <DialogForm cardId={card.id} dialog={card.dialog} />
-        </section>
-      ) : card.id.startsWith('agterm:') && card.canMessage && !last ? (
-        <TabScreen cardId={card.id} />
-      ) : work ? (
-        <section className="dside-last" data-testid="card-working">
-          <div className="dside-head">
-            <span className="dside-title is-run">
-              <span className="adot adot-running" />
-              {work.queued ? (card.busy ? t('Агент доделывает прошлое, твое сообщение в очереди') : t('Отправлено, ждем агента')) : t('Агент работает')}
-            </span>
-            <span className="sub nowrap" title={clock(work.since)}>
-              {relTime(work.since, liveNow)}
-            </span>
-          </div>
-          <div className="dside-task" title={work.text}>
-            {work.text}
-          </div>
-          {!work.queued && card.agent === 'claude' && (
-            <div className="dside-step" data-testid="card-step">
-              {card.step ? (
-                <>
-                  <span className="dside-step-text">{card.step}</span>
-                  {card.stepAt && <span className="sub nowrap">{ago(card.stepAt, liveNow)}</span>}
-                </>
-              ) : (
-                <span className="sub">{t('думает')}</span>
+      <SpeechProvider key={card.id}>
+        {card.chat ? (
+          <Chat key={card.chatThread ?? card.id} card={card} last={last} sent={sent} onSent={onSent} onQuote={onQuote} />
+        ) : card.dialog ? (
+          <section className="dside-last">
+            <DialogForm cardId={card.id} dialog={card.dialog} />
+          </section>
+        ) : card.id.startsWith('agterm:') && card.canMessage && !last ? (
+          <TabScreen cardId={card.id} />
+        ) : work ? (
+          <section className="dside-last" data-testid="card-working">
+            <div className="dside-head">
+              <span className="dside-title is-run">
+                <span className="adot adot-running" />
+                {work.queued ? (card.busy ? t('Агент доделывает прошлое, твое сообщение в очереди') : t('Отправлено, ждем агента')) : t('Агент работает')}
+              </span>
+              <span className="sub nowrap" title={clock(work.since)}>
+                {relTime(work.since, liveNow)}
+              </span>
+            </div>
+            <div className="dside-task" title={work.text}>
+              {work.text}
+            </div>
+            {!work.queued && card.agent === 'claude' && (
+              <div className="dside-step" data-testid="card-step">
+                {card.step ? (
+                  <>
+                    <span className="dside-step-text">{card.step}</span>
+                    {card.stepAt && <span className="sub nowrap">{ago(card.stepAt, liveNow)}</span>}
+                  </>
+                ) : (
+                  <span className="sub">{t('думает')}</span>
+                )}
+              </div>
+            )}
+            {last && (
+              <details className="dside-prev">
+                <summary>
+                  {last.at ? t('Предыдущее сообщение агента, {ago}', { ago: ago(last.at, now) }) : t('Предыдущее сообщение агента')}
+                </summary>
+                <div className="dside-msg">
+                  {last.kind !== 'permission' && <SpeechButton text={last.text} />}
+                  <Md text={last.text} onQuote={onQuote} />
+                </div>
+              </details>
+            )}
+          </section>
+        ) : last?.kind === 'question' && last.questions?.length && card.canMessage ? (
+          <section className="dside-last">
+            <div className="dside-head">
+              <span className="dside-title is-attn">{KIND_LABEL.question}</span>
+              {last.at && (
+                <span className="sub" title={clock(last.at)}>
+                  {ago(last.at, now)}
+                </span>
               )}
             </div>
-          )}
-          {last && (
-            <details className="dside-prev">
-              <summary>
-                {last.at ? t('Предыдущее сообщение агента, {ago}', { ago: ago(last.at, now) }) : t('Предыдущее сообщение агента')}
-              </summary>
-              <div className="dside-msg">
-                <Md text={last.text} onQuote={onQuote} />
-              </div>
-            </details>
-          )}
-        </section>
-      ) : last?.kind === 'question' && last.questions?.length && card.canMessage ? (
+            <div className="dside-msg">
+              <QuestionForm cardId={card.id} at={last.at} questions={last.questions} onSent={onSent} />
+            </div>
+          </section>
+        ) : (
         <section className="dside-last">
           <div className="dside-head">
-            <span className="dside-title is-attn">{KIND_LABEL.question}</span>
-            {last.at && (
+            <span className={last && last.kind !== 'answer' ? 'dside-title is-attn' : 'dside-title'}>{last ? KIND_LABEL[last.kind] : t('Сообщения агента')}</span>
+            {last?.at && (
               <span className="sub" title={clock(last.at)}>
                 {ago(last.at, now)}
               </span>
             )}
           </div>
-          <div className="dside-msg">
-            <QuestionForm cardId={card.id} at={last.at} questions={last.questions} onSent={onSent} />
+          <div className="dside-msg" ref={msgRef} data-testid="card-last-message">
+            {last && last.kind !== 'permission' && <SpeechButton text={last.text} />}
+            {last ? <Md text={last.text} onQuote={onQuote} /> : <div className="empty">{t('Агент пока ничего не написал')}</div>}
           </div>
         </section>
-      ) : (
-      <section className="dside-last">
-        <div className="dside-head">
-          <span className={last && last.kind !== 'answer' ? 'dside-title is-attn' : 'dside-title'}>{last ? KIND_LABEL[last.kind] : t('Сообщения агента')}</span>
-          {last?.at && (
-            <span className="sub" title={clock(last.at)}>
-              {ago(last.at, now)}
-            </span>
-          )}
-        </div>
-        <div className="dside-msg" ref={msgRef} data-testid="card-last-message">
-          {last ? <Md text={last.text} onQuote={onQuote} /> : <div className="empty">{t('Агент пока ничего не написал')}</div>}
-        </div>
-      </section>
-      )}
+        )}
 
-      {!card.chat && sent.length > 0 && (
-        <section className="dside-sent" data-testid="card-sent">
-          <div className="dside-title">{t('Ты писал')}</div>
-          {sent
-            .slice(0, 3)
-            .reverse()
-            .map((m) => (
-              <div key={m.id} className={m.delivered ? 'sent-row' : 'sent-row is-err'} title={m.error ?? clock(m.createdAt)}>
-                <span className="sent-text">{m.text}</span>
-                <SentImages ids={m.images ?? []} />
-                <span className="sub nowrap">{m.delivered ? ago(m.createdAt, now) : t('не дошло')}</span>
-              </div>
-            ))}
-        </section>
-      )}
-
+        {!card.chat && sent.length > 0 && (
+          <section className="dside-sent" data-testid="card-sent">
+            <div className="dside-title">{t('Ты писал')}</div>
+            {sent
+              .slice(0, 3)
+              .reverse()
+              .map((m) => (
+                <div key={m.id} className={m.delivered ? 'sent-row' : 'sent-row is-err'} title={m.error ?? clock(m.createdAt)}>
+                  <span className="sent-text">{m.text}</span>
+                  <SentImages ids={m.images ?? []} />
+                  <span className="sub nowrap">{m.delivered ? ago(m.createdAt, now) : t('не дошло')}</span>
+                </div>
+              ))}
+          </section>
+        )}
+      </SpeechProvider>
       <MessageForm ref={quote} key={card.id} card={card} scope="card" onSent={onSent} />
     </aside>
   );

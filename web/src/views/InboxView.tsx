@@ -9,6 +9,7 @@ import { AgentIcon } from '../components/AgentIcon.tsx';
 import { MessageForm } from '../components/MessageForm.tsx';
 import { useShowAgentIcons } from '../viewPrefs.ts';
 import { DialogForm } from '../components/DialogForm.tsx';
+import { SpeechButton, SpeechProvider } from '../components/Speech.tsx';
 import { Md } from '../components/Md.tsx';
 import { QuestionForm, focusQuestion } from '../components/QuestionForm.tsx';
 import { ATTENTION_LABEL, ago, clock, plural, relTime, repoOf } from '../format.ts';
@@ -219,37 +220,39 @@ export function InboxView() {
             </h1>
           </header>
 
-          <div className="inbox-body" data-testid="inbox-body">
-            {cur.dialog ? (
-              <DialogForm cardId={cur.id} dialog={cur.dialog} />
-            ) : cur.childAsk && reason === 'question' ? (
-              <ChildAskForm key={cur.childAsk.id} ask={cur.childAsk} />
-            ) : reason === 'vote' ? (
-              <div className="inbox-votes">
-                {openVotes.map((v) => (
-                  <Link key={v.id} to={`/votes/${encodeURIComponent(v.id)}`} className="vrow vrow-open" data-testid={`inbox-vote-${v.id}`}>
-                    <span className="vrow-main">
-                      <span className="vrow-title">{v.title}</span>
-                      <span className="vrow-sub">
-                        <span>{t('{n} пунктов', { n: v.items })}</span>
+          <SpeechProvider>
+            <div className="inbox-body" data-testid="inbox-body">
+              {cur.dialog ? (
+                <DialogForm cardId={cur.id} dialog={cur.dialog} />
+              ) : cur.childAsk && reason === 'question' ? (
+                <ChildAskForm key={cur.childAsk.id} ask={cur.childAsk} />
+              ) : reason === 'vote' ? (
+                <div className="inbox-votes">
+                  {openVotes.map((v) => (
+                    <Link key={v.id} to={`/votes/${encodeURIComponent(v.id)}`} className="vrow vrow-open" data-testid={`inbox-vote-${v.id}`}>
+                      <span className="vrow-main">
+                        <span className="vrow-title">{v.title}</span>
+                        <span className="vrow-sub">
+                          <span>{t('{n} пунктов', { n: v.items })}</span>
+                        </span>
                       </span>
-                    </span>
-                    <span className="btn btn-primary btn-sm">{t('Голосовать')}</span>
-                  </Link>
-                ))}
-                {fresh && openVotes.length === 0 && <div className="empty">{t('Голосование у служебного агента, открой карточку')}</div>}
-              </div>
-            ) : last?.kind === 'question' && last.questions?.length && cur.canMessage ? (
-              <QuestionForm cardId={cur.id} at={last.at} questions={last.questions} onSent={() => undefined} />
-            ) : last ? (
-              <div className="inbox-msg" data-testid="inbox-message">
-                <Md text={last.text} onQuote={cur.canMessage ? (line) => quote.current?.(line) : undefined} />
-              </div>
-            ) : (
-              <div className="empty">{error ?? (fresh ? t('Агент ничего не написал, открой его вкладку') : t('Загрузка'))}</div>
-            )}
-          </div>
-
+                      <span className="btn btn-primary btn-sm">{t('Голосовать')}</span>
+                    </Link>
+                  ))}
+                  {fresh && openVotes.length === 0 && <div className="empty">{t('Голосование у служебного агента, открой карточку')}</div>}
+                </div>
+              ) : last?.kind === 'question' && last.questions?.length && cur.canMessage ? (
+                <QuestionForm cardId={cur.id} at={last.at} questions={last.questions} onSent={() => undefined} />
+              ) : last ? (
+                <div className="inbox-msg" data-testid="inbox-message">
+                  {last.kind !== 'permission' && <SpeechButton text={last.text} />}
+                  <Md text={last.text} onQuote={cur.canMessage ? (line) => quote.current?.(line) : undefined} />
+                </div>
+              ) : (
+                <div className="empty">{error ?? (fresh ? t('Агент ничего не написал, открой его вкладку') : t('Загрузка'))}</div>
+              )}
+            </div>
+          </SpeechProvider>
           {cur.canMessage ? <MessageForm ref={quote} key={cur.id} card={cur} scope="inbox" /> : <div className="empty dside-off">{t('Сессия не открыта во вкладке agterm, написать в нее отсюда нельзя')}</div>}
 
           <footer className="inbox-foot">

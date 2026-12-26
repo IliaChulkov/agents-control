@@ -12,7 +12,7 @@ describe('app', () => {
   it('health', async () => {
     const t = setup();
     const res = await t.json('GET', '/api/health');
-    expect(res.body).toEqual({ ok: true, version: 'test', agterm: true, pid: process.pid, dataDir: '/tmp/agc-test', editor: null, winc: hasWinc(), voice: false, magicTitle: false });
+    expect(res.body).toEqual({ ok: true, version: 'test', agterm: true, pid: process.pid, dataDir: '/tmp/agc-test', editor: null, winc: hasWinc(), voice: false, speech: false, magicTitle: false });
     t.agterm.running = false;
     expect((await t.json('GET', '/api/health')).body.agterm).toBe(false);
     expect((await setup({ editor: 'Cursor' }).json('GET', '/api/health')).body.editor).toBe('Cursor');

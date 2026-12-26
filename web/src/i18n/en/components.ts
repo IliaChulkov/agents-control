@@ -1,6 +1,21 @@
 /** Russian interface text -> English. */
 const dict: Record<string, string> = {
   // Header, navigation
+  'Озвучить ответ через OpenAI': 'Read this reply aloud with OpenAI',
+  'Остановить озвучку': 'Stop reading aloud',
+  'Закрыть плеер': 'Close player',
+  'Озвучка ИИ': 'AI voice',
+  'Готовлю озвучку…': 'Generating audio…',
+  'Пауза': 'Pause',
+  'Воспроизвести': 'Play',
+  'Перемотка': 'Seek',
+  'Скорость воспроизведения': 'Playback speed',
+  'Проверь ключ OpenAI и доступ к Realtime API на Mac': 'Check your OpenAI key and Realtime API access on the Mac',
+  'Озвучка отключена на Mac': 'Speech is disabled on the Mac',
+  'Достигнут лимит OpenAI. Попробуй позже': 'OpenAI limit reached. Try again later',
+  'Не удалось озвучить ответ. Попробуй ещё раз': 'Could not generate audio. Try again',
+  'Не удалось воспроизвести аудио': 'Could not play audio',
+  'В ответе нет текста для озвучки': 'No text to read aloud in this reply',
   'Общие': 'General',
   'Язык': 'Language',
   'Русский': 'Russian',

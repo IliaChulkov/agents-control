@@ -1,8 +1,11 @@
 import type { ReactNode } from 'react';
 
-export type IconName = 'check' | 'checks' | 'review' | 'test' | 'subtask' | 'question' | 'compact' | 'hide' | 'show' | 'stop' | 'close' | 'chat' | 'folder' | 'code' | 'copy' | 'quote' | 'commit' | 'resume' | 'chevron' | 'edit' | 'magic' | 'note' | 'books' | 'pin' | 'trash' | 'wide' | 'unwide' | 'inbox' | 'projects' | 'board' | 'vote' | 'journal' | 'mic' | 'bell' | 'bell-off' | 'image' | 'coffee' | 'moon' | 'tune' | 'settings' | 'terminal' | 'doc';
+export type IconName = 'check' | 'checks' | 'review' | 'test' | 'subtask' | 'question' | 'compact' | 'hide' | 'show' | 'stop' | 'close' | 'chat' | 'folder' | 'code' | 'copy' | 'quote' | 'commit' | 'resume' | 'chevron' | 'edit' | 'magic' | 'note' | 'books' | 'pin' | 'trash' | 'wide' | 'unwide' | 'inbox' | 'projects' | 'board' | 'vote' | 'journal' | 'mic' | 'bell' | 'bell-off' | 'image' | 'coffee' | 'moon' | 'tune' | 'settings' | 'terminal' | 'doc' | 'speaker' | 'play' | 'pause';
 
 const PATHS: Record<IconName, ReactNode> = {
+  speaker: <path d="M2 6h2.6L8 3v10l-3.4-3H2zM10.5 5.6a3.4 3.4 0 0 1 0 4.8M12.5 3.4a6.5 6.5 0 0 1 0 9.2" />,
+  play: <path d="M4.5 2.5v11L13 8z" fill="currentColor" />,
+  pause: <path d="M5.5 3.5v9m5-9v9" strokeWidth="3" />,
   inbox: (
     <>
       <path d="M1.5 9.5l2-6.5h9l2 6.5v4h-13z" />

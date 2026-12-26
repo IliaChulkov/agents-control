@@ -90,7 +90,7 @@ export function findModel(dirs: string[]): string | null {
   return null;
 }
 
-function findBin(explicit: string | null, name: string, dirs: string[]): string | null {
+export function findBin(explicit: string | null, name: string, dirs: string[]): string | null {
   if (explicit) return isAbsolute(explicit) && isFile(explicit) ? explicit : null;
   for (const dir of dirs) {
     const p = join(dir, name);

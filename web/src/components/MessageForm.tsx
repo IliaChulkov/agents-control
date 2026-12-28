@@ -5,7 +5,7 @@ import { t } from '../i18n.ts';
 import { appendQuote } from '../chatTurns.ts';
 import { inputHistory, rememberSent } from '../inputHistory.ts';
 import { showToast } from '../toast.ts';
-import { MOBILE } from '../viewport.ts';
+import { isMobile, MOBILE } from '../viewport.ts';
 import { ChatInput } from './ChatInput.tsx';
 import { HintBubble, useSuggestionHint } from './HintBubble.tsx';
 import { Icon } from './Icon.tsx';
@@ -47,6 +47,7 @@ export function MessageForm({ card, scope, onSent, ref }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState(false);
+  const [mobile, setMobile] = useState(isMobile);
   const inputId = useId();
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const att = useImageAttach();
@@ -54,12 +55,14 @@ export function MessageForm({ card, scope, onSent, ref }: {
   const { hint, markUsed, suggestionFor } = useSuggestionHint(card, inputTestId, (h) => void send(h));
 
   useEffect(() => {
-    if (!collapsed) return;
     const media = window.matchMedia(MOBILE);
-    const expand = () => setCollapsed(false);
-    media.addEventListener('change', expand);
-    return () => media.removeEventListener('change', expand);
-  }, [collapsed]);
+    const sync = () => {
+      setMobile(media.matches);
+      if (!media.matches) setCollapsed(false);
+    };
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
+  }, []);
 
   const change = (v: string) => {
     setText(v);
@@ -86,7 +89,10 @@ export function MessageForm({ card, scope, onSent, ref }: {
 
   const voice = useVoiceInput({ inputRef, onChange: change, onError: setError, hotkey: card.canMessage && !collapsed });
 
+  const allowHint = !mobile || (!text && !att.items.length && voice.state === 'idle');
+
   const send = async (picked?: string) => {
+    if (picked && !allowHint) return;
     const value = picked ?? text.trim();
     if (collapsed || (!value && !att.ids.length) || busy) return;
     if (!picked && att.pending) {
@@ -102,6 +108,7 @@ export function MessageForm({ card, scope, onSent, ref }: {
         inputRef.current?.blur();
         if (picked) markUsed(picked);
         else {
+          if (mobile && hint) markUsed(hint);
           change('');
           att.clear();
         }
@@ -145,7 +152,7 @@ export function MessageForm({ card, scope, onSent, ref }: {
           <AttachStrip items={att.items} onRemove={att.remove} testid={`${scope}-message-images`} />
           {att.hint && <div className="sub">{att.hint}</div>}
           <div className="dside-foot">
-            {hint ? (
+            {hint && allowHint ? (
               <HintBubble hint={hint} busy={busy} onSend={(h) => void send(h)} testid={`${scope}-suggestion`} />
             ) : (
               <span className="sub">

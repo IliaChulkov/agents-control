@@ -217,10 +217,10 @@ const PATHS: Record<IconName, ReactNode> = {
     </>
   ),
   trash: (
-    <>
+    <g fill="none">
       <path d="M2.5 4.5h11M6.5 4.5V3h3v1.5" />
       <path d="M4 4.5l.7 9h6.6l.7-9M6.7 7v4.5M9.3 7v4.5" />
-    </>
+    </g>
   ),
 };
 

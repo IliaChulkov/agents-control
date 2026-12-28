@@ -1016,7 +1016,7 @@ export function CardView() {
             {!data.parentId && (
               <button
                 type="button"
-                className={delArmed ? 'btn btn-sm btn-danger' : 'btn btn-sm'}
+                className={delArmed ? 'btn btn-sm btn-danger' : 'btn btn-sm btn-stop'}
                 disabled={busy}
                 onClick={() => void removeCard(card.id)}
                 title={

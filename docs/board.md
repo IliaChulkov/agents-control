@@ -46,7 +46,7 @@ A Codex card with a conversation is kept when the agterm tab closes. Closed card
 
 ## Projects board
 
-The "Projects" tab is the main one, at `/`. The "All sessions" column has all cards, the most recent on top. Project columns are to the right. A card can be in one project column and is always in "All sessions".
+By default, the Board tab opens at `/` and Projects opens at `/projects`. Set `home.start` to `true` to open Projects at startup. The "All sessions" column has all cards, the most recent on top. Project columns are to the right. A card can be in one project column and is always in "All sessions".
 
 - To assign a card to a project, drag it from "All sessions" or another column into the project column. Without an attachment the card goes to a column by folder: to the one whose folder, or one of its extra folders, is exactly the card repo (worktrees count as their repo), or the launch folder if it is not a repo. A folder like `~/git/*` takes all repos inside. An exact match wins over such a mask. Everything that matched nothing goes to the column with the checkbox "Everything that fits no other column goes here" (only one column has it). A manual attachment wins. Drag the card from its project column to "All sessions" to restore the automatic choice by folder.
 - Column order: drag a column by its header.

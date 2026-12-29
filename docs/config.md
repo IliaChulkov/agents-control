@@ -152,7 +152,7 @@ A jump to a line works in IntelliJ IDEA, VS Code, Cursor, Windsurf, VSCodium, Ze
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `home.start` | boolean | `true` | `true`: the projects board is the main page `/`, the board by stages is at `/board`. `false`: the board by stages is at `/`, the projects board is at `/projects`. |
+| `home.start` | boolean | `false` | The stage board opens at `/` by default. Set to `true` to open Projects instead. Direct links to `/board` and `/projects` work in both modes. |
 | `home.title` | string | "Projects" | The name of the tab. |
 | `home.columns` | list | `[]` | The starting columns. They are added once, to an empty board. After that edit columns in the interface. An item is a name, or an object. |
 | `home.columns[].name` | string | required | The column name. |

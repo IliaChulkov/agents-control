@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { LaunchAgentOptions, LaunchOptions } from '../../shared/types.js';
 import { CLI_DEFAULT, backlogMessage, commandPreview, defaultEffort, defaultModel, initialChoice, launchChoice, matchesLaunch, modelChips, needsEffort, templateChoice } from '../../web/src/launchModel.ts';
-import { SHORTCUTS, visibleShortcuts } from '../../web/src/shortcuts.ts';
+import { boardPaths, scopeOf, SHORTCUTS, visibleShortcuts } from '../../web/src/shortcuts.ts';
+
+it('opens the stage board by default and respects the project board override', () => {
+  expect(boardPaths()).toEqual({ stages: '/', projects: '/projects' });
+  expect(scopeOf('/')).toBe('board');
+  expect(boardPaths(true)).toEqual({ stages: '/board', projects: '/' });
+  expect(scopeOf('/', true)).toBe('home');
+  expect(scopeOf('/projects')).toBe('home');
+  expect(scopeOf('/board', true)).toBe('board');
+});
 
 const MODELS = [
   { id: 'claude-opus-5-6', label: 'Opus 5.6' },

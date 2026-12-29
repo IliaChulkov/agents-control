@@ -217,7 +217,7 @@ export function visibleShortcuts(on: Partial<Record<ShortcutFeature, boolean>>):
   return SHORTCUTS.filter((g) => !g.feature || on[g.feature]).map((g) => ({ ...g, rows: g.rows.filter(([, , feature]) => !feature || on[feature]) }));
 }
 
-export function boardPaths(start: boolean): { stages: string; projects: string } {
+export function boardPaths(start = false): { stages: string; projects: string } {
   return start ? { stages: '/board', projects: '/' } : { stages: '/', projects: '/projects' };
 }
 

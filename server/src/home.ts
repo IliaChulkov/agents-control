@@ -66,7 +66,7 @@ export class Home {
     config?: HomeConfig,
   ) {
     this.home = home ?? homedir();
-    this.config = config ?? { start: true, title: null, columns: [] };
+    this.config = config ?? { start: false, title: null, columns: [] };
     this.seed();
   }
 

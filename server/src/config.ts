@@ -193,7 +193,7 @@ export function homeConfig(file: Record<string, unknown>): HomeConfig {
   }
   const kbColumns = Array.isArray(raw.kbColumns) ? raw.kbColumns.map(text).filter((c): c is string => !!c) : [];
   const kbPrompt = kbConfig(file);
-  return { start: raw.start !== false, title: text(raw.title), columns, tickets: ticketsConfig(file), ...(kbColumns.length ? { kbColumns } : {}), ...(kbPrompt ? { kbPrompt } : {}) };
+  return { start: raw.start === true, title: text(raw.title), columns, tickets: ticketsConfig(file), ...(kbColumns.length ? { kbColumns } : {}), ...(kbPrompt ? { kbPrompt } : {}) };
 }
 
 const KB_PROMPT_MAX = 8000;

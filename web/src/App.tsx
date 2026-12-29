@@ -39,12 +39,12 @@ function ProjectTasksRedirect() {
 function StartBoard() {
   const { home, loaded } = useAppState();
   if (!home && !loaded) return <div className="empty empty-big">{t('Загрузка')}</div>;
-  return home?.start === false ? <BoardView /> : <ProjectsBoardView />;
+  return home?.start ? <ProjectsBoardView /> : <BoardView />;
 }
 
 export function App() {
   const { cards, home } = useAppState();
-  const paths = boardPaths(home?.start ?? true);
+  const paths = boardPaths(home?.start);
   const navigate = useNavigate();
   const toast = useToast();
   const { pathname, search } = useLocation();

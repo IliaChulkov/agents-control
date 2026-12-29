@@ -154,7 +154,7 @@ export function Header({ attention }: { attention: number }) {
   const openVotes = votes.filter((v) => v.status === 'open').length;
   const backlogOpen = backlog.filter((i) => i.state === 'open').length;
   const onVotes = pathname.startsWith('/votes');
-  const start = home?.start ?? true;
+  const start = home?.start;
   const paths = boardPaths(start);
   const badge = attention > 0 && (
     <span className="badge badge-attn" title={t('Ждут тебя')}>
@@ -162,8 +162,8 @@ export function Header({ attention }: { attention: number }) {
     </span>
   );
   const boards = [
-    { to: paths.stages, label: t('Доска'), testId: 'nav-board-link' },
-    { to: paths.projects, label: home?.title ?? t('Проекты'), testId: 'nav-projects-link' },
+    { to: paths.stages, active: pathname === paths.stages || pathname === '/board', label: t('Доска'), testId: 'nav-board-link' },
+    { to: paths.projects, active: pathname === paths.projects || pathname === '/projects', label: home?.title ?? t('Проекты'), testId: 'nav-projects-link' },
   ];
   if (start) boards.reverse();
 
@@ -174,7 +174,7 @@ export function Header({ attention }: { attention: number }) {
       </Link>
       <nav className="nav">
         {boards.map((b) => (
-          <Link key={b.to} to={b.to} className={pathname === b.to ? 'nav-link is-active' : 'nav-link'} data-testid={b.testId}>
+          <Link key={b.to} to={b.to} className={b.active ? 'nav-link is-active' : 'nav-link'} data-testid={b.testId}>
             {b.label}
           </Link>
         ))}

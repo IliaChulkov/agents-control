@@ -58,16 +58,16 @@ describe('home board', () => {
 
   it('has no columns without config and seeds them when the config gets columns later', () => {
     const db = openDb(':memory:');
-    expect(new Home(db, new Bus()).state()).toEqual({ title: homeTitle(), start: true, columns: [], allHidden: false, artifactsEnabled: true, cards: {}, checks: { review: '/ag-review', test: '/ag-test' }, tickets: {}, kbColumns: [], kbPrompt: null, youtrack: false });
+    expect(new Home(db, new Bus()).state()).toEqual({ title: homeTitle(), start: false, columns: [], allHidden: false, artifactsEnabled: true, cards: {}, checks: { review: '/ag-review', test: '/ag-test' }, tickets: {}, kbColumns: [], kbPrompt: null, youtrack: false });
     const later = new Home(db, new Bus(), '/Users/me', { start: true, title: 'Моя доска', columns: [{ name: 'Core', cwd: '/Users/me/core' }, { name: ' ', cwd: null }] });
     expect(later.state()).toMatchObject({ title: 'Моя доска', start: true, columns: [{ name: 'Core', cwd: '~/core', hidden: false }] });
   });
 
   it('reads the home block of config.json', () => {
-    expect(homeConfig({})).toEqual({ start: true, title: null, columns: [], tickets: {} });
+    expect(homeConfig({})).toEqual({ start: false, title: null, columns: [], tickets: {} });
     expect(homeConfig({ home: { start: false } })).toEqual({ start: false, title: null, columns: [], tickets: {} });
-    expect(homeConfig({ home: { kbColumns: [' Research ', 7, ''] } })).toEqual({ start: true, title: null, columns: [], tickets: {}, kbColumns: ['Research'] });
-    expect(homeConfig({ kb: { prompt: ' Обнови базу знаний ' } })).toEqual({ start: true, title: null, columns: [], tickets: {}, kbPrompt: 'Обнови базу знаний' });
+    expect(homeConfig({ home: { kbColumns: [' Research ', 7, ''] } })).toEqual({ start: false, title: null, columns: [], tickets: {}, kbColumns: ['Research'] });
+    expect(homeConfig({ kb: { prompt: ' Обнови базу знаний ' } })).toEqual({ start: false, title: null, columns: [], tickets: {}, kbPrompt: 'Обнови базу знаний' });
     expect(homeConfig({ kb: { prompt: '  ' } }).kbPrompt).toBeUndefined();
     expect(homeConfig({ kb: 'x' }).kbPrompt).toBeUndefined();
     expect(homeConfig({ home: { start: true, title: ' Мои проекты ', columns: ['Core', { name: 'Agents', cwd: '~/agents' }, { cwd: '~/x' }, 7] } })).toEqual({
@@ -79,7 +79,7 @@ describe('home board', () => {
       ],
       tickets: {},
     });
-    expect(homeConfig({ home: { start: 'yes', columns: 'Core' } })).toEqual({ start: true, title: null, columns: [], tickets: {} });
+    expect(homeConfig({ home: { start: 'yes', columns: 'Core' } })).toEqual({ start: false, title: null, columns: [], tickets: {} });
   });
 
   it('reads ticket link templates', () => {

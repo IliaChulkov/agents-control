@@ -6630,7 +6630,16 @@ a.btn {
 .bl-head {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 12px;
+}
+
+.bl-group {
+  margin-inline-start: auto;
+}
+
+.backlog-page > section {
+  margin-top: 12px;
 }
 
 .bl-form {

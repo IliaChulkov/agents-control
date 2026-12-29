@@ -4,6 +4,7 @@ import { autoColumn } from '../../../shared/home.ts';
 import type { BacklogItem, HomeColumn } from '../../../shared/types.ts';
 import { ApiError, api } from '../api.ts';
 import { AutoRunCheck } from '../components/AutoRunCheck.tsx';
+import { Icon } from '../components/Icon.tsx';
 import { LaunchForm, cachedLaunchOptions, loadLaunchOptions } from '../components/LaunchForm.tsx';
 import { TicketTitle } from '../components/TicketTitle.tsx';
 import { clock, relTime } from '../format.ts';
@@ -190,12 +191,13 @@ export function BacklogView() {
   const now = useNow();
   const navigate = useNavigate();
   const [adding, setAdding] = useState(false);
+  const [byProject, setByProject] = useState(false);
   const [launch, setLaunch] = useState<BacklogItem | null>(null);
   const [selId, setSelId] = useState<string | null>(null);
   const open = backlog.filter((i) => i.state === 'open');
   const launched = backlog.filter((i) => i.state === 'launched');
-  const grouped = groups(open, home?.columns ?? []);
-  const order = grouped.flatMap((g) => g.items);
+  const sections = byProject ? groups(open, home?.columns ?? []) : open.length ? [{ name: null, items: open }] : [];
+  const order = byProject ? sections.flatMap((g) => g.items) : open;
   const idx = selId ? order.findIndex((i) => i.id === selId) : -1;
   const busy = adding || launch !== null;
 
@@ -229,15 +231,27 @@ export function BacklogView() {
             {t('+ Задача')}
           </button>
         )}
+        <button
+          type="button"
+          className={byProject ? 'btn btn-sm bl-group is-on' : 'btn btn-sm bl-group'}
+          aria-pressed={byProject}
+          onClick={() => setByProject((value) => !value)}
+          data-testid="backlog-group-projects"
+        >
+          <Icon name="projects" />
+          {t('По проектам')}
+        </button>
       </div>
       <p className="sub">{t('Нажми на задачу, чтобы изменить её, сохранить на потом или запустить.')}</p>
       {adding && <AddForm onDone={() => setAdding(false)} />}
       {open.length === 0 && !adding && <div className="empty empty-big">{loaded ? t('Бэклог пуст') : t('Загрузка')}</div>}
-      {grouped.map((g) => (
-        <section key={g.name}>
-          <h2>
-            {g.name} <span className="h2-aside">{g.items.length}</span>
-          </h2>
+      {sections.map((g) => (
+        <section key={g.name ?? ''}>
+          {g.name != null && (
+            <h2>
+              {g.name} <span className="h2-aside">{g.items.length}</span>
+            </h2>
+          )}
           <div className="panel">
             {g.items.map((item) => (
               <Row key={item.id} item={item} now={now} selected={item.id === selId} onOpen={() => setLaunch(item)} />

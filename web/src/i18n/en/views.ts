@@ -43,6 +43,7 @@ const dict: Record<string, string> = {
 
   // BacklogView
   'Без колонки': 'No column',
+  'По проектам': 'By project',
   'Назови задачу': 'Name the task',
   'Название, номер тикета первым': 'Title, ticket number first',
   'Что сделать: задача для агента, можно оставить пустым': 'What to do: the task for the agent, may stay empty',

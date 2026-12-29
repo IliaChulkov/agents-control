@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LaunchAgentOptions, LaunchOptions } from '../../shared/types.js';
-import { CLI_DEFAULT, backlogMessage, commandPreview, defaultEffort, defaultModel, initialChoice, launchChoice, modelChips, needsEffort, templateChoice } from '../../web/src/launchModel.ts';
+import { CLI_DEFAULT, backlogMessage, commandPreview, defaultEffort, defaultModel, initialChoice, launchChoice, matchesLaunch, modelChips, needsEffort, templateChoice } from '../../web/src/launchModel.ts';
 import { SHORTCUTS, visibleShortcuts } from '../../web/src/shortcuts.ts';
 
 const MODELS = [
@@ -16,6 +16,17 @@ const options = (c: LaunchAgentOptions): LaunchOptions => ({
   agterm: true,
   pickRoots: ['~'],
   templates: [],
+});
+
+it('opens a pending Claude trust dialog without waiting for SessionStart', () => {
+  const launch = { tab: 'target', agent: 'claude' } as const;
+  const pane = { id: 'agterm:target:left', agtermSessionId: 'target', dialog: null };
+  const dialog = { text: 'Trust this folder?', options: ['No, exit', 'Yes, I trust this folder'], selected: 0, numbered: false };
+  expect(matchesLaunch(pane, launch)).toBe(false);
+  expect(matchesLaunch({ ...pane, dialog }, launch)).toBe(true);
+  expect(matchesLaunch({ ...pane, dialog, agtermSessionId: 'other' }, launch)).toBe(false);
+  expect(matchesLaunch({ ...pane, id: 'real-session' }, launch)).toBe(true);
+  expect(matchesLaunch(pane, { ...launch, agent: 'codex' })).toBe(true);
 });
 
 it('keeps the backlog task when applying launch instructions, including empty and identical templates', () => {

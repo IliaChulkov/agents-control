@@ -1,4 +1,4 @@
-import type { LaunchAgent, LaunchAgentOptions, LaunchOptions, LaunchTemplate } from '../../shared/types.ts';
+import type { Card, LaunchAgent, LaunchAgentOptions, LaunchOptions, LaunchTemplate } from '../../shared/types.ts';
 import { t } from './i18n.ts';
 
 /**
@@ -8,6 +8,10 @@ import { t } from './i18n.ts';
 export const CLI_DEFAULT = '@cli';
 
 export type LaunchMode = 'default' | 'claude' | 'codex' | 'quick';
+
+export function matchesLaunch(card: Pick<Card, 'id' | 'agtermSessionId' | 'dialog'>, launch: { tab: string; agent: LaunchAgent }) {
+  return card.agtermSessionId === launch.tab && (launch.agent !== 'claude' || !card.id.startsWith('agterm:') || card.dialog != null);
+}
 
 export function sonnetOf(opts: LaunchOptions) {
   return opts.agents.claude?.models.find((m) => /sonnet/i.test(m.id));

@@ -13,7 +13,7 @@ import { isTouch } from '../viewport.ts';
 import { ChatInput } from './ChatInput.tsx';
 import { VoiceButton, useVoiceInput } from './VoiceButton.tsx';
 import { AttachButton, AttachStrip, useImageAttach } from './ImageAttach.tsx';
-import { backlogMessage, commandPreview, defaultEffort, defaultModel, initialChoice, launchChoice, modelChips, needsEffort, sonnetOf, templateChoice, type LaunchMode } from '../launchModel.ts';
+import { backlogMessage, commandPreview, defaultEffort, defaultModel, initialChoice, launchChoice, matchesLaunch, modelChips, needsEffort, sonnetOf, templateChoice, type LaunchMode } from '../launchModel.ts';
 
 export { commandPreview, modelChips, needsEffort };
 
@@ -343,9 +343,7 @@ export function LaunchForm({ onClose, column, initial, mode = 'default' }: { onC
   const navigate = useNavigate();
   const { cards } = useAppState();
   const [launched, setLaunched] = useState<{ tab: string; agent: LaunchAgent; name: string } | null>(null);
-  const opened = launched
-    ? Object.values(cards).find((c) => c.agtermSessionId === launched.tab && (launched.agent !== 'claude' || !c.id.startsWith('agterm:')))
-    : undefined;
+  const opened = launched ? Object.values(cards).find((c) => matchesLaunch(c, launched)) : undefined;
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const openedId = opened?.id ?? null;

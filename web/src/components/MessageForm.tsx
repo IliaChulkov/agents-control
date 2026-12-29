@@ -1,5 +1,6 @@
 import { useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import type { Card, SentMessage } from '../../../shared/types.ts';
+import { isFolderTrust } from '../../../shared/dialog.ts';
 import { ApiError, api } from '../api.ts';
 import { t } from '../i18n.ts';
 import { appendQuote } from '../chatTurns.ts';
@@ -87,7 +88,10 @@ export function MessageForm({ card, scope, onSent, ref }: {
     input.scrollTop = input.scrollHeight;
   }, [text]);
 
-  const voice = useVoiceInput({ inputRef, onChange: change, onError: setError, hotkey: card.canMessage && !collapsed });
+  const trust = card.agent === 'claude' && isFolderTrust(card.dialog);
+  const voice = useVoiceInput({ inputRef, onChange: change, onError: setError, hotkey: card.canMessage && !collapsed && !trust });
+
+  if (trust) return null;
 
   const allowHint = !mobile || (!text && !att.items.length && voice.state === 'idle');
 

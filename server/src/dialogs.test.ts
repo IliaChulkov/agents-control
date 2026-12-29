@@ -126,6 +126,22 @@ describe('detectAgent', () => {
 });
 
 describe('terminal dialogs on cards', () => {
+  it('blocks plain messages on the folder trust screen even before the first dialog poll', async () => {
+    const t = setup();
+    t.agterm.tabs.set('NEW', 'cc new');
+    await t.services.sessions.syncAgterm(parseTrees([tree([{ id: 'NEW', cwd: '/work/new', foreground: ['claude'] }])]));
+    const id = encodeURIComponent('agterm:NEW:left');
+    t.agterm.screens.set('NEW', 'Trust this folder?\n\n /work/new\n\n ❯ No, exit\n   Yes, I trust this folder\n\n enter to confirm · esc to cancel');
+    for (const path of ['sessions', 'cards']) {
+      const sent = await t.json('POST', `/api/${path}/${id}/message`, { text: '2' });
+      expect(sent.body).toMatchObject({ delivered: false, error: expect.any(String) });
+    }
+    expect(t.agterm.sent).toHaveLength(0);
+    expect(t.agterm.keyed).toHaveLength(0);
+    t.agterm.screens.set('NEW', 'Welcome to Claude Code\n❯ ');
+    expect((await t.json('POST', `/api/cards/${id}/message`, { text: '2' })).body).toMatchObject({ delivered: true });
+  });
+
   it('raises a claude tab that waits on the trust dialog and answers it with keys', async () => {
     const t = setup();
     t.agterm.tabs.set('TAB-T', 'cc new');

@@ -16,6 +16,8 @@ import { RECENT_ENDED_MS, type Projects } from './projects.js';
 import { asRole, inferAutoStage, isStage } from './stage.js';
 import { cleanTranscriptText, contextUsage, lastAssistantText, type ContextUsage } from './transcript.js';
 import { withImages } from './uploads.js';
+import { parseDialog } from './dialogs.js';
+import { isFolderTrust } from '../../shared/dialog.js';
 import { kbTurnAbandoned, kbTurnDone } from '../../shared/kb.js';
 import { t } from '../../shared/i18n.js';
 
@@ -1080,6 +1082,9 @@ export class Sessions {
         if (!this.agterm.keys) throw new Error('agterm cannot type keys');
         await this.agterm.keys(row.agterm_session_id as string, row.agterm_pane, keys);
       } else {
+        if (row.agent === 'claude' && row.kind === 'agterm' && isFolderTrust(parseDialog(await this.screen(row) ?? ''))) {
+          throw new Error(t('Claude спрашивает о доверии к папке. Выбери ответ кнопкой в карточке.'));
+        }
         const prompt = withImages(text, images.map((i) => i.path));
         // Codex can treat Enter after a burst of fast keystrokes as part of the paste.
         const codex = row.agent === 'codex';

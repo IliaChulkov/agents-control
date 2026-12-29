@@ -444,7 +444,7 @@ async function cmdLaunch(args) {
   const deadline = Date.now() + 45000
   while (Date.now() < deadline) {
     const { data: cards } = await request('GET', '/api/cards?all=1', undefined, 10000)
-    const card = cards.find((c) => c.agtermSessionId === data.agtermSessionId && (data.agent !== 'claude' || !c.id.startsWith('agterm:')))
+    const card = cards.find((c) => c.agtermSessionId === data.agtermSessionId && (data.agent !== 'claude' || !c.id.startsWith('agterm:') || c.dialog != null))
     if (card) {
       console.log(t('карточка: {url}', { url: `${base()}/cards/${encodeURIComponent(card.id)}` }))
       return 0

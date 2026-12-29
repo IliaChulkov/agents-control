@@ -167,6 +167,7 @@ export function launchConfig(file: Record<string, unknown>): LaunchConfig {
   const agent = text(raw.agent);
   return {
     cwd: text(raw.cwd),
+    masterCwd: raw.masterCwd === false ? false : text(raw.masterCwd),
     dirs: [...strings(raw.dirs), ...strings(file.launchDirs)],
     pickRoots: strings(raw.pickRoots),
     agent: agent === 'claude' || agent === 'codex' || agent === 'kilo' ? agent : null,

@@ -103,7 +103,7 @@ describe('launch', () => {
         launchDirs: ['~/old', 5],
         launch: { cwd: ' ~/work ', dirs: ['~/a', ''], pickRoots: ['~/git'], agent: 'gemini', claude: { model: 'claude-sonnet-5-5', effort: 'max' }, codex: 'x' },
       }),
-    ).toEqual({ cwd: '~/work', dirs: ['~/a', '~/old'], pickRoots: ['~/git'], agent: null, claude: { model: 'claude-sonnet-5-5', effort: 'max', models: [] }, codex: { model: null, effort: null, models: [] }, kilo: { model: null, effort: null, models: [], enabled: false } });
+    ).toEqual({ cwd: '~/work', masterCwd: null, dirs: ['~/a', '~/old'], pickRoots: ['~/git'], agent: null, claude: { model: 'claude-sonnet-5-5', effort: 'max', models: [] }, codex: { model: null, effort: null, models: [] }, kilo: { model: null, effort: null, models: [], enabled: false } });
     expect(launchConfig({ launch: { kilo: { enabled: true } } }).kilo?.enabled).toBe(true);
     expect(launchConfig({ launch: { kilo: { enabled: 'yes' } } }).kilo?.enabled).toBe(false);
     expect(launchConfig({ launch: { claude: { models: ['claude-a', { id: 'claude-b', label: 'B' }, { label: 'no id' }, 'claude-a', 7] } } }).claude?.models).toEqual([
@@ -287,5 +287,70 @@ describe('launch', () => {
     answer = null;
     release();
     expect((await first).body).toEqual({ path: null });
+  });
+});
+
+describe('master working directory', () => {
+  it('selects a board project before opening a session, preserving the task and dropping the master column binding', async () => {
+    const calls: string[] = [];
+    const t = setup({
+      ...fakeHome(),
+      launch: { cwd: '~/projects/app' },
+      homeBoard: { start: true, title: null, columns: [{ name: 'Inbox', cwd: '~/projects/app' }, { name: 'Storefront', cwd: '~/projects/shop' }] },
+      summarizer: { runner: { async run(input, cli) {
+        calls.push(cli);
+        expect(input).toContain('Storefront');
+        expect(input).toContain('~/projects/shop');
+        return JSON.stringify({ result: '1' });
+      } } },
+    });
+    const columnId = t.services.home.columns()[0].id;
+    const result = await t.json<LaunchResult>('POST', '/api/launch', { cwd: '~/projects/app', agent: 'codex', columnId, prompt: 'Fix Storefront login' });
+    expect(result.body).toMatchObject({ routedFrom: '~/projects/app', cwd: '~/projects/shop', agent: 'codex' });
+    expect(t.agterm.created[0].cwd).toBe(join(t.services.launcher.homeDir, 'projects/shop'));
+    expect(t.agterm.created[0].command).toContain('Fix Storefront login');
+    expect(t.services.db.prepare('SELECT * FROM home_column_pending').all()).toHaveLength(0);
+    expect(calls).toEqual(['codex']);
+  });
+
+  it('respects a custom master, other folders, blank launches and child sessions', async () => {
+    const calls: string[] = [];
+    const t = setup({
+      ...fakeHome(),
+      launch: { masterCwd: '~/projects/app', dirs: ['~/projects/shop'], kilo: { enabled: true } },
+      summarizer: { runner: { async run(_, cli) { calls.push(cli); return '{"result":"1"}'; } } },
+    });
+    const options = t.services.launcher.options();
+    expect(options.defaults.cwd).toBe('~');
+    expect(options.dirs).toContain('~/projects/app');
+    const task = { cwd: '~/projects/app', agent: 'claude', prompt: 'Test shop' };
+    const start = t.services.launcher.start.bind(t.services.launcher);
+    expect((await start({ ...task, cwd: '~' })).cwd).toBe('~');
+    expect((await start({ ...task, prompt: '' })).cwd).toBe(task.cwd);
+    expect((await start(task, { env: { AGC_PARENT_SESSION: 'parent' } })).cwd).toBe(task.cwd);
+    expect((await start(task, { env: { AGC_ISSUE: 'ABC-1' } })).cwd).toBe(task.cwd);
+    expect((await start({ ...task, agent: 'kilo', model: 'local/agent' })).cwd).toBe(task.cwd);
+    expect(calls).toHaveLength(0);
+    expect((await start(task)).cwd).toBe('~/projects/shop');
+    expect(calls).toEqual(['claude']);
+  });
+
+  it('never runs a model-provided path or changes folders on uncertainty, errors or opt-out', async () => {
+    const calls: string[] = [];
+    for (const answer of ['0', '/tmp', '99', '1; echo unsafe', 'error', 'disabled']) {
+      const t = setup({
+        ...fakeHome(),
+        launch: launchConfig({ launch: { masterCwd: answer === 'disabled' ? false : '~', dirs: ['~/projects/shop'] } }),
+        summarizer: { runner: { async run() {
+          calls.push(answer);
+          if (answer === 'error') throw new Error('offline');
+          return JSON.stringify({ result: answer });
+        } } },
+      });
+      const result = await t.services.launcher.launch({ cwd: '~', agent: 'claude', prompt: 'General task' });
+      expect(result.cwd).toBe('~');
+      expect(result.routedFrom).toBeUndefined();
+    }
+    expect(calls).not.toContain('disabled');
   });
 });

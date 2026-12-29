@@ -403,6 +403,7 @@ export interface LaunchRequest {
 
 export interface LaunchResult {
   agtermSessionId: string;
+  routedFrom?: string;
   cwd: string;
   agent: LaunchAgent;
   model: string | null;

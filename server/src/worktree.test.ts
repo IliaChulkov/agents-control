@@ -74,6 +74,24 @@ describe('launch in a worktree', () => {
     expect(added).toHaveLength(3);
   });
 
+  it('routes from the master to a repository under a wildcard column before creating the worktree', async () => {
+    const { git, added, repo } = fakeGit(home);
+    mkdirSync(join(repo, '.git'));
+    const t = setup({
+      home, git,
+      launch: { cwd: '~/plain' },
+      homeBoard: { ...HOME, columns: [{ name: 'Projects', cwd: null, paths: ['~/*'] }] },
+      summarizer: { runner: { async run(prompt) {
+        const { choices } = JSON.parse(prompt.split('\n').at(-1)!);
+        expect(choices.map((c: { path: string }) => c.path)).toEqual(['~/repo']);
+        return '{"result":"1"}';
+      } } },
+    });
+    const r = await t.json<LaunchResult>('POST', '/api/launch', { ...ok, cwd: '~/plain', prompt: 'Fix repo', worktree: true, branch: 'routed' });
+    expect(r.body).toMatchObject({ routedFrom: '~/plain', cwd: '~/repo-routed', worktree: { branch: 'routed' } });
+    expect(added[0]).toEqual([repo, '-b', 'routed', join(home, 'repo-routed')]);
+  });
+
   it('rejects bad input before it touches git or agterm', async () => {
     const { git, added } = fakeGit(home);
     const t = setup({ home, git });

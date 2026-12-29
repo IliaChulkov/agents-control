@@ -26,6 +26,9 @@ export interface AgtermTab {
 
 export interface AgtermPane {
   sessionId: string;
+  paneId?: string;
+  pendingMessages?: number;
+  remote?: boolean;
   pane: PaneName;
   tabName: string;
   cwd: string;
@@ -150,7 +153,7 @@ interface TreeSession {
   scratch?: boolean;
   overlay?: boolean;
   ask?: unknown;
-  surfaces?: { kind?: string }[];
+  surfaces?: { kind?: string; paneID?: string; originPaneID?: string; remote?: boolean; pendingMessages?: number }[];
   splitForeground?: unknown;
   hasSplit?: boolean;
   status?: unknown;
@@ -196,8 +199,11 @@ export function parseTrees(trees: unknown[], windows: (string | null)[] = [], sc
         for (const [pane, argv, paneCwd] of sides) {
           const agent = detectAgent(argv);
           if (!agent) continue;
+          const surface = s.surfaces?.find((item) => item.kind === pane);
           panes.push({
             sessionId: s.id,
+            ...(surface?.paneID ? { paneId: surface.paneID, pendingMessages: surface.pendingMessages ?? 0 } : {}),
+            ...(s.remoteHost || surface?.originPaneID || surface?.remote ? { remote: true } : {}),
             pane,
             tabName: name,
             cwd: paneCwd,
@@ -231,6 +237,8 @@ function run(bin: string, args: string[], input?: string, timeoutMs = 5000): Pro
     }
   });
 }
+
+export { run as runAgterm };
 
 export interface WatcherOptions {
   bin: string | null;

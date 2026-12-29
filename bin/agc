@@ -38,6 +38,7 @@ const HELP = t(
   agc shot add <file.png> --before|--after [--label <экран>] [--task <S1>] [--card <id>]
   agc artifact add <file|url> [--title ..]
   agc sessions
+  agc mailbox [--all | set "<task>"]
   agc statusline [--pipe]
   agc child-register
   agc ask-parent "<вопрос>" [--option "<вариант>"]...
@@ -725,6 +726,15 @@ async function main(argv) {
       return cmdOpen(sub ? [sub, ...rest] : [])
     case 'sessions':
       return cmdSessions()
+    case 'mailbox': {
+      if (sub === 'set' ? rest.length !== 1 : (sub && sub !== '--all') || rest.length) throw new Error('agc mailbox [--all | set "<task>"]')
+      const { data } = await request('POST', '/api/mailbox', {
+        ...agtermContext(), paneId: process.env.AGTERM_PANE_ID, codexThreadId: process.env.CODEX_THREAD_ID,
+        all: sub === '--all', task: sub === 'set' ? rest[0] : undefined,
+      }, 5000)
+      console.log(JSON.stringify(data))
+      return 0
+    }
     case 'statusline':
       return cmdStatusLine(sub === '--pipe')
     case 'launch':

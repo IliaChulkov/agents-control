@@ -47,6 +47,7 @@ const services = createServices({
   git: execGit(),
   port: config.port,
   agcBin: config.agcBin,
+  agtermctl: config.agtermctl,
   log,
   launch: config.launch,
   youtrack: config.youtrack,
@@ -75,7 +76,18 @@ const services = createServices({
 onSnapshot = async (s) => {
   await services.sessions.syncAgterm(s);
   services.terminals.sync(s);
+  void services.mailbox.sync(s);
 };
+let mailTimer: NodeJS.Timeout | undefined;
+services.bus.on((event) => {
+  if (event.type !== 'session.updated' || mailTimer) return;
+  mailTimer = setTimeout(() => {
+    mailTimer = undefined;
+    const snapshot = watcher.current();
+    if (snapshot) void services.mailbox.sync(snapshot);
+  }, 1200);
+  mailTimer.unref();
+});
 services.awake.resume();
 onLost = () => services.sessions.refreshReachability();
 

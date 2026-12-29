@@ -42,6 +42,12 @@ export PATH="$HOME/.agents-control/bin:$PATH"
 
 The card is the session of the tab where the command runs. A child agent changes the card of its parent.
 
+## Concurrent sessions
+
+`agc mailbox` lists other active and waiting agents on this Mac with their project, folder, branch and task. Add `--all` to include idle agents. Use `agc mailbox set "Fix validation in login.ts"` for a note of up to 160 characters for this turn. Leave out secrets. The note lives in memory until the next prompt or service restart. For agents without prompt timestamps it expires when work ends. Without a note, peers see the task or card title set by the user, agent or summarizer. If unavailable, they see the folder name.
+
+The controller also mirrors active notices to local agent panes via `agtermctl msg` where supported. It removes its outdated notices and leaves other messages alone. On older terminals, use `agc mailbox` directly.
+
 ## New sessions and backlog
 
 | Command | What it does |

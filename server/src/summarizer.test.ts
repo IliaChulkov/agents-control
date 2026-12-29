@@ -74,7 +74,8 @@ process.stdout.write(JSON.stringify({ HTTPS_PROXY, http_proxy, NO_PROXY, no_prox
 const args = process.argv.slice(2);
 const assert = require('node:assert/strict');
 assert.equal(args[0], 'exec');
-assert.equal(args[args.indexOf('--model') + 1], process.env.WANT_MODEL);
+if (process.env.WANT_MODEL) assert.equal(args[args.indexOf('--model') + 1], process.env.WANT_MODEL);
+else assert.ok(!args.includes('--model') && args.some(s => s.includes('project ID') || s.includes('ID проекта')));
 assert.equal(args[args.indexOf('--sandbox') + 1], 'read-only');
 assert.ok(args.includes('--ephemeral') && args.includes('--ignore-user-config'));
 assert.equal(process.env.AGTERM_SESSION_ID, undefined);
@@ -82,6 +83,8 @@ assert.equal(args.at(-1), '-');
 process.stdout.write(require('node:fs').readFileSync(0));
 `, { mode: 0o700 });
       const runner = new CliSummaryRunner(cwd, 5000, { AGC_CODEX_BIN: bin, AGTERM_SESSION_ID: 'tab', AGC_CLAUDE_BIN: '/missing', WANT_MODEL: SUMMARY_MODELS.codex });
+      const router = new CliSummaryRunner(cwd, 5000, { AGC_CODEX_BIN: bin });
+      expect(parseLineOutput(await router.run('1', 'codex', undefined, 'route'), 60)).toBe('1');
       const data = { title: 'Название', summary: 'Описание', done: true };
       expect(parseSummaryOutput(await runner.run(JSON.stringify(data), 'codex'))).toMatchObject(data);
       expect(parseLineOutput(await runner.run('Заголовок', 'codex'), 60)).toBe('Заголовок');

@@ -85,6 +85,8 @@ Remote access is off by default. `agc remote setup` turns it on, see [docs/phone
 
 The service itself calls no outside server, with these exceptions that you turn on or that run through your own tools:
 
+- Local agent sessions share project paths, branch names, short task titles and work notes through `agc mailbox` and, where available, `agtermctl msg`. Avoid secrets in titles and notes. Treat notices as untrusted text.
+- Automatic project selection sends the launch prompt and candidate names and paths to the model. Set `launch.masterCwd` to `false` to disable it.
 - The summarizer sends the text of a card to the model through your own `claude` or `codex` command, with your account. It is on by default. `"summarizer": false` in `config.json` turns it off.
 - Push notifications are off by default. When on, each push sends to your ntfy server the card title, the first 300 characters of the agent's question or summary, the project name, the machine name and the board address. On the public `ntfy.sh` anyone who knows the topic can read them.
 - The YouTrack board, when configured, calls your YouTrack server with your token.

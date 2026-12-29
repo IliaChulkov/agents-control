@@ -25,6 +25,7 @@ export const EN = {
   agc shot add <file.png> --before|--after [--label <экран>] [--task <S1>] [--card <id>]
   agc artifact add <file|url> [--title ..]
   agc sessions
+  agc mailbox [--all | set "<task>"]
   agc statusline [--pipe]
   agc child-register
   agc ask-parent "<вопрос>" [--option "<вариант>"]...
@@ -83,6 +84,7 @@ Usage:
   agc shot add <file.png> --before|--after [--label <screen>] [--task <S1>] [--card <id>]
   agc artifact add <file|url> [--title ..]
   agc sessions
+  agc mailbox [--all | set "<task>"]
   agc statusline [--pipe]
   agc child-register
   agc ask-parent "<question>" [--option "<option>"]...

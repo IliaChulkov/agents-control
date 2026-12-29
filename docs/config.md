@@ -86,6 +86,7 @@ Top-level keys:
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `launch.cwd` | string | `~` | The default folder of a new session. |
+| `launch.masterCwd` | string or `false` | `launch.cwd` | When starting a task here, choose its project automatically. Use `false` to disable routing. |
 | `launch.dirs` | list of strings | `[]` | Folders that are always shown as chips in the form. |
 | `launch.pickRoots` | list of strings | `["~"]` | The folders from which the Finder folder picker opens. |
 | `launch.agent` | `"claude"`, `"codex"` or `"kilo"` | `"claude"` | The agent that the form preselects. |
@@ -100,6 +101,8 @@ Top-level keys:
 | `launch.kilo.models` | list | providers of `~/.config/kilo/kilo.jsonc` | Your own list, items like `<provider>/<model>`. |
 
 The form shows the chip "CLI default" first when the model is not set. `agc launch` without `--model` does the same.
+
+For a top-level task with a prompt in the master folder, the server makes one extra model request before opening agterm or creating a worktree. It sends the task text and candidate names and paths from the configured launch folders, visible board columns and recent repositories. For a column path ending in `/*`, it also checks direct child folders with a `.git` directory. It considers up to 80 candidates. The model can only pick an existing folder by number. An ambiguous match, a timeout or `"summarizer": false` keeps the session in the master folder. Launches in other folders, child tasks, YouTrack issues and Kilo sessions keep their working directory and skip this request.
 
 ### summarizer
 

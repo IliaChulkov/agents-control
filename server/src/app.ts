@@ -6,6 +6,7 @@ import { streamSSE } from 'hono/streaming';
 import type { StreamEvent } from '../../shared/types.js';
 import type { Agterm } from './agterm.js';
 import { Bus } from './bus.js';
+import { Mailbox, agtermMail } from './mailbox.js';
 import { hasWinc } from './config.js';
 import { CARD_DEBOUNCE_MS, CardFeed, Cards, editorLabel, type DirOpener } from './cards.js';
 import { Home, type HomeConfig } from './home.js';
@@ -55,6 +56,7 @@ export interface ServicesOptions {
   git: GitRunner;
   port: number;
   agcBin: string;
+  agtermctl?: string | null;
   log?: (msg: string) => void;
   cardDebounceMs?: number;
   home?: string;
@@ -102,6 +104,7 @@ export interface Services {
   agterm: Agterm;
   projects: Projects;
   sessions: Sessions;
+  mailbox: Mailbox;
   votes: Votes;
   tasks: Tasks;
   feed: CardFeed;
@@ -179,9 +182,14 @@ export function createServices(opts: ServicesOptions): Services {
   });
   sessions.onTrigger = (id) => summarizer.trigger(id);
   const naming = new Naming({ cards, sessions, summarizer, log: opts.log });
-  const launcher = new Launcher({ db: opts.db, agterm: opts.agterm, home: opts.home, codexHome: opts.codexHome, config: opts.launch, picker: opts.picker, uploads, git: opts.worktreeGit ?? opts.git });
+  const home = new Home(opts.db, bus, opts.home ?? homedir(), opts.homeBoard);
+  const launcher = new Launcher({
+    db: opts.db, agterm: opts.agterm, home: opts.home, codexHome: opts.codexHome, config: opts.launch, picker: opts.picker, uploads, git: opts.worktreeGit ?? opts.git,
+    columns: () => home.columns(),
+    router: opts.summarizer?.enabled ? opts.summarizer.runner : null,
+  });
+  const mailbox = new Mailbox(opts.db, sessions, cards, launcher.codexHome, opts.agtermctl ? agtermMail(opts.agtermctl) : undefined, opts.log);
   const subtasks = new Subtasks({ db: opts.db, cards, tasks, launcher, summarizer, uploads, styleRules: opts.styleRules });
-  const home = new Home(opts.db, bus, launcher.homeDir, opts.homeBoard);
   home.youtrack = youtrack.enabled;
   cards.home = home;
   const backlog = new Backlog(opts.db, bus, sessions, projects, launcher.homeDir);
@@ -211,7 +219,7 @@ export function createServices(opts: ServicesOptions): Services {
   const transcriber = new Transcriber(opts.voice ?? VOICE_OFF, { tmpDir: opts.tmpDir, run: opts.voiceRunner, log: opts.log });
   const awake = new Awake({ bin: opts.awake?.bin ?? null, stateFile: opts.awake?.stateFile, spawn: opts.awake?.spawn, now: opts.awake?.now, onExpiring: (minutes) => void push.awakeExpiring(minutes), log: opts.log });
   const prereview = new Prereview(cards, { dir: opts.prereview?.dir ?? join(opts.tmpDir ?? tmpdir(), 'agc-prereview'), runner: opts.prereview?.runner ?? null, log: opts.log });
-  return { speech, prereview, childAsks, shots, artifacts, terminals, backlog, transcriber, db: opts.db, bus, agterm: opts.agterm, projects, sessions, votes, tasks, feed, cards, dialogs, pipeline, journal, summarizer, naming, launcher, subtasks, uploads, kiloChat, youtrack, home, fileOpener: opts.fileOpener ?? appFileOpener, push, awake };
+  return { mailbox, speech, prereview, childAsks, shots, artifacts, terminals, backlog, transcriber, db: opts.db, bus, agterm: opts.agterm, projects, sessions, votes, tasks, feed, cards, dialogs, pipeline, journal, summarizer, naming, launcher, subtasks, uploads, kiloChat, youtrack, home, fileOpener: opts.fileOpener ?? appFileOpener, push, awake };
 }
 
 export interface AppOptions {
@@ -523,7 +531,7 @@ export function createApp(services: Services, opts: AppOptions): Hono {
     const columnId = asObject(b).columnId;
     const column = columnId == null ? null : home.requireColumn(columnId);
     const result = await launcher.launch(b);
-    if (column) home.expect(column.id, result.agtermSessionId, result.agent);
+    if (column && !result.routedFrom) home.expect(column.id, result.agtermSessionId, result.agent);
     return c.json(result);
   });
   app.post('/api/launch/templates', async (c) => c.json(launcher.saveTemplate(await body(c))));
@@ -584,6 +592,12 @@ export function createApp(services: Services, opts: AppOptions): Hono {
     if (host && !isLocalAuthority(host)) return c.json({ error: 'terminal is available only on this mac' }, 403);
     await next();
   };
+  app.post('/api/mailbox', localOnly, async (c) => {
+    const input = asObject(await body(c));
+    if (input.task !== undefined) await services.agterm.refresh?.();
+    const peers = await services.mailbox.query(input);
+    return c.json({ masterCwd: launcher.masterDir(), peers });
+  });
   app.use('/api/cards/:id/terminal', localOnly);
   app.use('/api/cards/:id/terminal/*', localOnly);
   app.post('/api/cards/:id/terminal', async (c) => c.json(await terminals.open(c.req.param('id'))));

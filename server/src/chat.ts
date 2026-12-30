@@ -249,15 +249,15 @@ export class ChatLog {
       return;
     }
     if (p.type === 'task_complete' || p.type === 'turn_complete' || p.type === 'turn_aborted') {
-      const answer = str(p.last_agent_message) ?? this.pendingReply?.text;
-      if (p.type !== 'turn_aborted' && answer) this.completedReply = { text: answer, at };
+      const answer = p.type === 'turn_aborted' ? null : str(p.last_agent_message) ?? this.pendingReply?.text;
+      if (answer) this.completedReply = { text: answer, at };
       this.pendingReply = null;
       this.turn.active = false;
       const { started, compactedAt, promptAt, answerAt } = this.turn;
       if (compactedAt >= started && started > Math.max(promptAt, answerAt) && !str(p.last_agent_message)) return;
       this.turn.stopped = at;
-      if (str(p.last_agent_message)) {
-        this.turn.answer = String(p.last_agent_message);
+      if (answer) {
+        this.turn.answer = answer;
         this.turn.answerAt = at;
       }
       return;
@@ -280,7 +280,7 @@ export class ChatLog {
       if (phase && phase !== 'commentary' && phase !== 'final_answer') return;
       const message = str(p.message) ?? text;
       if (message) {
-        this.pendingReply = !phase ? { text: message, at } : null;
+        this.pendingReply = phase === 'commentary' ? null : { text: message, at };
         if (phase === 'final_answer') this.completedReply = { text: message, at };
       }
       if (message && phase === 'commentary') {

@@ -137,6 +137,11 @@ const pruneTimer = setInterval(() => {
 }, 24 * 3600 * 1000);
 pruneTimer.unref();
 
+const queueTimer = setInterval(() => {
+  void services.cards.queue.tick().catch((e: Error) => log(`message queue failed: ${e.message}`));
+}, 1000);
+queueTimer.unref();
+
 const childAskTimer = setInterval(() => {
   try {
     services.childAsks.tick();
@@ -148,7 +153,9 @@ childAskTimer.unref();
 
 const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: config.port }, (info) => {
   log(`agents-control ${config.version} listening on http://127.0.0.1:${info.port} (data ${config.home}, agtermctl ${config.agtermctl ?? 'not found'}, summarizer ${config.summarizer.enabled ? 'on' : 'off'}, push ${config.push.ntfy ? 'ntfy' : 'off'}, voice ${services.transcriber.available ? 'on' : 'off'})`);
-  watcher.start();
+  void services.sessions.recoverQueueStops().catch((e: Error) => log(`message queue recovery failed: ${e.message}`)).finally(() => {
+    if (!stopping) watcher.start();
+  });
   services.summarizer.start();
   services.dialogs.start();
   services.pipeline.start();
@@ -181,6 +188,7 @@ function shutdown(signal: string): void {
   services.feed.stop();
   services.push.stop();
   services.awake.shutdown();
+  clearInterval(queueTimer);
   clearInterval(pruneTimer);
   const force = setTimeout(() => {
     db.close();

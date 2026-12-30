@@ -30,7 +30,7 @@ function make(config: Partial<PushConfig> = {}) {
 }
 
 describe('push', () => {
-  it('checks the ntfy switch at reminder time and links to the board', async () => {
+  it('checks the ntfy switch at reminder time and links to Projects', async () => {
     const flag = join(mkdtempSync(join(tmpdir(), 'agc-push-')), 'on');
     const { push, sent } = make({ flag });
     await push.awakeExpiring(10);
@@ -44,7 +44,7 @@ describe('push', () => {
     expect(sent[0].body).toMatchObject({
       topic: NTFY.topic,
       message: expect.stringContaining('10 минут'),
-      click: 'https://agents.example.com/board',
+      click: 'https://agents.example.com/projects',
     });
   });
 

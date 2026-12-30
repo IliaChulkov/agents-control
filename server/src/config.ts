@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { projectsAtStart } from '../../shared/home.js';
 import { DEFAULT_LANG, isLang, type Lang } from '../../shared/i18n.js';
 import type { TicketLinks } from '../../shared/tickets.js';
 import type { LaunchModel } from '../../shared/types.js';
@@ -193,7 +194,7 @@ export function homeConfig(file: Record<string, unknown>): HomeConfig {
   }
   const kbColumns = Array.isArray(raw.kbColumns) ? raw.kbColumns.map(text).filter((c): c is string => !!c) : [];
   const kbPrompt = kbConfig(file);
-  return { start: raw.start === true, title: text(raw.title), columns, tickets: ticketsConfig(file), ...(kbColumns.length ? { kbColumns } : {}), ...(kbPrompt ? { kbPrompt } : {}) };
+  return { start: projectsAtStart(raw.start), title: text(raw.title), columns, tickets: ticketsConfig(file), ...(kbColumns.length ? { kbColumns } : {}), ...(kbPrompt ? { kbPrompt } : {}) };
 }
 
 const KB_PROMPT_MAX = 8000;

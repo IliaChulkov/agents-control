@@ -183,7 +183,7 @@ const dict: Record<string, string> = {
   'как в codex': 'CLI default',
   'claude без --model и --effort: модель и effort из настроек Claude Code': 'claude with no --model and no --effort: the model and effort of your Claude Code settings',
   'codex без -m и effort: модель и effort из настроек Codex': 'codex with no -m and no effort: the model and effort of your Codex settings',
-  'Закрыть форму, снять фокус, вернуться на доску': 'Close the form, drop focus, go back to the board',
+  'Закрыть форму, снять фокус, вернуться на главную': 'Close the form, drop focus, go back to the home page',
   'Выбрать кнопки в шапке карточки. Скрытые кнопки работают по шорткатам': 'Choose the buttons in the card header. Hidden buttons still work through shortcuts',
 
   // shortcuts.ts: inbox
@@ -193,7 +193,7 @@ const dict: Record<string, string> = {
   'К вопросу агента. Tab по вариантам, Enter или пробел выбрать, ⌘Enter ответить': 'Jump to the agent question. Tab through options, Enter or Space to pick, ⌘Enter to answer',
   'Выбрать вариант в диалоге терминала': 'Pick an option in a terminal dialog',
   'Отправить форму ревью или теста': 'Submit the review or testing form',
-  'Снять фокус, потом на доску': 'Drop focus, then go to the board',
+  'Снять фокус, потом на главную': 'Drop focus, then go to the home page',
 
   // shortcuts.ts: diff
   'Замечание к строке. ⌘Enter сохранить, Esc отмена': 'Comment on the line. ⌘Enter to save, Esc to cancel',
@@ -212,7 +212,7 @@ const dict: Record<string, string> = {
   'День назад и вперед': 'Previous and next day',
   'Сегодня': 'Today',
   'Скопировать день как markdown': 'Copy the day as markdown',
-  'На доску': 'To the board',
+  'На главную': 'Go home',
   'Выбрать голосование': 'Select a vote',
   'Пункт ниже и выше': 'Item below and above',
   'Решение по выбранному пункту, повторное нажатие снимает': 'Decision for the selected item, press again to clear it',

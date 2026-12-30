@@ -400,6 +400,25 @@ export const MIGRATIONS: Migration[] = [
   ALTER TABLE votes ADD COLUMN attention_at INTEGER;
   UPDATE votes SET attention_at = created_at WHERE status = 'open';
   `,
+  `
+  CREATE TABLE message_queue (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    images TEXT NOT NULL,
+    state TEXT NOT NULL DEFAULT 'waiting',
+    error TEXT,
+    after_stop INTEGER NOT NULL,
+    tab TEXT NOT NULL,
+    thread TEXT
+  );
+  CREATE INDEX message_queue_session ON message_queue(session_id, position);
+  `,
+  `
+  ALTER TABLE message_queue ADD COLUMN after_prompt INTEGER;
+  ALTER TABLE message_queue ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 function createReviewTables(db: DB): void {

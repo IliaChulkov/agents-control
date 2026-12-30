@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router';
+import { projectsAtStart } from '../../shared/home.ts';
 import { ShortcutsHelp } from './components/ShortcutsHelp.tsx';
 import { OPEN_HELP, useHotkeys } from './hotkeys.ts';
 import { Header } from './components/Header.tsx';
@@ -39,7 +40,7 @@ function ProjectTasksRedirect() {
 function StartBoard() {
   const { home, loaded } = useAppState();
   if (!home && !loaded) return <div className="empty empty-big">{t('Загрузка')}</div>;
-  return home?.start ? <ProjectsBoardView /> : <BoardView />;
+  return projectsAtStart(home?.start) ? <ProjectsBoardView /> : <BoardView />;
 }
 
 export function App() {

@@ -154,8 +154,7 @@ export function Header({ attention }: { attention: number }) {
   const openVotes = votes.filter((v) => v.status === 'open').length;
   const backlogOpen = backlog.filter((i) => i.state === 'open').length;
   const onVotes = pathname.startsWith('/votes');
-  const start = home?.start;
-  const paths = boardPaths(start);
+  const paths = boardPaths(home?.start);
   const badge = attention > 0 && (
     <span className="badge badge-attn" title={t('Ждут тебя')}>
       {attention}
@@ -165,7 +164,7 @@ export function Header({ attention }: { attention: number }) {
     { to: paths.stages, active: pathname === paths.stages || pathname === '/board', label: t('Доска'), testId: 'nav-board-link' },
     { to: paths.projects, active: pathname === paths.projects || pathname === '/projects', label: home?.title ?? t('Проекты'), testId: 'nav-projects-link' },
   ];
-  if (start) boards.reverse();
+  if (paths.projects === '/') boards.reverse();
 
   return (
     <header className="topbar">

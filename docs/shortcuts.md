@@ -117,7 +117,7 @@ Only with YouTrack.
 | H | Hide a closed session from the board, or bring it back |
 | P | Pin to the top of the column, or unpin |
 | ⌘Enter | Submit the review, testing, commit, subtask or question form |
-| Esc | Close the form, drop focus, go back to the board |
+| Esc | Close the form, drop focus, go back to the home page |
 | "Buttons" button | Choose the buttons in the card header. Hidden buttons still work through shortcuts |
 
 ## Inbox
@@ -137,7 +137,7 @@ Only with YouTrack.
 | R then R | Send to review |
 | T | Send to testing |
 | ⌘Enter | Submit the review or testing form |
-| Esc | Drop focus, then go to the board |
+| Esc | Drop focus, then go to the home page |
 
 ## Session diff
 
@@ -162,7 +162,7 @@ Only with YouTrack.
 | H L or ← → | Previous and next day |
 | T | Today |
 | C | Copy the day as markdown |
-| Esc | To the board |
+| Esc | Go home |
 
 ## Votes
 
@@ -170,7 +170,7 @@ Only with YouTrack.
 | --- | --- |
 | J K or ↑ ↓ | Select a vote |
 | Enter or O | Open |
-| Esc | To the board |
+| Esc | Go home |
 
 ## Vote
 

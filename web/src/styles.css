@@ -7410,3 +7410,112 @@ dialog.handoff {
   resize: vertical;
   text-overflow: ellipsis;
 }
+
+.message-queue {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  max-height: min(225px, 26dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font-size: 13px;
+}
+
+.mq-title {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  color: var(--accent);
+  font-weight: 600;
+  padding: 5px 9px;
+  background: var(--accent-soft);
+}
+
+.mq-title[aria-expanded='true'] .icon {
+  transform: rotate(90deg);
+}
+
+.mq-title span {
+  margin-left: auto;
+}
+
+.mq-item {
+  padding: 3px 6px;
+}
+
+.mq-item + .mq-title[aria-expanded='true'] .icon {
+  transform: rotate(90deg);
+}
+
+.mq-title span {
+  margin-left: auto;
+}
+
+.mq-item {
+  border-top: 1px solid var(--line);
+}
+
+.mq-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+}
+
+.mq-index {
+  color: var(--mut);
+  font-variant-numeric: tabular-nums;
+  min-width: 1.2em;
+  text-align: center;
+}
+
+.mq-text {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  padding: 4px 0;
+  cursor: pointer;
+}
+
+.mq-editor textarea {
+  width: 100%;
+  resize: vertical;
+  margin: 4px 0;
+}
+
+.mq-up .icon {
+  transform: rotate(-90deg);
+}
+
+.mq-down .icon {
+  transform: rotate(90deg);
+}
+
+.mq-row .mq-remove {
+  color: var(--bad);
+}
+
+.mq-row .mq-send {
+  color: var(--accent);
+}
+
+.mq-row button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.dside-foot:has(.mq-now) .btn {
+  white-space: nowrap;
+  flex: none;
+}

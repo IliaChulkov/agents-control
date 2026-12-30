@@ -587,10 +587,10 @@ export class AgtermWatcher implements Agterm {
     }
     if (!this.snapshot) this.log('connected');
     this.lastError = null;
-    this.snapshot = parseTrees(trees, windows, scanStartedAt);
-    this.snapshot.partial ||= !windowIds.length || trees.length !== targets.length;
+    const snapshot = parseTrees(trees, windows, scanStartedAt);
+    snapshot.partial ||= !windowIds.length || trees.length !== targets.length;
     if (this.opts.codex) {
-      const panes = this.snapshot.panes.filter((p) => p.agent === 'codex');
+      const panes = snapshot.panes.filter((p) => p.agent === 'codex');
       const threads = await this.opts.codex.find(panes).catch(() => new Map<AgtermPane, CodexThread>());
       for (const [pane, thread] of threads) {
         pane.thread = thread;
@@ -602,7 +602,8 @@ export class AgtermWatcher implements Agterm {
     if (this.stopped) return;
     try {
       const confirmed = [...closed].filter(([id, seq]) => this.closedTabs.get(id) === seq);
-      this.snapshot.closedTabs = new Set(confirmed.map(([id]) => id));
+      snapshot.closedTabs = new Set(confirmed.map(([id]) => id));
+      this.snapshot = snapshot;
       await this.opts.onSnapshot(this.snapshot);
       for (const [id, seq] of confirmed) {
         if (this.closedTabs.get(id) === seq) this.closedTabs.delete(id);

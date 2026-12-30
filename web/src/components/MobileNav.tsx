@@ -16,14 +16,13 @@ interface Tab {
 export function MobileNav({ attention }: { attention: number }) {
   const { votes, home, backlog } = useAppState();
   const { pathname } = useLocation();
-  const start = home?.start;
-  const paths = boardPaths(start);
+  const paths = boardPaths(home?.start);
   const openVotes = votes.filter((v) => v.status === 'open').length;
   const boards: Tab[] = [
     { to: paths.projects, label: home?.title ?? t('Проекты'), icon: 'projects', active: pathname === paths.projects || pathname === '/projects', testId: 'mnav-projects' },
     { to: paths.stages, label: t('Доска'), icon: 'board', active: pathname === paths.stages || pathname === '/board', testId: 'mnav-board' },
   ];
-  if (!start) boards.reverse();
+  if (paths.stages === '/') boards.reverse();
   const tabs: Tab[] = [
     { to: '/inbox', label: t('Входящие'), icon: 'inbox', active: pathname === '/inbox', badge: attention, testId: 'mnav-inbox' },
     ...boards,

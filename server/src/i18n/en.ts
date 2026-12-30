@@ -3,6 +3,9 @@ import { addEnglish } from '../../../shared/i18n.js';
 
 /** Russian text of the server and of `shared/` -> English. */
 export const EN: Record<string, string> = {
+  'Проверь сессию и повтори отправку вручную.': 'Check the session before sending again manually.',
+  'Очередь изменилась. Проверь сообщения.': 'The queue changed. Check the messages.',
+  'Контроллер перезапустился во время отправки. Проверь чат перед повтором.': 'The controller restarted during delivery. Check the chat before retrying.',
   'Сессия изменилась или временно недоступна. Выбери получателя заново.': 'Session changed or temporarily unavailable. Choose a recipient again.',
   'Выполни только это отдельное поручение. Основная задача остаётся в исходной сессии.': 'Carry out only this separate assignment. The main task stays in the original session.',
   'Проверь диалог в терминале получателя перед передачей.': 'Check the dialog in the receiving terminal before handing off the task.',
@@ -69,7 +72,7 @@ export const EN: Record<string, string> = {
   'Ответил': 'Answered',
   'Не засыпать': 'Keep awake',
   'минуту|минуты|минут': 'minute|minutes',
-  'Через {minutes} {unit} таймер закончится, и Мак сможет уснуть. Нажми, чтобы открыть доску и продлить таймер.': 'The timer ends in {minutes} {unit} and your Mac may go to sleep. Tap to open the board and extend the timer.',
+  'Через {minutes} {unit} таймер закончится, и Мак сможет уснуть. Нажми, чтобы открыть «Проекты» и продлить таймер.': 'The timer ends in {minutes} {unit} and your Mac may go to sleep. Tap to open Projects and extend the timer.',
   'Тест: agents-control · {machine}': 'Test: agents-control · {machine}',
   'Тест: agents-control': 'Test: agents-control',
   'Пуши работают. Тап откроет входящие': 'Push notifications work. A tap opens the inbox',

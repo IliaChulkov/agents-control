@@ -1,6 +1,6 @@
 import { homedir } from 'node:os';
 import { isAbsolute, normalize } from 'node:path';
-import { autoColumn } from '../../shared/home.js';
+import { autoColumn, projectsAtStart } from '../../shared/home.js';
 import type { TicketLinks } from '../../shared/tickets.js';
 import type { Card, HomeBoard, HomeColumn, LaunchAgent, PipelineKind } from '../../shared/types.js';
 import type { Bus } from './bus.js';
@@ -66,7 +66,7 @@ export class Home {
     config?: HomeConfig,
   ) {
     this.home = home ?? homedir();
-    this.config = config ?? { start: false, title: null, columns: [] };
+    this.config = config ?? { start: projectsAtStart(), title: null, columns: [] };
     this.seed();
   }
 

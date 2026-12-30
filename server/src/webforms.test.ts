@@ -3,13 +3,13 @@ import type { LaunchAgentOptions, LaunchOptions } from '../../shared/types.js';
 import { CLI_DEFAULT, backlogMessage, commandPreview, defaultEffort, defaultModel, initialChoice, launchChoice, matchesLaunch, modelChips, needsEffort, templateChoice } from '../../web/src/launchModel.ts';
 import { boardPaths, scopeOf, SHORTCUTS, visibleShortcuts } from '../../web/src/shortcuts.ts';
 
-it('opens the stage board by default and respects the project board override', () => {
-  expect(boardPaths()).toEqual({ stages: '/', projects: '/projects' });
-  expect(scopeOf('/')).toBe('board');
-  expect(boardPaths(true)).toEqual({ stages: '/board', projects: '/' });
-  expect(scopeOf('/', true)).toBe('home');
-  expect(scopeOf('/projects')).toBe('home');
-  expect(scopeOf('/board', true)).toBe('board');
+it.each([undefined, true, false])('keeps navigation and shortcuts consistent for home.start=%s', (start) => {
+  const paths = boardPaths(start);
+  expect(paths).toEqual(start === false ? { stages: '/', projects: '/projects' } : { stages: '/board', projects: '/' });
+  expect(scopeOf(paths.projects, start)).toBe('home');
+  expect(scopeOf(paths.stages, start)).toBe('board');
+  expect(scopeOf('/projects', start)).toBe('home');
+  expect(scopeOf('/board', start)).toBe('board');
 });
 
 const MODELS = [

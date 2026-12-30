@@ -120,6 +120,23 @@ export function readTranscript(path: string | null | undefined, limit = 40): Pro
   return scanBackwards(path, entryFromLine, Math.max(1, Math.min(limit, 500)));
 }
 
+export async function completedClaudeAnswer(path: string, session: string) {
+  const [last] = await scanBackwards(path, (raw) => {
+    let line: Line & { sessionId?: string; message?: { stop_reason?: string } };
+    try {
+      line = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+    if (line.isMeta || line.isSidechain || (line.type !== 'user' && line.type !== 'assistant')) return null;
+    if (line.type !== 'assistant' || line.message?.stop_reason !== 'end_turn' || (line.sessionId && line.sessionId !== session)) return false;
+    const entry = entryFromLine(raw);
+    const at = Date.parse(entry?.ts ?? '');
+    return entry && at ? { text: entry.text, at } : false;
+  }, 1);
+  return last || null;
+}
+
 export async function lastAssistantText(path: string | null | undefined): Promise<string | null> {
   if (!path) return null;
   const [entry] = await scanBackwards(path, (raw) => {

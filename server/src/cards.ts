@@ -1,6 +1,6 @@
 import { skillPrefix } from '../../shared/slash.js';
 import { createHash } from 'node:crypto';
-import type { HandoffTarget } from '../../shared/types.js';
+import type { HandoffTarget, QueuedMessage } from '../../shared/types.js';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import type { AgentQuestion, BoardGit, Card, CardChild, CardDetail, CardDiff, DiffCommits, ReviewSent, ReviewState, ReviewThread, CardLastMessage, CardMessageKind, CardTask, OpenDirTarget, OpenResult, RemoteControlResult, SentMessage, Stage, VoteSummary } from '../../shared/types.js';
@@ -33,6 +33,7 @@ import { titleIssue } from '../../shared/issue.js';
 import type { Tasks } from './tasks.js';
 import type { VoteRow, Votes } from './votes.js';
 import { t } from '../../shared/i18n.js';
+import { MessageQueue, MESSAGE_MAX } from './messageQueue.js';
 import { onDefaultBoard } from '../../shared/board.js';
 
 const SCREEN_LINES = 30;
@@ -51,7 +52,6 @@ const KNOWN_REPOS = 30;
 const KNOWN_CWDS = 300;
 const SUMMARY_MAX = 1000;
 const NOTE_MAX = 2000;
-const MESSAGE_MAX = 8000;
 const SENT_LIMIT = 5;
 // Claude Code changed the footer case over versions: "Enter to select" -> "enter to select", and dropped "Chat about this".
 const DIALOG_MARK = /enter to select|chat about this/i;
@@ -376,6 +376,7 @@ export class Cards {
   artifacts: Artifacts | null = null;
   childAsks: ChildAsks | null = null;
   readonly reviews: Reviews;
+  readonly queue: MessageQueue;
 
   constructor(opts: CardsOptions) {
     this.db = opts.db;
@@ -394,6 +395,7 @@ export class Cards {
     this.ytBase = opts.ytBase ?? (async () => '');
     this.branches = new BranchCache(opts.git);
     this.reviews = new Reviews(opts.db, opts.git);
+    this.queue = new MessageQueue(this.db, this.sessions, this.uploads, (row) => !!this.dialogs?.get(row.id) || isCompacting(row, Date.now()));
     this.feed.setBuilder((id) => this.buildForFeed(id));
   }
 
@@ -515,6 +517,8 @@ export class Cards {
       stageSource: source,
       activity,
       busy: r.status === 'active',
+      queue: r.agent === 'claude' || r.agent === 'codex' ? this.queue.list(r.id) : undefined,
+      waitingForInput: r.status === 'waiting',
       attention,
       dialog,
       suggestion: this.dialogs?.suggestion(r.id) ?? null,
@@ -913,7 +917,7 @@ export class Cards {
 
   private readonly sendingSuggestions = new Set<string>();
 
-  async message(id: string, body: unknown): Promise<SentMessage> {
+  async message(id: string, body: unknown): Promise<SentMessage | { queued: true; queue: QueuedMessage[] }> {
     const row = this.requireRow(id, true);
     const raw = isObject(body) ? body.text : undefined;
     if (raw != null && typeof raw !== 'string') throw badRequest('text must be a string');
@@ -928,11 +932,18 @@ export class Cards {
       if (this.sendingSuggestions.has(key) || !this.sessions.canSuggestReply(row, body.suggestionFor)) throw conflict('suggestion is no longer current');
       this.sendingSuggestions.add(key);
     }
-    try {
+    const send = async (beforePaste?: () => void) => {
       if (!key) await this.closeQuestion(row);
-      const sent = await this.sessions.deliver(row, text, Date.now(), images);
+      const sent = await this.sessions.deliver(row, text, Date.now(), images, null, null, undefined, beforePaste);
       this.sessions.broadcast(id);
       return sent;
+    };
+    try {
+      const mode = isObject(body) ? body.mode : undefined;
+      if (!key && (mode === 'auto' || mode === 'now') && (row.agent === 'codex' || row.agent === 'claude')) {
+        return await this.queue.compose(row, text, images.map((image) => image.id), mode === 'now', send);
+      }
+      return await send();
     } finally {
       if (key) this.sendingSuggestions.delete(key);
     }

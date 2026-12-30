@@ -1,5 +1,16 @@
 /** Russian interface text -> English. */
 const dict: Record<string, string> = {
+  'На паузе': 'Paused',
+  'Проверь отправку': 'Check delivery',
+  'Добавлено в очередь': 'Queued',
+  'Enter в очередь, Shift+Enter новая строка': 'Enter to queue, Shift+Enter for a new line',
+  'Отправить сейчас': 'Send now',
+  'Сейчас': 'Now',
+  'В очередь': 'Queue',
+  'Изменить сообщение': 'Edit message',
+  'Не удалось изменить очередь': 'Could not update the queue',
+  'Переместить выше': 'Move up',
+  'Переместить ниже': 'Move down',
   'Передать поручение': 'Delegate a task',
   'из другой сессии': 'from another session',
   'справа': 'right',

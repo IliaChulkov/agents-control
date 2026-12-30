@@ -208,11 +208,11 @@ export class Push {
     await this.publish({
       topic: ntfy.topic,
       title: this.opts.machine ? `${title} · ${this.opts.machine}` : title,
-      message: t('Через {minutes} {unit} таймер закончится, и Мак сможет уснуть. Нажми, чтобы открыть доску и продлить таймер.', {
+      message: t('Через {minutes} {unit} таймер закончится, и Мак сможет уснуть. Нажми, чтобы открыть «Проекты» и продлить таймер.', {
         minutes,
         unit: plural(minutes, 'минуту', 'минуты', 'минут'),
       }),
-      click: `${this.opts.baseUrl.replace(/\/+$/, '')}/board`,
+      click: `${this.opts.baseUrl.replace(/\/+$/, '')}/projects`,
       priority: 3,
       tags: ['alarm_clock'],
     });

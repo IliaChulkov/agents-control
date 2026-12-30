@@ -527,6 +527,45 @@
     flex-wrap: wrap;
   }
 
+  .message-form .dside-foot:has(.mq-now) {
+    gap: 5px;
+  }
+
+  .dside-foot > .mq-now {
+    margin-left: auto;
+  }
+
+  .dside-foot > .mq-now + .btn-primary {
+    margin-left: 0;
+  }
+
+  .dside-foot:has(.mq-now) .btn {
+    padding-inline: 8px;
+  }
+
+  .mq-title {
+    min-height: 32px;
+  }
+
+  .mq-text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    padding-block: 0;
+  }
+
+  .mq-row .icon-btn {
+    width: 34px;
+    height: 36px;
+    flex: none;
+  }
+
+  .mq-editor textarea {
+    font-size: 16px;
+  }
+
   .message-form .att-strip {
     flex-wrap: nowrap;
     overflow-x: auto;

@@ -14,7 +14,7 @@ import { badRequest, conflict, notFound } from './errors.js';
 import { isDir, shellCommand, shq } from './launch.js';
 import { RECENT_ENDED_MS, type Projects } from './projects.js';
 import { asRole, inferAutoStage, isStage } from './stage.js';
-import { cleanTranscriptText, contextUsage, lastAssistantText, type ContextUsage } from './transcript.js';
+import { cleanTranscriptText, completedClaudeAnswer, contextUsage, lastAssistantText, type ContextUsage } from './transcript.js';
 import { withImages } from './uploads.js';
 import { parseDialog, parseSuggestion } from './dialogs.js';
 import { isFolderTrust } from '../../shared/dialog.js';
@@ -344,6 +344,14 @@ export function stopAt(row: Pick<SessionRow, 'seen_at'>, now: number): number {
   return Math.max(now, (row.seen_at ?? 0) + 1);
 }
 
+function paneStatusOf(p: AgtermPane) {
+  const turn = p.thread?.turn;
+  const answered = turn && !turn.active && turn.stopped > 0 && turn.answerAt === turn.stopped;
+  return p.status === 'blocked' && answered && (p.statusAt ?? 0) <= turn.stopped ? 'completed' : p.status;
+}
+
+export class DeferInput extends Error {}
+
 export class Sessions {
   onTrigger: (id: string, trigger: HookTrigger) => void = () => undefined;
   onBroadcast: (id: string) => void = () => undefined;
@@ -406,7 +414,26 @@ export class Sessions {
     return this.tabOpen(row) && this.agentInPane(row);
   }
 
-  handoffPane(row: SessionRow) {
+  async refreshAgent() {
+    await this.agterm.refresh?.();
+  }
+
+  async recoverQueueStops() {
+    const rows = this.db.prepare(`SELECT s.* FROM sessions s WHERE s.kind = 'claude' AND s.status IN ('active', 'idle')
+      AND s.transcript_path IS NOT NULL AND EXISTS (SELECT 1 FROM message_queue q WHERE q.session_id = s.id AND q.tab = s.agterm_session_id)`).all() as SessionRow[];
+    for (const row of rows) {
+      const answer = await completedClaudeAnswer(row.transcript_path!, row.id).catch(() => null);
+      if (!answer || answer.at <= Math.max(row.last_prompt_at ?? 0, row.last_stop_at ?? 0)) continue;
+      const current = this.row(row.id);
+      if (!current || current.status !== row.status || current.last_event_at !== row.last_event_at || current.transcript_path !== row.transcript_path ||
+        current.last_prompt_at !== row.last_prompt_at || current.last_stop_at !== row.last_stop_at) continue;
+      this.update(row.id, { status: 'idle', last_stop_at: answer.at, last_message_at: answer.at, last_message: clip(answer.text),
+        waiting_reason: null, step: null, step_at: null, unread: 1, last_event_at: Math.max(answer.at, row.last_event_at) });
+      this.broadcast(row.id);
+    }
+  }
+
+  handoffPane(row: SessionRow, requireThread = false) {
     const tab = row.agterm_session_id;
     if (!tab || !this.tabOpen(row)) return null;
     const side = normalizePane(row.agterm_pane) ?? 'left';
@@ -414,11 +441,12 @@ export class Sessions {
     const live = snapshot?.panes.find((p) => p.sessionId === tab &&
       (row.agterm_pane_id && p.paneId ? row.agterm_pane_id === p.paneId : side === p.pane));
     if (this.agterm.current && !live) return null;
+    if (requireThread && live && row.agent === 'codex' && !live.thread) return null;
     if (live && (!interactivePane(live) || live.agent !== row.agent || (live.thread && live.thread.path !== row.transcript_path))) return null;
     const pane = live?.pane ?? side;
     const agent = this.agterm.paneForeground?.(tab, pane);
     if ((agent && agent !== row.agent) || !this.agentInPane({ agterm_session_id: tab, agterm_pane: pane })) return null;
-    return { pane, paneId: live?.paneId ?? row.agterm_pane_id, blocked: (live?.status ?? row.agterm_status) === 'blocked' };
+    return { pane, paneId: live?.paneId ?? row.agterm_pane_id, blocked: (live ? paneStatusOf(live) : row.agterm_status) === 'blocked' };
   }
 
   canSuggestReply(row: SessionRow | null, stoppedAt: unknown): boolean {
@@ -564,6 +592,7 @@ export class Sessions {
              OR EXISTS (SELECT 1 FROM tasks WHERE session_id = @id)
              OR EXISTS (SELECT 1 FROM votes WHERE session_id = @id)
              OR EXISTS (SELECT 1 FROM messages WHERE session_id = @id)
+             OR EXISTS (SELECT 1 FROM message_queue WHERE session_id = @id)
              OR EXISTS (SELECT 1 FROM card_boards WHERE session_id = @id)
              OR EXISTS (SELECT 1 FROM agterm_dupes WHERE session_id = @id) AS used`,
       )
@@ -685,7 +714,9 @@ export class Sessions {
       this.db.prepare('DELETE FROM agterm_dupes WHERE session_id = ?').run(id);
       this.addEvent(id, 'agterm.handover', { agtermSessionId: d.tab, pane: d.pane }, now);
       const placeholder = `agterm:${d.tab}:${d.pane}`;
-      if (!this.row(placeholder)) return { placeholder: null };
+      const temporary = this.row(placeholder);
+      if (!temporary) return { placeholder: null };
+      this.adoptQueue(temporary, this.row(id)!, d.tab);
       this.db.prepare('DELETE FROM sessions WHERE id = ?').run(placeholder);
       return { placeholder };
     }
@@ -994,6 +1025,7 @@ export class Sessions {
         if (dupe) {
           if (this.endCodex(dupe, now, true)) touched.push(dupe.id);
           else {
+            if (dupe.agent === 'claude') this.adoptQueue(dupe, row, agtermSessionId, ctx.agtermPaneId);
             this.db.prepare('DELETE FROM sessions WHERE id = ?').run(dupe.id);
             removed.push(dupe.id);
           }
@@ -1074,7 +1106,8 @@ export class Sessions {
     images: { id: string; path: string }[] = [],
     keys: string[] | null = null,
     origin: MessageOrigin | null = null,
-    beforeSend?: () => void,
+    beforeSend?: (compactAt?: number) => void,
+    beforePaste?: () => void,
   ): Promise<SentMessage> {
     const compact = row.agent === 'codex' && text.trim() === '/compact' && !keys && !images.length;
     if (compact) {
@@ -1106,23 +1139,32 @@ export class Sessions {
         const prompt = withImages(text, images.map((i) => i.path));
         // Codex can treat Enter after a burst of fast keystrokes as part of the paste.
         const codex = row.agent === 'codex';
+        let checked = false;
         await this.agterm.send(row.agterm_session_id as string, row.agterm_pane, prompt, {
           bracketedPaste: codex,
-          ...(beforeSend && {
+          ...((beforePaste || beforeSend) && {
             paneId: row.agterm_pane_id ?? undefined,
             beforeInput: async (phase) => {
+              if (!checked) beforePaste?.();
+              checked = true;
+              if (!beforeSend) return;
               await this.agterm.refresh?.();
-              beforeSend();
+              beforeSend(compact ? now : undefined);
               const screen = await this.screen(row, 80);
               if (screen == null || parseDialog(screen)) throw conflict(t('Проверь диалог в терминале получателя перед передачей.'));
               if (phase === 'paste' && !(await this.inputEmpty(row, screen))) throw conflict(t('В терминале получателя есть неотправленный текст.'));
-              beforeSend();
+              beforeSend(compact ? now : undefined);
             },
           }),
           ...(codex && !prompt.startsWith('/') ? { codexTranscript: () => this.row(row.id)?.transcript_path ?? null } : {}),
         });
       }
     } catch (err) {
+      if (err instanceof DeferInput) {
+        this.db.prepare('DELETE FROM messages WHERE id = ?').run(messageId);
+        if (compact && this.row(row.id)?.compacting_at === now) this.update(row.id, { compacting_at: null });
+        throw err;
+      }
       error = (err as Error).message || 'send failed';
       if (compact && this.row(row.id)?.compacting_at === now) this.update(row.id, { compacting_at: null });
     }
@@ -1302,6 +1344,18 @@ export class Sessions {
     return { delivered: !error, error };
   }
 
+  private adoptQueue(from: SessionRow, to: SessionRow, tab: string, paneId?: string | null) {
+    if (from.agent !== to.agent || from.agterm_session_id !== tab || (from.agterm_pane_id && paneId && from.agterm_pane_id !== paneId)) return;
+    const entries = this.db.prepare('SELECT id FROM message_queue WHERE session_id = ? AND tab = ? AND thread IS NULL ORDER BY position')
+      .all(from.id, tab) as { id: number }[];
+    if (!entries.length) return;
+    const tail = this.db.prepare('SELECT position, after_stop, after_prompt FROM message_queue WHERE session_id = ? ORDER BY position DESC LIMIT 1')
+      .get(to.id) as { position: number; after_stop: number; after_prompt: number | null } | undefined;
+    const move = this.db.prepare('UPDATE message_queue SET session_id = ?, position = ?, thread = ?, after_stop = ?, after_prompt = ? WHERE id = ?');
+    entries.forEach(({ id }, index) => move.run(to.id, (tail?.position ?? 0) + index + 1, to.transcript_path,
+      tail?.after_stop ?? to.last_stop_at ?? 0, tail?.after_prompt ?? null, id));
+  }
+
   private agtermRow(tab: string, pane: string | null): SessionRow | undefined {
     return this.db.prepare("SELECT * FROM sessions WHERE kind = 'agterm' AND status != 'ended' AND agterm_session_id = ? AND agterm_pane = ?")
       .get(tab, pane ?? 'left') as SessionRow | undefined;
@@ -1407,7 +1461,7 @@ export class Sessions {
           id = saved.id;
         } else if (current?.transcript_path) id = undefined;
       }
-      if (current?.transcript_path && p.agent !== 'codex') id = undefined;
+      if (current && (current.agent !== p.agent || (current.agterm_pane_id && p.paneId && current.agterm_pane_id !== p.paneId))) id = undefined;
       if (!id) {
         const base = `agterm:${key}`;
         id = this.row(base) ? `${base}:${randomUUID()}` : base;
@@ -1471,6 +1525,11 @@ export class Sessions {
             summarize.set(r.id, 'stop');
             continue;
           }
+          if (r.agent === 'codex' && !r.transcript_path) {
+            const replacement = [...wanted].find(([, p]) => p.sessionId === r.agterm_session_id && p.pane === r.agterm_pane && p.thread);
+            const saved = replacement && existing.get(replacement[0]);
+            if (saved && replacement) this.adoptQueue(r, saved, replacement[1].sessionId, replacement[1].paneId);
+          }
           this.db.prepare('DELETE FROM sessions WHERE id = ?').run(r.id);
           removed.push(r.id);
         }
@@ -1478,8 +1537,7 @@ export class Sessions {
       for (const [id, p] of wanted) {
         let prev = existing.get(id);
         const turn = p.thread?.turn;
-        const finishedWithAnswer = turn && !turn.active && turn.stopped > 0 && turn.answerAt === turn.stopped;
-        const paneStatus = p.status === 'blocked' && finishedWithAnswer && (p.statusAt ?? 0) <= turn.stopped ? 'completed' : p.status;
+        const paneStatus = paneStatusOf(p);
         const busy = turn?.started || turn?.stopped ? turn.active : paneStatus === 'active';
         const status: SessionStatus = paneStatus === 'blocked' ? 'waiting' : busy ? 'active' : 'idle';
         const waitingReason = paneStatus === 'blocked' ? 'blocked' : null;
@@ -1522,6 +1580,7 @@ export class Sessions {
           fields.task_ext_id = reg.task_ext_id;
           if (prev.parent_session_id == null) demoted.push(id);
         }
+        if (p.paneId && prev.agterm_pane_id !== p.paneId) fields.agterm_pane_id = p.paneId;
         if (prev.agent !== p.agent) fields.agent = p.agent;
         if (prev.cwd !== p.cwd) fields.cwd = p.cwd;
         if (prev.project_id !== projectId) fields.project_id = projectId;
@@ -1542,6 +1601,10 @@ export class Sessions {
           fields.compacting_at = null;
         }
         if (p.thread && turn) {
+          if (!prev.transcript_path) {
+            this.db.prepare(`UPDATE message_queue SET thread = ?, after_stop = max(after_stop, created_at - 1)
+              WHERE session_id = ? AND tab = ? AND thread IS NULL`).run(p.thread.path, id, p.sessionId);
+          }
           const details: Partial<SessionRow> = {
             ...codexContextFields(prev, turn, p.thread.path),
             transcript_path: p.thread.path,

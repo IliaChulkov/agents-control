@@ -742,7 +742,7 @@ export function CardView() {
     return (
       <div className="detail">
         <Link to="/" className="back">
-          {t('Доска')}
+          {t('На главную')}
         </Link>
         <div className="empty empty-big">{error ?? t('Загрузка')}</div>
       </div>

@@ -1,3 +1,4 @@
+import { projectsAtStart } from '../../shared/home.ts';
 import { t } from './i18n.ts';
 
 export type ShortcutScope = 'global' | 'home' | 'board' | 'yt' | 'card' | 'votes' | 'vote' | 'inbox' | 'diff' | 'journal' | 'backlog';
@@ -123,7 +124,7 @@ export const SHORTCUTS: ShortcutGroup[] = [
       ['H', t('Скрыть закрытую сессию с доски или вернуть')],
       ['P', t('Закрепить наверху колонки или открепить')],
       ['⌘Enter', t('Отправить форму ревью, теста, коммита, подзадачи или вопроса')],
-      ['Esc', t('Закрыть форму, снять фокус, вернуться на доску')],
+      ['Esc', t('Закрыть форму, снять фокус, вернуться на главную')],
       [t('Кнопка «Кнопки»'), t('Выбрать кнопки в шапке карточки. Скрытые кнопки работают по шорткатам')],
     ],
   },
@@ -144,7 +145,7 @@ export const SHORTCUTS: ShortcutGroup[] = [
       [t('R затем R'), t('Отправить на ревью')],
       ['T', t('Отправить на тест')],
       ['⌘Enter', t('Отправить форму ревью или теста')],
-      ['Esc', t('Снять фокус, потом на доску')],
+      ['Esc', t('Снять фокус, потом на главную')],
     ],
   },
   {
@@ -171,7 +172,7 @@ export const SHORTCUTS: ShortcutGroup[] = [
       [t('H L или ← →'), t('День назад и вперед')],
       ['T', t('Сегодня')],
       ['C', t('Скопировать день как markdown')],
-      ['Esc', t('На доску')],
+      ['Esc', t('На главную')],
     ],
   },
   {
@@ -180,7 +181,7 @@ export const SHORTCUTS: ShortcutGroup[] = [
     rows: [
       [t('J K или ↑ ↓'), t('Выбрать голосование')],
       [t('Enter или O'), t('Открыть')],
-      ['Esc', t('На доску')],
+      ['Esc', t('На главную')],
     ],
   },
   {
@@ -218,11 +219,11 @@ export function visibleShortcuts(on: Partial<Record<ShortcutFeature, boolean>>):
   return SHORTCUTS.filter((g) => !g.feature || on[g.feature]).map((g) => ({ ...g, rows: g.rows.filter(([, , feature]) => !feature || on[feature]) }));
 }
 
-export function boardPaths(start = false): { stages: string; projects: string } {
-  return start ? { stages: '/board', projects: '/' } : { stages: '/', projects: '/projects' };
+export function boardPaths(start?: boolean): { stages: string; projects: string } {
+  return projectsAtStart(start) ? { stages: '/board', projects: '/' } : { stages: '/', projects: '/projects' };
 }
 
-export function scopeOf(pathname: string, start = false): ShortcutScope {
+export function scopeOf(pathname: string, start?: boolean): ShortcutScope {
   if (pathname === '/inbox') return 'inbox';
   if (pathname === '/journal') return 'journal';
   if (pathname === '/backlog') return 'backlog';
@@ -231,6 +232,6 @@ export function scopeOf(pathname: string, start = false): ShortcutScope {
   if (pathname.startsWith('/yt')) return 'yt';
   if (pathname === '/votes') return 'votes';
   if (pathname.startsWith('/votes/')) return 'vote';
-  if (pathname === '/projects' || (pathname === '/' && start)) return 'home';
+  if (pathname === '/projects' || (pathname === '/' && projectsAtStart(start))) return 'home';
   return 'board';
 }

@@ -1,5 +1,9 @@
 import type { HomeColumn } from './types.js';
 
+export function projectsAtStart(start?: unknown): boolean {
+  return start !== false;
+}
+
 function matches(path: string, folder: string): boolean {
   if (!folder.endsWith('/*')) return path === folder;
   const root = folder.slice(0, -2);

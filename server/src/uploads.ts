@@ -24,7 +24,7 @@ export function sniffImage(data: Buffer): { ext: string; mime: string } | null {
 }
 
 export class Uploads {
-  constructor(readonly dir: string) {}
+  constructor(readonly dir: string, private readonly retained?: () => Set<string>) {}
 
   async save(data: Buffer, now = Date.now()): Promise<UploadResult> {
     if (!data.length) throw badRequest('image is empty');
@@ -69,8 +69,9 @@ export class Uploads {
     } catch {
       return 0;
     }
+    const retained = this.retained?.();
     for (const name of names) {
-      if (!ID_RE.test(name)) continue;
+      if (retained?.has(name) || !ID_RE.test(name)) continue;
       const file = join(this.dir, name);
       try {
         if (now - statSync(file).mtimeMs > ttlMs) {

@@ -165,7 +165,7 @@ export function InboxView() {
               : t('Никто не ждет. Когда агент спросит или ответит, карточка появится здесь')}
           <div>
             <Link to="/" className="linkbtn">
-              {t('На доску')}
+              {t('На главную')}
             </Link>
           </div>
         </div>

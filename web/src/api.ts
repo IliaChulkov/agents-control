@@ -1,6 +1,6 @@
 import type { ChildAsk, BacklogItem, Card, CardDetail, CardTerminal, CardDiff, ChatPage, DiffCommits, DiffScope, Journal, LaunchTemplate, LaunchTemplateRequest, PrereviewStatus, ReviewQuestionRequest, ReviewRequest, ReviewSent, ReviewState, ReviewThread, DialogChoice, LaunchOptions, LaunchPickResult, LaunchRequest, LaunchResult, QuestionAnswerRequest, RemoteControlResult, SubtaskBrief, SubtaskRequest, SubtaskResult, SentMessage, StopResult, UploadResult, CloseResult, FocusResult, HomeBoard, HomeColumn, OpenDirTarget, OpenResult, OpenFileResult, SlashCommand, Vote, VoteAnswer, VoteSummary, YtBoard, YtIssue } from '../../shared/types.ts';
 
-import type { HandoffTarget } from '../../shared/types.ts';
+import type { HandoffTarget, QueueAction, QueuedMessage } from '../../shared/types.ts';
 
 export type CardActionKind = 'review' | 'test';
 export type CardActionAgents = 'claude' | 'codex' | 'both';
@@ -82,6 +82,10 @@ export const api = {
   answerQuestion: (id: string, body: QuestionAnswerRequest) => post<SentMessage>(`/cards/${enc(id)}/answer`, body),
   dialog: (id: string, body: DialogChoice) => post<{ delivered: boolean; error: string | null }>(`/cards/${enc(id)}/dialog`, body),
   suggestion: (id: string, stoppedAt: number, signal: AbortSignal) => post<{ suggestion: string | null }>(`/cards/${enc(id)}/suggestion`, { stoppedAt }, signal),
+  compose: (id: string, text: string, images: string[], mode: 'auto' | 'now', suggestionFor?: number) =>
+    post<SentMessage | { queued: true; queue: QueuedMessage[] }>(`/cards/${enc(id)}/message`, { text, images, mode, suggestionFor }),
+  changeQueue: (id: string, item: number, action: QueueAction, text?: string, original?: string) =>
+    post<QueuedMessage[]>(`/cards/${enc(id)}/queue/${item}`, { action, text, original }),
   message: (id: string, text: string, images: string[] = [], suggestionFor?: number) =>
     post<SentMessage>(`/cards/${enc(id)}/message`, { text, images: images.length ? images : undefined, suggestionFor }),
   upload: (file: Blob) => req<UploadResult>('/uploads', { method: 'POST', headers: { 'Content-Type': file.type || 'application/octet-stream' }, body: file }),

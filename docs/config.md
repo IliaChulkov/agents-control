@@ -140,7 +140,7 @@ A jump to a line works in IntelliJ IDEA, VS Code, Cursor, Windsurf, VSCodium, Ze
 
 ```json
 "home": {
-  "start": false,
+  "start": true,
   "title": "My projects",
   "columns": [
     { "name": "Backend", "cwd": "~/git/backend", "paths": ["~/git/backend-tools"] },
@@ -152,7 +152,7 @@ A jump to a line works in IntelliJ IDEA, VS Code, Cursor, Windsurf, VSCodium, Ze
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `home.start` | boolean | `false` | The stage board opens at `/` by default. Set to `true` to open Projects instead. Direct links to `/board` and `/projects` work in both modes. |
+| `home.start` | boolean | `true` | Projects opens at `/` by default. Set to `false` to open the stage board. Direct links to `/board` and `/projects` work in both modes. |
 | `home.title` | string | "Projects" | The name of the tab. |
 | `home.columns` | list | `[]` | The starting columns. They are added once, to an empty board. After that edit columns in the interface. An item is a name, or an object. |
 | `home.columns[].name` | string | required | The column name. |

@@ -100,7 +100,7 @@ What a push sends to the ntfy server: the card title, the first 300 characters o
 
 The moon button in the header turns on `caffeinate -d -i` for 1, 3 or 8 hours, or until you turn it off. The Mac does not sleep and the screen does not go dark. The button shows the time left. The timer survives a service restart. This does not wake a sleeping Mac: set the timer while it is online. A MacBook with a closed lid sleeps anyway.
 
-With ntfy enabled, you get a reminder 10 minutes before the timer ends. Tap it to open the board and extend the timer. There is no reminder when you keep the Mac awake indefinitely.
+With ntfy enabled, you get a reminder 10 minutes before the timer ends. Tap it to open Projects and extend the timer. There is no reminder when you keep the Mac awake indefinitely.
 
 ## Read messages aloud
 

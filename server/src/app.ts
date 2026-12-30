@@ -162,7 +162,9 @@ export function createServices(opts: ServicesOptions): Services {
     }, opts.autocloseDelayMs ?? 8000);
     timer.unref();
   };
-  const uploads = new Uploads(opts.uploadsDir ?? join(tmpdir(), 'agc-uploads'));
+  const uploads = new Uploads(opts.uploadsDir ?? join(tmpdir(), 'agc-uploads'), () => new Set(
+    opts.db.prepare('SELECT DISTINCT value FROM message_queue, json_each(message_queue.images)').pluck().all() as string[],
+  ));
   const kiloChat = new KiloChat(opts.db, opts.kiloDb ?? join(opts.home ?? homedir(), '.local', 'share', 'kilo', 'kilo.db'), opts.launch?.kilo?.enabled === true);
   const dialogs = new Dialogs(opts.db, sessions, opts.agterm);
   const youtrack = new Youtrack({ config: opts.youtrack, fetch: opts.ytFetch, home: opts.home });
@@ -730,6 +732,11 @@ export function createApp(services: Services, opts: AppOptions): Hono {
   });
   app.post('/api/cards/:id/dialog', async (c) => c.json(await dialogs.choose(cards.requireRow(c.req.param('id'), true), await body(c))));
   app.post('/api/cards/:id/answer', async (c) => c.json(await cards.answer(c.req.param('id'), await body(c))));
+  app.post('/api/cards/:id/queue/:item', async (c) => {
+    const id = c.req.param('id');
+    await cards.queue.update(id, Number(c.req.param('item')), asObject(await body(c)));
+    return c.json(cards.queue.list(id));
+  });
   app.post('/api/cards/:id/message', async (c) => c.json(await cards.message(c.req.param('id'), await body(c))));
   app.get('/api/cards/:id/handoff-targets', (c) => c.json(cards.handoffTargets(c.req.param('id'))));
   app.post('/api/cards/:id/handoff-draft', async (c) => {

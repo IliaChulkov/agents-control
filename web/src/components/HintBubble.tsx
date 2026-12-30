@@ -8,7 +8,7 @@ export function useSuggestionHint(card: Card, inputTestId: string, send: (hint: 
   const [used, setUsed] = useState<string | null>(null);
   const [reply, setReply] = useState<{ id: string; at: number; text: string } | null>(null);
   const { id, stoppedAt } = card;
-  const available = card.canMessage && !card.busy;
+  const available = card.canMessage && !card.busy && !card.queue?.length;
   const codex = card.agent === 'codex' && available && !card.dialog && (!card.attention || card.attention === 'answered');
   const suggestion = card.agent === 'codex' ? (codex && reply?.id === id && reply.at === stoppedAt ? reply.text : null) : card.suggestion;
   const hint = available && suggestion !== used ? suggestion : null;

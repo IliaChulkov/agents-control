@@ -52,6 +52,16 @@ export interface MessageOrigin {
   tab: string | null;
 }
 
+export interface QueuedMessage {
+  id: number;
+  text: string;
+  images: string[];
+  state: 'waiting' | 'paused' | 'sending' | 'failed';
+  error: string | null;
+}
+
+export type QueueAction = 'up' | 'down' | 'pause' | 'save' | 'remove' | 'send';
+
 export interface SentMessage {
   id: number;
   sessionId: string;
@@ -471,6 +481,8 @@ export interface Card {
   stageSource: 'auto' | 'agent' | 'summary' | 'child';
   activity: Activity;
   busy: boolean;
+  queue?: QueuedMessage[];
+  waitingForInput?: boolean;
   attention: AttentionReason | null;
   dialog: TerminalDialog | null;
   suggestion: string | null;

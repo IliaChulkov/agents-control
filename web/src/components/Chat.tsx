@@ -1,10 +1,10 @@
 import { t } from '../i18n.ts';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import type { Card, CardLastMessage, ChatItem, MessageOrigin, SentMessage } from '../../../shared/types.ts';
 import { Link } from 'react-router';
 import { api } from '../api.ts';
 import { spokenQuestion } from '../speech.ts';
-import { chatRows } from '../chatTurns.ts';
+import { chatMessageRoles, chatRows } from '../chatTurns.ts';
 import { useAutoCollapseProgress } from '../viewPrefs.ts';
 import { ago, clock, rolesLabel } from '../format.ts';
 import { useNow } from '../hooks.ts';
@@ -22,6 +22,15 @@ const IMAGES_SUFFIX = /\s*\((?:скриншоты?|screenshots?), [^:()]+: ([^)]
 
 function toolName(name: string): string {
   return name.startsWith('mcp__') ? name.split('__').pop() || name : name;
+}
+
+function textPoint(event: MouseEvent<HTMLDivElement>) {
+  const { target, clientX: x, clientY: y } = event;
+  if (event.button !== 0 || event.detail !== 1 || event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return null;
+  if (!(target instanceof Element) || !target.closest('.md') || target.closest('a, button, img, summary')) return null;
+  const caret = document.caretPositionFromPoint?.(x, y);
+  if (!caret || !(caret.offsetNode instanceof Text) || !event.currentTarget.contains(caret.offsetNode)) return null;
+  return { node: caret.offsetNode, offset: caret.offset, x, y };
 }
 
 function Tools({ tools }: { tools: { name: string; count: number }[] }) {
@@ -144,7 +153,9 @@ export function Chat({
   const [older, setOlder] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [away, setAway] = useState(false);
+  const [held, setHeld] = useState<ReturnType<typeof chatMessageRoles> | null>(null);
   const box = useRef<HTMLDivElement>(null);
+  const dragStart = useRef<ReturnType<typeof textPoint>>(null);
   const stick = useRef(true);
   const seenIdx = useRef(-1);
   const keep = useRef<number | null>(null);
@@ -206,16 +217,36 @@ export function Chat({
       .finally(() => setOlder(false));
   }, [card.id, older]);
 
+  useEffect(() => {
+    const sync = () => {
+      const selection = window.getSelection();
+      const selected = selection && !selection.isCollapsed && box.current?.contains(selection.anchorNode);
+      setHeld((prev) => selected ? prev ?? chatMessageRoles(items, card.busy) : null);
+    };
+    document.addEventListener('selectionchange', sync);
+    return () => document.removeEventListener('selectionchange', sync);
+  }, [items, card.busy]);
+
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
     if (keep.current != null) {
       el.scrollTop = el.scrollHeight - keep.current;
       keep.current = null;
-    } else if (stick.current) {
+    } else if (stick.current && !held) {
       el.scrollTop = el.scrollHeight;
     }
   });
+
+  const finishTextDrag = (event: MouseEvent<HTMLDivElement>) => {
+    const start = dragStart.current;
+    dragStart.current = null;
+    const selection = window.getSelection();
+    if (!start || !selection?.isCollapsed || Math.hypot(event.clientX - start.x, event.clientY - start.y) < 5) return;
+    if (!event.currentTarget.contains(start.node) || start.offset > start.node.length) return;
+    const end = textPoint(event);
+    if (end) selection.setBaseAndExtent(start.node, start.offset, end.node, end.offset);
+  };
 
   const updateStick = () => {
     const el = box.current;
@@ -288,7 +319,7 @@ export function Chat({
     }
     if (at) prevTs = at;
   };
-  for (const item of chatRows(items, card.busy)) {
+  for (const item of chatRows(items, card.busy, held)) {
     if (item.kind === 'progress') {
       const content: ReactNode[] = [];
       const first = item.items[0];
@@ -342,7 +373,14 @@ export function Chat({
   return (
     <OpenPathContext.Provider value={openPath}>
     <section className="dside-chat" data-testid="card-chat">
-      <div className="chat-box" ref={box} onScroll={onScroll} data-testid="card-chat-list">
+      <div
+        className="chat-box"
+        ref={box}
+        onMouseDown={(event) => { dragStart.current = textPoint(event); }}
+        onMouseUp={finishTextDrag}
+        onScroll={onScroll}
+        data-testid="card-chat-list"
+      >
         {items[0] && items[0].i > 0 && (
           <button type="button" className="btn btn-sm chat-more" onClick={loadOlder} disabled={older}>
             {older ? t('Загружаю') : t('Показать раньше')}

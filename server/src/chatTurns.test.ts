@@ -30,6 +30,24 @@ it('keeps previous replies separate across prompts, questions and plans during a
   expect(chatMessageRoles(items, true)).toEqual(new Map([[0, 'final'], [2, 'final'], [4, 'final'], [6, 'live']]));
 });
 
+it('keeps selected replies in place across a busy event and the next chat update', () => {
+  const answer = assistant(0);
+  const held = chatMessageRoles([answer], false);
+  expect(chatRows([answer], true, held)).toEqual([answer]);
+  const prompt: ChatItem = { kind: 'user', text: 'next', i: 1, ts: null };
+  expect(chatRows([answer, prompt, assistant(2)], true, held)).toEqual([
+    answer, prompt, { kind: 'progress', live: true, items: [assistant(2)] },
+  ]);
+});
+
+it('keeps selected live text expanded until the selection is cleared', () => {
+  const step = assistant(0);
+  const held = chatMessageRoles([step], true);
+  expect(chatRows([step], false, held)).toEqual([{ kind: 'progress', live: true, items: [step] }]);
+  expect(chatRows([step, assistant(1)], false, held)).toEqual([{ kind: 'progress', live: true, items: [step] }, assistant(1)]);
+  expect(chatRows([step], false, null)).toEqual([step]);
+});
+
 it('groups tool calls with no intermediate text and keeps the final reply separate', () => {
   const tools: ChatItem = { i: 4, kind: 'tools', tools: [{ name: 'Read', count: 2 }], ts: null };
   expect(chatRows([tools], true)).toEqual([{ kind: 'progress', live: true, items: [tools] }]);

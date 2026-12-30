@@ -439,6 +439,10 @@ function Quotable({ children, className, onQuote }: { children: ReactNode; class
   const locate = (event: MouseEvent<HTMLDivElement>) => {
     const target = event.target as Element;
     if (target.closest('button') || button.current?.matches(':focus-visible')) return;
+    if (event.buttons || window.getSelection()?.type === 'Range') {
+      if (active) setActive(null);
+      return;
+    }
     const touch = isTouch();
     if (touch && (event.type !== 'click' || target.closest('a'))) return;
     const row = target.closest<HTMLElement>(QUOTE_ROWS)

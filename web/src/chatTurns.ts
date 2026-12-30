@@ -30,11 +30,11 @@ type ProgressGroup = {
   items: Extract<ChatItem, { kind: 'assistant' | 'tools' }>[];
 };
 
-export function chatRows(items: ChatItem[], busy: boolean) {
+export function chatRows(items: ChatItem[], busy: boolean, held?: ReadonlyMap<number, MessageRole> | null) {
   const roles = chatMessageRoles(items, busy);
   const rows: (Exclude<ChatItem, { kind: 'tools' }> | ProgressGroup)[] = [];
   for (const item of items) {
-    const role = roles.get(item.i);
+    const role = held?.get(item.i) ?? roles.get(item.i);
     if (item.kind === 'tools' || (item.kind === 'assistant' && role !== 'final')) {
       const previous = rows.at(-1);
       if (previous?.kind === 'progress') previous.items.push(item);

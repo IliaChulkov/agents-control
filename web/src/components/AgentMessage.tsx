@@ -22,7 +22,7 @@ export function AgentMessage({ text, children, className = '', ...props }: HTMLA
       ref={ref}
       className={`agent-message ${className}`}
       onClick={(e) => {
-        if (!text || !isTouch() || (e.target as Element).closest('a, button')) return;
+        if (!text || !isTouch() || (e.target as Element).closest('a, button') || window.getSelection()?.type === 'Range') return;
         setOpen((shown) => !shown);
       }}
     >

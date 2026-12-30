@@ -49,7 +49,7 @@ describe('kilo chat', () => {
     const t = setup({ kiloDb: k.path, launch: { kilo: { enabled: true } } });
     t.db.prepare("INSERT INTO sessions (id, kind, agent, cwd, status, unread, started_at, last_event_at) VALUES ('a', 'agterm', 'kilo', ?, 'idle', 0, 1000, 1300)").run(DIR);
     const draft = await t.json('POST', '/api/cards/a/handoff-draft');
-    expect(draft.body).toEqual({ task: 'New task\n\nPlan', generated: false });
+    expect(draft.body).toEqual({ task: 'Plan', generated: false });
   });
 
   it('turns kilo messages into chat items', () => {

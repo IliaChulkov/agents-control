@@ -7385,6 +7385,18 @@ dialog.handoff {
   max-width: 620px;
 }
 
+.handoff-quote {
+  flex: none;
+  margin: 0;
+  padding: 6px 10px;
+  border-left: 3px solid var(--accent);
+  background: var(--accent-soft);
+  max-height: 6em;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .handoff label {
   display: grid;
   gap: 6px;

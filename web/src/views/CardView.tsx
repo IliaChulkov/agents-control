@@ -10,6 +10,7 @@ import { AgentIcon } from '../components/AgentIcon.tsx';
 import { ActionForm } from '../components/ActionForm.tsx';
 import { CommitForm } from '../components/CommitForm.tsx';
 import { HandoffForm } from '../components/HandoffForm.tsx';
+import { captureQuotes, type MessageDraft } from '../components/MessageForm.tsx';
 import { KbForm } from '../components/KbForm.tsx';
 import { KbMarker } from '../components/KbMarker.tsx';
 import { SubtaskForm } from '../components/SubtaskForm.tsx';
@@ -431,7 +432,10 @@ export function CardView() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [panel, setPanel] = useState<CardActionKind | 'commit' | 'kb' | 'subtask' | 'question' | 'handoff' | null>(null);
+  const [panel, setPanel] = useState<CardActionKind | 'commit' | 'kb' | 'subtask' | 'question' | null>(null);
+  const draftRef = useRef<MessageDraft>(null);
+  const [handoff, setHandoff] = useState<ReturnType<typeof captureQuotes> | null>(null);
+  const openHandoff = () => setHandoff(captureQuotes(id, draftRef));
   const shownButtons = useCardButtons();
   const headerCollapsed = useMobileCardHeaderCollapsed();
   const headerToggleLabel = headerCollapsed ? t('Развернуть шапку карточки') : t('Свернуть шапку карточки');
@@ -448,6 +452,7 @@ export function CardView() {
     setError(null);
     setActionError(null);
     setPanel(null);
+    setHandoff(null);
   }, [id]);
 
   useEffect(() => {
@@ -718,7 +723,7 @@ export function CardView() {
     { keys: 'q', run: () => togglePanel('question'), when: !!data && !data.parentId },
     { keys: 'c p', run: () => void compact(), when: canMsg && !compactDisabled },
     { keys: 'c c', run: () => togglePanel('commit'), when: canMsg },
-    { keys: 't r', run: () => setPanel('handoff'), when: canMsg, once: true },
+    { keys: 't r', run: openHandoff, when: canMsg, once: true },
     { keys: 'b', run: () => togglePanel('kb'), when: canMsg && kbOn },
     { keys: 'r s', run: () => void resume(), when: canResume && !busy },
     { keys: 'e', run: () => setRenaming(true), when: !!data },
@@ -753,7 +758,7 @@ export function CardView() {
 
   return (
     <div className={layout.className} style={layout.style} ref={layout.rootRef} data-testid="card-detail">
-      {panel === 'handoff' && <HandoffForm key={card.id} cardId={card.id} onClose={() => setPanel(null)} />}
+      {handoff?.cardId === card.id && <HandoffForm cardId={card.id} quote={handoff.quote} onDelivered={handoff.consume} onClose={() => setHandoff(null)} />}
       {data.parentId && (
         <Link to={`/cards/${encodeURIComponent(data.parentId)}`} className="back detail-back" data-testid="card-parent-link">
           {t('Подзадача карточки: {title}', { title: data.parentTitle ?? data.parentId })}
@@ -894,8 +899,8 @@ export function CardView() {
                 <button
                   type="button"
                   className="btn btn-sm"
-                  onClick={() => setPanel('handoff')}
-                  title={t('Передать задачу в другую сессию (T R)')}
+                  onClick={openHandoff}
+                  title={t('Составить поручение по цитате или последнему ответу (T R)')}
                   aria-keyshortcuts="t r"
                   aria-haspopup="dialog"
                   hidden={off('handoff')}
@@ -1097,6 +1102,7 @@ export function CardView() {
       ) : (
         <SessionSide
           card={card}
+          draftRef={draftRef}
           last={data.lastMessage}
           sent={data.sent}
           now={now}

@@ -33,6 +33,7 @@ describe('handoff', () => {
     const { body } = await t.send(targets[0].key, 'New task', 'Run tests');
     expect(body).toMatchObject({ delivered: true, sessionId: 'target' });
     expect(body.text).toContain('New task');
+    expect(body.text).toContain('только это отдельное поручение');
     expect(body.text).toContain('Run tests');
     expect(JSON.stringify(body)).not.toContain('Private');
     expect(t.agterm.sent).toEqual([{ target: 'tab-target', pane: 'left', text: body.text }]);
@@ -151,38 +152,106 @@ describe('handoff', () => {
     expect(order).toEqual(['first', 'second']);
   });
 
-  it('falls back to the latest request without an outdated answer when summaries are disabled', async () => {
+  it('does not transfer a user request or session summary when there is no agent answer', async () => {
     const t = await pair();
-    t.services.sessions.update('source', { last_prompt: 'Fresh request', last_prompt_at: 2, last_message: 'Old answer', last_message_at: 1 });
-    expect((await t.json('POST', '/api/cards/source/handoff-draft')).body).toEqual({ task: 'Fresh request', generated: false });
+    t.services.sessions.update('source', { last_prompt: 'Main task', summary: 'Session history' });
+    expect((await t.json('POST', '/api/cards/source/handoff-draft')).body).toEqual({ task: '', generated: false });
   });
 
-  it('prefers a newer hook over a lagging transcript and never treats shell commands as requests', async () => {
+  it('uses the latest completed reply during a new turn, ignoring progress and shell input', async () => {
     const t = await pair();
-    t.services.sessions.update('source', { last_prompt: 'Recent request', last_prompt_at: 3000 });
+    t.services.sessions.update('source', { status: 'active', last_prompt: 'Another request' });
     const row = t.services.sessions.row('source')!;
-    const result = await t.services.summarizer.handoffDraft(row, new AbortController().signal, [
-      { i: 0, kind: 'user', text: 'Old request', ts: new Date(1000).toISOString() },
-      { i: 1, kind: 'assistant', text: 'Old answer', ts: new Date(2000).toISOString() },
-      { i: 2, kind: 'user', via: 'bash', text: 'private command', ts: new Date(4000).toISOString() },
-    ]);
-    expect(result).toEqual({ task: 'Recent request', generated: false });
+    const result = await t.services.summarizer.handoffDraft(row, new AbortController().signal, { chat: [
+      { i: 0, kind: 'user', text: 'Main request', ts: null },
+      { i: 1, kind: 'assistant', text: 'Check the timeouts', ts: null },
+      { i: 2, kind: 'user', text: 'Another request', ts: null },
+      { i: 3, kind: 'assistant', text: 'Working', ts: null },
+      { i: 4, kind: 'user', via: 'bash', text: 'private command', ts: null },
+    ] });
+    expect(result).toEqual({ task: 'Check the timeouts', generated: false });
   });
 
-  it('retains the user request outside the tail and omits shell text from the model input', async () => {
+  it('retains a confirmed Claude answer across same-millisecond and repeated stops', async () => {
+    const t = await pair();
+    const ctx = { agtermSessionId: 'tab-source', agtermPane: 'left', agtermPaneId: null };
+    const stop = { session_id: 'source', cwd: '/work/source', last_assistant_message: 'Test the retry' };
+    const now = Date.now();
+    t.services.sessions.update('source', { seen_at: now });
+    for (const at of [now, now + 20]) {
+      await t.services.sessions.handleHook('Stop', stop, ctx, at);
+      expect((await t.json('POST', '/api/cards/source/handoff-draft')).body.task).toBe('Test the retry');
+    }
+  });
+
+  it('discards Claude permission prompts after the user grants permission', async () => {
+    const t = await pair();
+    const hook = (event: string, fields: object) => t.req('POST', '/api/hooks/' + event, {
+      session_id: 'source', cwd: '/work/source', hook_event_name: event, ...fields,
+    }, { 'X-Agterm-Session': 'tab-source' });
+    await hook('UserPromptSubmit', { prompt: 'Continue' });
+    await hook('Notification', { notification_type: 'permission_prompt', message: 'Grant tool access?' });
+    await hook('PostToolUse', { tool_name: 'Read' });
+    expect(t.services.sessions.row('source')).toMatchObject({ status: 'active', last_message: 'Grant tool access?' });
+    expect((await t.json('POST', '/api/cards/source/handoff-draft')).body.task).toBe('');
+  });
+
+  it('uses the end of the full reply even when the Stop hook stored a clipped copy later', async () => {
     let input = '';
     const t = await pair({ summarizer: { runner: { async run(prompt) {
       input = prompt;
-      return JSON.stringify({ result: 'Draft' });
+      return JSON.stringify({ result: 'Add a timeout test' });
     } } } });
+    const prefix = 'x'.repeat(20_000);
+    t.services.sessions.update('source', { last_message: prefix + '…', last_message_at: 2000, last_stop_at: 2000 });
     const row = t.services.sessions.row('source')!;
-    await t.services.summarizer.handoffDraft(row, new AbortController().signal, [
-      { i: 0, kind: 'user', text: 'Original constraint', ts: null },
-      ...Array.from({ length: 6 }, (_, i) => ({ i: i + 1, kind: 'assistant' as const, text: 'x'.repeat(4000), ts: null })),
-      { i: 7, kind: 'user', via: 'bash', text: 'private command', ts: null },
-    ]);
-    expect(input).toContain('Original constraint');
-    expect(input).not.toContain('private command');
+    await t.services.summarizer.handoffDraft(row, new AbortController().signal, { chat: [
+      { i: 0, kind: 'assistant', text: prefix + 'Add a timeout test', ts: new Date(1000).toISOString() },
+    ] });
+    expect(input).toContain('Add a timeout test');
+  });
+
+  it('uses only the quoted lines, even when another response has arrived', async () => {
+    let input = '';
+    const t = await pair({ summarizer: { runner: { async run(prompt) {
+      input = prompt;
+      return JSON.stringify({ result: 'Check the timeout in the API' });
+    } } } });
+    t.services.sessions.update('source', { last_message: 'Unrelated response', last_prompt: 'Original request', summary: 'Main work' });
+    const quote = '    if ready:\n        send()';
+    const result = await t.json('POST', '/api/cards/source/handoff-draft', { quote });
+    expect(result.body).toEqual({ task: 'Check the timeout in the API', generated: true });
+    expect(input).toContain(JSON.stringify({ quote }));
+    expect(input).not.toMatch(/Unrelated response|Original request|Main work/);
+    expect(t.agterm.sent).toHaveLength(0);
+  });
+
+  it('uses the quote as a fallback and never silently replaces invalid quotes with the latest reply', async () => {
+    const t = await pair();
+    t.services.sessions.update('source', { last_message: 'Different recommendation' });
+    const draft = (quote: unknown) => t.json('POST', '/api/cards/source/handoff-draft', { quote });
+    expect((await draft('Add a test')).body).toEqual({ task: 'Add a test', generated: false });
+    expect((await draft(123)).status).toBe(400);
+    expect((await draft('   ')).status).toBe(400);
+    expect((await draft('x'.repeat(20_001))).status).toBe(400);
+  });
+
+  it('rejects malformed requests before reading a different source but allows an omitted body', async () => {
+    const t = await pair();
+    const url = '/api/cards/source/handoff-draft';
+    t.services.sessions.update('source', { last_message: 'Latest reply', last_message_at: 1000, last_stop_at: 1000 });
+    for (const body of ['{', '[]', 'null', 'false', '"quote"', '42']) {
+      const res = await t.app.request(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body });
+      expect(res.status).toBe(400);
+    }
+    expect((await t.json('POST', url)).body.task).toBe('Latest reply');
+    expect((await t.json('POST', url, {})).body.task).toBe('Latest reply');
+  });
+
+  it('leaves the field empty when the last reply has no follow-up action', async () => {
+    const t = await pair({ summarizer: { runner: { async run() { return JSON.stringify({ result: 'NO_TASK' }); } } } });
+    t.services.sessions.update('source', { last_message: 'All done', last_prompt: 'Main task', last_stop_at: 1, last_message_at: 1 });
+    expect((await t.json('POST', '/api/cards/source/handoff-draft')).body).toEqual({ task: '', generated: false });
   });
 
   it('prepares an editable draft from recent messages without delivering it', async () => {
@@ -201,7 +270,8 @@ describe('handoff', () => {
       t.services.sessions.update('source', { transcript_path: path });
       expect((await t.json('POST', '/api/cards/source/handoff-draft')).body).toEqual({ task: draft, generated: true });
       expect(prompts).toHaveLength(1);
-      expect(prompts[0]).toMatch(/^claude .*Latest request.*Current plan/s);
+      expect(prompts[0]).toMatch(/^claude .*Current plan/s);
+      expect(prompts[0]).not.toContain('Latest request');
       expect(t.agterm.sent).toHaveLength(0);
     } finally {
       rmSync(dir, { recursive: true, force: true });

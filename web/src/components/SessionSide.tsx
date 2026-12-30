@@ -1,9 +1,9 @@
 import { t } from '../i18n.ts';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type Ref } from 'react';
 import type { Card, CardLastMessage, CardMessageKind, SentMessage } from '../../../shared/types.ts';
 import { api } from '../api.ts';
 import { ago, clock, relTime } from '../format.ts';
-import { MessageForm } from './MessageForm.tsx';
+import { MessageForm, type MessageDraft } from './MessageForm.tsx';
 import { SentImages } from './ImageAttach.tsx';
 import { useNow, useScreenPoll } from '../hooks.ts';
 import { Md } from './Md.tsx';
@@ -61,6 +61,7 @@ function TabScreen({ cardId }: { cardId: string }) {
 
 export function SessionSide({
   card,
+  draftRef,
   last,
   sent,
   now,
@@ -68,6 +69,7 @@ export function SessionSide({
   layout,
 }: {
   card: Card & { chat?: boolean; chatThread?: string };
+  draftRef: Ref<MessageDraft>;
   last: CardLastMessage | null;
   sent: SentMessage[];
   now: number;
@@ -208,7 +210,7 @@ export function SessionSide({
           </section>
         )}
       </SpeechProvider>
-      <MessageForm ref={quote} key={card.id} card={card} scope="card" onSent={onSent} />
+      <MessageForm ref={quote} draftRef={draftRef} key={card.id} card={card} scope="card" onSent={onSent} />
     </aside>
   );
 }

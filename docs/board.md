@@ -32,7 +32,9 @@ A card is a top-level session: repo and branch, title, summary, stage, and what 
 
 Buttons in the card header are chosen in the "Buttons" menu at the end of the row. A checked button is shown. An unchecked button is hidden, but its shortcut works. At first you see "Chat", "Diff", "Review", "Commit" and "Hand off". "Stop" for a working agent and "Resume" for a closed session are always shown. The choice is stored in the browser, so the phone and the Mac each have their own.
 
-Click "Hand off" or press `T` then `R` within 400 ms. Choose an open session by project, title, tab and pane. Review the task drafted from the conversation or type your own. Add optional instructions and click "Hand off" or press `⌘Enter`. The message goes to the agent immediately, even if busy. The receiving chat links back to the source card. Both sessions stay open.
+To delegate a follow-up from the latest agent reply, click "Hand off" or press `T` then `R` within 400 ms. To delegate a specific part, quote one or more lines first. Press `Esc` before the shortcut if the message field has focus. When the draft contains lines starting with `> `, only those lines go to the assignment generator. Quotes can contain up to 20,000 characters.
+
+Choose an open session, review the assignment and add optional instructions. Click "Hand off" or press `⌘Enter`. The receiving chat immediately gets the assignment and a link back to the original card. Successful delivery removes the quoted lines if they are unchanged. Other text, including dictation, stays in the draft. Canceling or a delivery error leaves the draft intact. The main work continues in the original session.
 
 Click the magnifying glass with a check mark on a session tile to choose review or testing. Click the tile itself to open the card. The Review button opens with Auto selected each time. The agent checks the task in the conversation against the working tree and Git history, reports the chosen changes and starts the review. You can manually select uncommitted changes, the branch or a commit for one run.
 

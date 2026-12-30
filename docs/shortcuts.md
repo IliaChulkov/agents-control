@@ -98,7 +98,7 @@ Only with YouTrack.
 | I | Session diff with line comments |
 | R then R | Review |
 | T | Test after 400 ms |
-| T then R | Hand off a task to another session |
+| T then R | Delegate a task from a quote or the latest reply |
 | S | Subtask |
 | L | Go to the subtask list |
 | J K or ↑ ↓ | Move through subtasks, Enter to open, Esc to leave the list |

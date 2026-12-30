@@ -101,6 +101,13 @@ function userText(raw: string, ts: string | null): Draft | null {
 
 export class ChatLog {
   readonly items: ChatItem[];
+  private completedReply: { text: string; at: number } | null = null;
+  private pendingReply: { text: string; at: number } | null = null;
+
+  get codexReply() {
+    return this.turn.active ? this.completedReply : this.pendingReply ?? this.completedReply;
+  }
+
   readonly turn = {
     active: false, started: 0, stopped: 0, firstPrompt: '', prompt: '', promptAt: 0,
     contextTokens: null as number | null, contextWindow: null as number | null, contextModel: null as string | null,
@@ -230,6 +237,8 @@ export class ChatLog {
       return;
     }
     if (p.type === 'task_started' || p.type === 'turn_started') {
+      if (!this.turn.active && this.pendingReply) this.completedReply = this.pendingReply;
+      this.pendingReply = null;
       this.compactSignals.clear();
       this.turn.contextWindow = positiveTokens(p.model_context_window) ?? this.turn.contextWindow;
       this.turn.active = true;
@@ -240,6 +249,9 @@ export class ChatLog {
       return;
     }
     if (p.type === 'task_complete' || p.type === 'turn_complete' || p.type === 'turn_aborted') {
+      const answer = str(p.last_agent_message) ?? this.pendingReply?.text;
+      if (p.type !== 'turn_aborted' && answer) this.completedReply = { text: answer, at };
+      this.pendingReply = null;
       this.turn.active = false;
       const { started, compactedAt, promptAt, answerAt } = this.turn;
       if (compactedAt >= started && started > Math.max(promptAt, answerAt) && !str(p.last_agent_message)) return;
@@ -255,6 +267,8 @@ export class ChatLog {
     if (p.type === 'user_message' || (p.type === 'item_completed' && item.type === 'UserMessage')) {
       const prompt = (str(p.message) ?? text).trim();
       if (!prompt) return;
+      if (!this.turn.active && this.pendingReply) this.completedReply = this.pendingReply;
+      this.pendingReply = null;
       this.turn.firstPrompt ||= prompt;
       this.turn.prompt = prompt;
       this.turn.promptAt = at;
@@ -265,6 +279,10 @@ export class ChatLog {
       const phase = p.phase ?? item.phase;
       if (phase && phase !== 'commentary' && phase !== 'final_answer') return;
       const message = str(p.message) ?? text;
+      if (message) {
+        this.pendingReply = !phase ? { text: message, at } : null;
+        if (phase === 'final_answer') this.completedReply = { text: message, at };
+      }
       if (message && phase === 'commentary') {
         this.turn.progress = message;
         this.turn.progressAt = at;

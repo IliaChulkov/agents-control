@@ -924,14 +924,15 @@ export class Sessions {
           }
           break;
         }
-        case 'Stop':
+        case 'Stop': {
           fields.status = 'idle';
           fields.waiting_reason = null;
           fields.unread = row.unread + 1;
           fields.last_stop_at = stopAt(row, now);
           fields.step = null;
           fields.step_at = null;
-          fields.last_message = clip(str(body.last_assistant_message) ?? lastFromTranscript) ?? row.last_message;
+          const answer = clip(str(body.last_assistant_message) ?? lastFromTranscript);
+          if (answer) fields.last_message = answer;
           if (kbTurnDone(row, row.last_prompt_at)) fields.kb_updated_at = now;
           this.repeats.delete(id);
           if (row.loop_count != null) {
@@ -939,6 +940,7 @@ export class Sessions {
             fields.loop_count = null;
           }
           break;
+        }
         case 'SessionEnd':
           fields.status = 'ended';
           fields.waiting_reason = null;
@@ -953,7 +955,7 @@ export class Sessions {
           }
           break;
       }
-      if ('last_message' in fields && fields.last_message !== row.last_message) fields.last_message_at = now;
+      if ('last_message' in fields && (event === 'Stop' || fields.last_message !== row.last_message)) fields.last_message_at = fields.last_stop_at ?? now;
       if (usage) Object.assign(fields, contextFields(usage, now));
       if (event === 'Stop') trigger = 'stop';
       else if (fields.status === 'waiting' && row.status !== 'waiting') trigger = 'waiting';

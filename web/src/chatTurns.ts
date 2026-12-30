@@ -5,6 +5,17 @@ export function appendQuote(draft: string, line: string) {
   return `${draft}${separator}> ${line}\n`;
 }
 
+export function splitQuotes(draft: string) {
+  const lines: string[] = [];
+  const rest: string[] = [];
+  for (const line of draft.split('\n')) {
+    const match = /^> (.*\S.*)$/.exec(line);
+    if (match) lines.push(match[1]);
+    else rest.push(line);
+  }
+  return { quote: lines.join('\n'), rest: rest.join('\n') };
+}
+
 type MessageRole = 'live' | 'progress' | 'final';
 
 export function chatMessageRoles(items: ChatItem[], busy: boolean) {

@@ -80,6 +80,38 @@ describe('Codex terminal side chats', () => {
     }
   });
 
+  it('chooses the latest finished Codex reply across independent turns, excluding interrupted progress', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'agc-side-draft-'));
+    try {
+      const { main, side } = await fixture(dir);
+      const { services, json } = setup({ codexHome: dir });
+      await services.sessions.syncAgterm(snapshot());
+      const id = 'agterm:TAB-A:left';
+      const draft = async () => (await json('POST', '/api/cards/' + encodeURIComponent(id) + '/handoff-draft')).body.task;
+      services.sessions.update(id, { transcript_path: main, status: 'active' });
+      await appendFile(main, event({ type: 'task_started' }, 2) +
+        event({ type: 'agent_message', phase: 'commentary', message: 'Working' }, 4));
+      expect(await draft()).toBe('answer 5');
+      await appendFile(main, event({ type: 'turn_aborted' }, 5));
+      services.sessions.update(id, { status: 'idle' });
+      expect(await draft()).toBe('answer 5');
+      await appendFile(main, event({ type: 'task_started' }, 6) +
+        event({ type: 'agent_message', message: 'Unphased' }, 7));
+      expect(await draft()).toBe('answer 5');
+      await appendFile(main, event({ type: 'task_complete' }, 8));
+      expect(await draft()).toBe('Unphased');
+      await appendFile(side, event({ type: 'turn_started' }, 9) +
+        event({ type: 'item_completed', item: { type: 'AgentMessage', phase: 'commentary', content: [{ type: 'Text', text: 'Checking' }] } }, 10));
+      expect(await draft()).toBe('Unphased');
+      await appendFile(side, event({ type: 'turn_complete', last_agent_message: 'Check the mobile UI' }, 11));
+      expect(await draft()).toBe('Check the mobile UI');
+      await appendFile(main, event({ type: 'agent_message', message: 'New answer', phase: 'final_answer' }, 12));
+      expect(await draft()).toBe('New answer');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it('merges only the attached side chat, keeping pagination and main transcript indices intact', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'agc-side-'));
     try {
@@ -91,7 +123,7 @@ describe('Codex terminal side chats', () => {
       const url = '/api/sessions/' + encodeURIComponent(id) + '/chat';
       const page = (await json('GET', url + '?limit=3')).body;
       const draft = await json('POST', '/api/cards/' + encodeURIComponent(id) + '/handoff-draft');
-      expect(draft.body).toEqual({ generated: false, task: prompt + '\n\nanswer 5' });
+      expect(draft.body).toEqual({ generated: false, task: 'answer 5' });
       expect(page.total).toBe(4);
       expect(page.items).toMatchObject([
         { i: 1, kind: 'note', text: 'Дополнительный чат Codex' },

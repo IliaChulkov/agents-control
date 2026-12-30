@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import type { HandoffTarget } from '../../../shared/types.ts';
+import { HANDOFF_QUOTE_LIMIT, type HandoffTarget } from '../../../shared/types.ts';
 import { api, ApiError } from '../api.ts';
 import { useHotkeys, useModalLock } from '../hotkeys.ts';
-import { t } from '../i18n.ts';
+import { plural, t } from '../i18n.ts';
 import { rolesLabel } from '../format.ts';
 import { showToast } from '../toast.ts';
 import { Icon } from './Icon.tsx';
@@ -16,7 +16,12 @@ function label(target: HandoffTarget) {
   return [target.project, target.title, tab, side, role, target.agent, shortId, state].filter(Boolean).join(' · ');
 }
 
-export function HandoffForm({ cardId, onClose }: { cardId: string; onClose: () => void }) {
+export function HandoffForm({ cardId, quote, onDelivered, onClose }: {
+  cardId: string;
+  quote: string;
+  onDelivered: () => void;
+  onClose: () => void;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [targets, setTargets] = useState<HandoffTarget[] | null>(null);
   const [key, setKey] = useState('');
@@ -28,8 +33,9 @@ export function HandoffForm({ cardId, onClose }: { cardId: string; onClose: () =
   const [loadError, setLoadError] = useState(false);
   const task = editedTask ?? draft?.task ?? '';
   const target = targets?.find((item) => item.key === key);
-  const ready = !!target && !target.blocked && !!task.trim() && !busy && !loadError;
-  const needsDraft = !!targets?.length && editedTask === null && !draft;
+  const overLimit = Math.max(0, quote.length - HANDOFF_QUOTE_LIMIT);
+  const ready = !!target && !target.blocked && !!task.trim() && !busy && !loadError && !overLimit;
+  const needsDraft = !!targets?.length && editedTask === null && !draft && !overLimit;
 
   useEffect(() => {
     const box = dialog.current!;
@@ -58,13 +64,13 @@ export function HandoffForm({ cardId, onClose }: { cardId: string; onClose: () =
   useEffect(() => {
     if (!needsDraft) return;
     const controller = new AbortController();
-    void api.handoffDraft(cardId, controller.signal)
+    void api.handoffDraft(cardId, quote, controller.signal)
       .catch(() => ({ task: '', generated: false }))
       .then((result) => {
         if (!controller.signal.aborted) setDraft(result);
       });
     return () => controller.abort();
-  }, [cardId, needsDraft]);
+  }, [cardId, quote, needsDraft]);
 
   const submit = async () => {
     if (!ready) return;
@@ -76,7 +82,8 @@ export function HandoffForm({ cardId, onClose }: { cardId: string; onClose: () =
         setError(sent.error || t('Не дошло до вкладки'));
         return;
       }
-      showToast(t('Задача отправлена в «{title}»', { title: target.title }));
+      onDelivered();
+      showToast(t('Поручение отправлено в «{title}»', { title: target.title }));
       onClose();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : t('Не удалось отправить'));
@@ -92,12 +99,12 @@ export function HandoffForm({ cardId, onClose }: { cardId: string; onClose: () =
   ]);
 
   return (
-    <dialog ref={dialog} className="lf-overlay handoff" aria-label={t('Передать задачу')} data-testid="handoff-dialog"
+    <dialog ref={dialog} className="lf-overlay handoff" aria-label={t('Передать поручение')} data-testid="handoff-dialog"
       onCancel={(e) => { e.preventDefault(); if (!busy) onClose(); }}
       onMouseDown={(e) => { if (!busy && e.target === e.currentTarget) onClose(); }}>
       <form className="lf" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
         <div className="lf-head">
-          <span className="lf-title">{t('Передать задачу в другую сессию')}</span>
+          <span className="lf-title">{t('Поручение другой сессии')}</span>
           <button type="button" className="lf-x" aria-label={t('Закрыть')} disabled={busy} onClick={onClose} tabIndex={-1}>×</button>
         </div>
         {!targets?.length ? (
@@ -114,16 +121,24 @@ export function HandoffForm({ cardId, onClose }: { cardId: string; onClose: () =
             </label>
             {key && (!target || target.blocked) && <span className="sent-err">{t('Сессия недоступна. Выбери другого получателя.')}</span>}
             {target?.busy && <span className="sub">{t('Агент занят. Сообщение поступит в текущий диалог сразу.')}</span>}
+            {quote && <blockquote className="handoff-quote" data-testid="handoff-quote">{quote}</blockquote>}
+            {overLimit > 0 && (
+              <div role="alert" className="sent-err" data-testid="handoff-quote-limit">
+                {t('Лимит цитаты — {limit} символов. Убери в чате ещё {extra} {unit}.', {
+                  limit: HANDOFF_QUOTE_LIMIT, extra: overLimit, unit: plural(overLimit, 'символ', 'символа', 'символов'),
+                })}
+              </div>
+            )}
             <label>
-              {t('Текст задачи')}
-              <textarea className="input" rows={8} maxLength={5000} value={task} disabled={busy}
-                placeholder={needsDraft ? t('Готовлю задание по переписке. Можно написать вручную.') : t('Что нужно сделать?')}
+              {quote ? t('ТЗ по цитате') : t('ТЗ по последнему ответу агента')}
+              <textarea className="input" rows={8} maxLength={5000} value={task} disabled={busy || overLimit > 0}
+                placeholder={needsDraft ? t('Готовлю ТЗ. Можно написать вручную.') : t('Что нужно сделать?')}
                 data-testid="handoff-task" onChange={(e) => setEditedTask(e.target.value)} />
             </label>
-            {draft && !draft.generated && <span className="sub">{t('Автосводка недоступна. Проверь текст задачи перед отправкой.')}</span>}
+            {draft && !draft.generated && editedTask === null && <span className="sub">{draft.task ? t('Не удалось составить ТЗ. Проверь исходный текст перед отправкой.') : t('Не удалось выделить поручение. Напиши его вручную.')}</span>}
             <label>
               {t('Уточнение')}
-              <textarea className="input" rows={2} maxLength={2000} value={note} disabled={busy}
+              <textarea className="input" rows={2} maxLength={2000} value={note} disabled={busy || overLimit > 0}
                 placeholder={t('Необязательно')} data-testid="handoff-note" onChange={(e) => setNote(e.target.value)} />
             </label>
           </>

@@ -3,7 +3,7 @@ import { homedir, tmpdir } from 'node:os';
 import { extname, isAbsolute, join, normalize, sep } from 'node:path';
 import { Hono, type Context, type Next } from 'hono';
 import { streamSSE } from 'hono/streaming';
-import type { StreamEvent } from '../../shared/types.js';
+import { HANDOFF_QUOTE_LIMIT, type StreamEvent } from '../../shared/types.js';
 import type { Agterm } from './agterm.js';
 import { Bus } from './bus.js';
 import { Mailbox, agtermMail } from './mailbox.js';
@@ -396,10 +396,11 @@ export function createApp(services: Services, opts: AppOptions): Hono {
     const limit = Number(c.req.query('limit') ?? 40);
     return c.json(await readTranscript(row.transcript_path, Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : 40));
   });
+  const chatSides = (row: SessionRow) =>
+    row.agent === 'codex' && row.transcript_path ? codexSideChats(launcher.codexHome, row.transcript_path) : [];
   const sessionChat = async (row: SessionRow, query: Parameters<typeof readChat>[1]) => {
     if (row.agent === 'kilo' && services.kiloChat.enabled) return services.kiloChat.read(row, query);
-    const sides = row.agent === 'codex' && row.transcript_path ? await codexSideChats(launcher.codexHome, row.transcript_path) : [];
-    return readChat(row.transcript_path, query, sides);
+    return readChat(row.transcript_path, query, await chatSides(row));
   };
   app.get('/api/sessions/:id/chat', async (c) => {
     const row = sessions.row(c.req.param('id'));
@@ -733,10 +734,19 @@ export function createApp(services: Services, opts: AppOptions): Hono {
   app.get('/api/cards/:id/handoff-targets', (c) => c.json(cards.handoffTargets(c.req.param('id'))));
   app.post('/api/cards/:id/handoff-draft', async (c) => {
     const row = cards.requireRow(c.req.param('id'), true);
-    const chat = row.agent === 'codex' || row.agent === 'kilo'
-      ? await sessionChat(row, { limit: 300 }).catch(() => ({ items: [] }))
-      : null;
-    return c.json(await services.summarizer.handoffDraft(row, c.req.raw.signal, chat?.items));
+    const raw = await c.req.text();
+    let input: unknown;
+    try {
+      input = raw === '' ? {} : JSON.parse(raw);
+    } catch {
+      throw badRequest('invalid JSON');
+    }
+    if (!input || typeof input !== 'object' || Array.isArray(input)) throw badRequest('expected an object');
+    const { quote = '' } = asObject(input);
+    if (typeof quote !== 'string' || quote.length > HANDOFF_QUOTE_LIMIT || (quote && !quote.trim())) throw badRequest('invalid quote');
+    const chat = !quote && row.agent === 'kilo' ? await sessionChat(row, { limit: 300 }) : null;
+    const sides = quote ? [] : await chatSides(row);
+    return c.json(await services.summarizer.handoffDraft(row, c.req.raw.signal, { quote, chat: chat?.items, sides }));
   });
   app.post('/api/cards/:id/handoff', async (c) => c.json(await cards.handoff(c.req.param('id'), await body(c))));
   app.post('/api/cards/:id/suggestion', async (c) => {

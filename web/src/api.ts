@@ -66,7 +66,7 @@ export const api = {
   cards: (all: boolean) => req<Card[]>(all ? '/cards?all=1' : '/cards'),
   card: (id: string) => req<CardDetail>(`/cards/${enc(id)}`),
   handoffTargets: (id: string) => req<HandoffTarget[]>(`/cards/${enc(id)}/handoff-targets`),
-  handoffDraft: (id: string, signal: AbortSignal) => post<{ task: string; generated: boolean }>(`/cards/${enc(id)}/handoff-draft`, undefined, signal),
+  handoffDraft: (id: string, quote: string, signal: AbortSignal) => post<{ task: string; generated: boolean }>(`/cards/${enc(id)}/handoff-draft`, { quote }, signal),
   handoff: (id: string, key: string, task: string, note: string) => post<SentMessage>(`/cards/${enc(id)}/handoff`, { key, task, note }),
   chat: (id: string, q: { before?: number; from?: number; limit?: number }) =>
     req<ChatPage>(`/sessions/${enc(id)}/chat?${new URLSearchParams(Object.entries(q).filter(([, v]) => v != null).map(([k, v]) => [k, String(v)]))}`),

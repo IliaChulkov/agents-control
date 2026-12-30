@@ -506,6 +506,8 @@ export interface Card {
   endedAt: number | null;
 }
 
+export const HANDOFF_QUOTE_LIMIT = 20_000;
+
 export interface HandoffTarget {
   pane: string;
   tab: string | null;

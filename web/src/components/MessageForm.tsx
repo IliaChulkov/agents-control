@@ -1,9 +1,9 @@
-import { useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
+import { useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref, type RefObject } from 'react';
 import type { Card, SentMessage } from '../../../shared/types.ts';
 import { isFolderTrust } from '../../../shared/dialog.ts';
 import { ApiError, api } from '../api.ts';
 import { t } from '../i18n.ts';
-import { appendQuote } from '../chatTurns.ts';
+import { appendQuote, splitQuotes } from '../chatTurns.ts';
 import { inputHistory, rememberSent } from '../inputHistory.ts';
 import { showToast } from '../toast.ts';
 import { isMobile, MOBILE } from '../viewport.ts';
@@ -32,13 +32,33 @@ function writeDraft(id: string, text: string) {
   }
 }
 
+export type MessageDraft = { cardId: string; text: string; replace: (value: string) => void };
+
+export function captureQuotes(cardId: string, draft: RefObject<MessageDraft | null>) {
+  const original = draft.current?.cardId === cardId ? draft.current.text : readDraft(cardId);
+  const { quote } = splitQuotes(original);
+  return {
+    cardId, quote,
+    consume() {
+      if (!quote) return;
+      if (draft.current?.cardId === cardId) {
+        const current = splitQuotes(draft.current.text);
+        if (current.quote === quote) draft.current.replace(current.rest);
+      }
+      const stored = splitQuotes(readDraft(cardId));
+      if (stored.quote === quote) writeDraft(cardId, stored.rest);
+    },
+  };
+}
+
 function whyNot(card: Card): string {
   if (card.activity === 'ended') return t('Сессия завершена, написать в нее нельзя');
   return t('Сессия не открыта во вкладке agterm, написать в нее отсюда нельзя');
 }
 
-export function MessageForm({ card, scope, onSent, ref }: {
+export function MessageForm({ card, scope, onSent, ref, draftRef }: {
   ref: Ref<(line: string) => void>;
+  draftRef?: Ref<MessageDraft>;
   card: Card;
   scope: 'card' | 'inbox';
   onSent?: (message: SentMessage) => void;
@@ -70,6 +90,7 @@ export function MessageForm({ card, scope, onSent, ref }: {
     if (!inbox) writeDraft(card.id, v);
   };
   const focusQuote = useRef(false);
+  useImperativeHandle(draftRef, () => ({ cardId: card.id, text, replace: setText }), [card.id, text]);
   useImperativeHandle(ref, () => (line: string) => {
     if (busy || !card.canMessage) return;
     inputHistory().reset();

@@ -34,7 +34,7 @@ export const CARD_BUTTON_GROUPS: CardButtonGroup[] = [
       { id: 'review', name: t('На ревью'), keys: 'R R' },
       { id: 'test', name: t('На тест'), keys: 'T' },
       { id: 'commit', name: t('Коммит'), keys: 'C C' },
-      { id: 'handoff', name: t('Передать задачу'), keys: 'T R' },
+      { id: 'handoff', name: t('Передать поручение'), keys: 'T R' },
       { id: 'kb', name: t('Обновить KB'), keys: 'B' },
       { id: 'releaseNote', name: t('Релиз-ноут'), keys: 'R N' },
       { id: 'compact', name: t('Компакт'), keys: 'C P' },

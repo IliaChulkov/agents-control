@@ -2,9 +2,10 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { ChatItem } from '../../shared/types.js';
-import { appendQuote, chatMessageRoles, chatRows } from '../../web/src/chatTurns.ts';
+import { appendQuote, splitQuotes, chatMessageRoles, chatRows } from '../../web/src/chatTurns.ts';
 import { votePath } from '../../web/src/components/ContentLink.tsx';
 import { Md } from '../../web/src/components/Md.tsx';
+import { captureQuotes } from '../../web/src/components/MessageForm.tsx';
 import { setAutoCollapseProgress, useAutoCollapseProgress } from '../../web/src/viewPrefs.ts';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -81,6 +82,31 @@ it('starts expanded and persists auto-collapse only when enabled', () => {
   setAutoCollapseProgress(false);
   expect(read()).toBe('false');
   expect(items.has('agc:auto-collapse-progress')).toBe(false);
+});
+
+it('separates selected lines from the ongoing conversation without changing the remaining draft', () => {
+  const draft = appendQuote(appendQuote('Continue here', 'Fix the timeout'), 'Add a test') + 'Next step';
+  expect(splitQuotes(draft)).toEqual({ quote: 'Fix the timeout\nAdd a test', rest: 'Continue here\nNext step' });
+  expect(splitQuotes('x > y\n>   code')).toEqual({ quote: '  code', rest: 'x > y' });
+  expect(splitQuotes('> quote\n')).toEqual({ quote: 'quote', rest: '' });
+  expect(splitQuotes('Keep this')).toEqual({ quote: '', rest: 'Keep this' });
+});
+
+it('removes only unchanged quotes when dictation finishes while the assignment is open', () => {
+  const storage = new Map<string, string>();
+  vi.stubGlobal('localStorage', { getItem: storage.get.bind(storage), setItem: storage.set.bind(storage) });
+  const current = { cardId: 'id', text: '> Delegate this\n', replace(value: string) { this.text = value; } };
+  const selection = captureQuotes('id', { current });
+  current.text += 'Voice transcript';
+  storage.set('agc:draft:id', current.text);
+  selection.consume();
+  expect(current.text).toBe('Voice transcript');
+  expect(storage.get('agc:draft:id')).toBe('Voice transcript');
+  current.text = '> Changed quote\n';
+  storage.set('agc:draft:id', '> A different quote');
+  selection.consume();
+  expect(current.text).toBe('> Changed quote\n');
+  expect(storage.get('agc:draft:id')).toBe('> A different quote');
 });
 
 it('appends each quoted line on its own and leaves the next line ready for a reply', () => {

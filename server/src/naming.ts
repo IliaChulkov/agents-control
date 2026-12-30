@@ -1,6 +1,5 @@
 import type { Card } from '../../shared/types.js';
 import type { Cards } from './cards.js';
-import { parseSuggestion } from './dialogs.js';
 import { HttpError, conflict } from './errors.js';
 import type { SessionRow, Sessions } from './sessions.js';
 import type { Summarizer } from './summarizer.js';
@@ -102,7 +101,8 @@ export class Naming {
     this.sending.add(id);
     let blocked = false;
     try {
-      blocked = !(await this.inputEmpty(row));
+      const screen = await this.opts.sessions.screen(row);
+      blocked = screen != null && !(await this.opts.sessions.inputEmpty(row, screen));
       const fresh = this.opts.sessions.row(id);
       const slug = this.pending.get(id);
       if (!blocked && slug != null && fresh && this.ready(fresh)) {
@@ -121,13 +121,6 @@ export class Naming {
   private ready(row: SessionRow): boolean {
     if (row.status !== 'idle' || !this.opts.sessions.canMessage(row)) return false;
     return row.compacting_at == null || Date.now() - row.compacting_at >= COMPACT_WAIT_MS;
-  }
-
-  private async inputEmpty(row: SessionRow): Promise<boolean> {
-    const screen = await this.opts.sessions.screen(row);
-    const draft = screen == null ? null : parseSuggestion(screen);
-    if (!draft) return true;
-    return (await this.opts.sessions.cursor(row)) === draft.column;
   }
 
   private retry(id: string): void {

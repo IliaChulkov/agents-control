@@ -1,4 +1,6 @@
 import { skillPrefix } from '../../shared/slash.js';
+import { createHash } from 'node:crypto';
+import type { HandoffTarget } from '../../shared/types.js';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import type { AgentQuestion, BoardGit, Card, CardChild, CardDetail, CardDiff, DiffCommits, ReviewSent, ReviewState, ReviewThread, CardLastMessage, CardMessageKind, CardTask, OpenDirTarget, OpenResult, RemoteControlResult, SentMessage, Stage, VoteSummary } from '../../shared/types.js';
@@ -35,6 +37,10 @@ import { onDefaultBoard } from '../../shared/board.js';
 
 const SCREEN_LINES = 30;
 const COMPACT_STALE_MS = 15 * 60_000;
+
+function isCompacting(r: SessionRow, now: number) {
+  return r.compacting_at != null && now - r.compacting_at < (r.agent === 'codex' ? CODEX_COMPACT_WAIT_MS : COMPACT_STALE_MS);
+}
 
 export const CARD_DEBOUNCE_MS = 200;
 const BRANCH_CACHE_MS = 30_000;
@@ -486,7 +492,7 @@ export class Cards {
     const { activity, attention } = dialog && shown.activity !== 'ended' && shown.activity !== 'attention' ? { activity: 'attention' as const, attention: 'permission' as const } : shown;
     const roles = [...new Set(live.map((c) => asRole(c.role)).filter((x) => x != null))];
     const canMessage = this.sessions.canMessage(r);
-    const compacting = r.compacting_at != null && now - r.compacting_at < (r.agent === 'codex' ? CODEX_COMPACT_WAIT_MS : COMPACT_STALE_MS);
+    const compacting = isCompacting(r, now);
     const title = this.titleOf(r);
     const preview = r.agent === 'codex' && !r.summary ? codexPreview(r) : null;
     return {
@@ -846,6 +852,63 @@ export class Cards {
       images: parseIds(r.images),
       origin: parseOrigin(r.origin),
     }));
+  }
+
+  private recipients(id: string) {
+    const source = this.requireRow(id, true);
+    const rows = this.db.prepare(`${CARD_SELECT} WHERE s.status != 'ended' AND s.agterm_session_id IS NOT NULL
+      ORDER BY s.kind = 'claude' DESC, s.last_event_at DESC`).all() as CardRow[];
+    const side = this.sessions.handoffPane(source)?.pane ?? source.agterm_pane ?? 'left';
+    const owner = this.sessions.duplicateOf(source.agterm_session_id, side) ?? id;
+    const seen = new Set([source.agterm_session_id + ':' + side]);
+    const targets: { row: CardRow; target: HandoffTarget }[] = [];
+    for (const row of rows) {
+      if (row.id === id || row.id === owner || (source.transcript_path && source.transcript_path === row.transcript_path)) continue;
+      const live = this.sessions.handoffPane(row);
+      if (!live || this.sessions.duplicateOf(row.agterm_session_id, live.pane)) continue;
+      const address = row.agterm_session_id + ':' + live.pane;
+      if (seen.has(address)) continue;
+      seen.add(address);
+      row.agterm_pane = live.pane;
+      row.agterm_pane_id = live.paneId;
+      const key = createHash('sha256').update(JSON.stringify([row.id, address, live.paneId, row.started_at, row.transcript_path, row.agent])).digest('hex');
+      const target: HandoffTarget = {
+        id: row.id, key, title: this.titleOf(row).title, project: row.project_name || basename(row.cwd),
+        tab: row.agterm_tab_name, pane: live.pane, role: row.parent_session_id ? asRole(row.role) ?? 'worker' : null,
+        agent: row.agent, busy: row.status === 'active',
+        blocked: live.blocked || row.status === 'waiting' || !!this.dialogs?.get(row.id) || isCompacting(row, Date.now()),
+      };
+      targets.push({ row, target });
+    }
+    return targets;
+  }
+
+  handoffTargets(id: string): HandoffTarget[] {
+    return this.recipients(id).map(({ target }) => target);
+  }
+
+  async handoff(id: string, body: unknown): Promise<SentMessage> {
+    const key = textField(body, 'key', 64);
+    const task = textField(body, 'task', 5000);
+    const note = textField(body, 'note', NOTE_MAX);
+    if (!key || !task) throw badRequest('key and task are required');
+    if (/[\x00-\x08\x0b-\x1f\x7f]/.test(task + note)) throw badRequest('invalid control character');
+    const recipient = () => {
+      const match = this.recipients(id).find(({ target }) => target.key === key);
+      if (!match || match.target.blocked) throw conflict(t('Сессия изменилась или временно недоступна. Выбери получателя заново.'));
+      return match.row;
+    };
+    const row = recipient();
+    const text = [
+      t('Продолжи в этой сессии переданную задачу.'),
+      task,
+      note && t('Уточнение пользователя: {note}', { note }),
+    ].filter(Boolean).join('\n\n');
+    const sent = await this.sessions.deliver(row, text, Date.now(), [], null, {
+      kind: 'handoff', sessionId: id, title: null, tab: null, task: null,
+    }, recipient);
+    this.sessions.broadcast(row.id);
+    return sent;
   }
 
   private readonly sendingSuggestions = new Set<string>();

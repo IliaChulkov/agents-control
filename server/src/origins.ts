@@ -10,7 +10,7 @@ export function parseOrigin(raw: string | null): MessageOrigin | null {
   if (!raw) return null;
   try {
     const o = JSON.parse(raw) as Partial<MessageOrigin>;
-    if ((o.kind !== 'child' && o.kind !== 'parent') || typeof o.sessionId !== 'string') return null;
+    if ((o.kind !== 'child' && o.kind !== 'parent' && o.kind !== 'handoff') || typeof o.sessionId !== 'string') return null;
     const s = (v: unknown) => (typeof v === 'string' && v ? v : null);
     return { kind: o.kind, sessionId: o.sessionId, task: s(o.task), title: s(o.title), tab: s(o.tab) };
   } catch {

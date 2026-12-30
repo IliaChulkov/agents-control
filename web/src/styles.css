@@ -7366,3 +7366,35 @@ a.btn {
   cursor: pointer;
   accent-color: var(--accent);
 }
+
+dialog.handoff {
+  margin: 0;
+  width: 100%;
+  height: var(--app-h, 100%);
+  max-width: none;
+  max-height: none;
+  border: 0;
+  color: var(--fg);
+}
+
+.handoff::backdrop {
+  background: transparent;
+}
+
+.handoff .lf {
+  max-width: 620px;
+}
+
+.handoff label {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.handoff .input {
+  width: 100%;
+  font-weight: 400;
+  line-height: 1.45;
+  resize: vertical;
+  text-overflow: ellipsis;
+}

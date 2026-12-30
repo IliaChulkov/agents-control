@@ -5,6 +5,7 @@ import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 import { openDb } from './db.js';
 import { KiloChat } from './kilochat.js';
+import { setup } from '../test/helpers.js';
 
 const DIR = '/w/agent-work';
 
@@ -39,6 +40,18 @@ function agcDb() {
 }
 
 describe('kilo chat', () => {
+  it('drafts a handoff from the same Kilo history as the card', async () => {
+    const k = kiloDb();
+    k.session('ses_a', 1000);
+    k.message('ses_a', 'user', 1200, [{ type: 'text', text: 'New task' }]);
+    k.message('ses_a', 'assistant', 1300, [{ type: 'text', text: 'Plan' }]);
+    k.close();
+    const t = setup({ kiloDb: k.path, launch: { kilo: { enabled: true } } });
+    t.db.prepare("INSERT INTO sessions (id, kind, agent, cwd, status, unread, started_at, last_event_at) VALUES ('a', 'agterm', 'kilo', ?, 'idle', 0, 1000, 1300)").run(DIR);
+    const draft = await t.json('POST', '/api/cards/a/handoff-draft');
+    expect(draft.body).toEqual({ task: 'New task\n\nPlan', generated: false });
+  });
+
   it('turns kilo messages into chat items', () => {
     const k = kiloDb();
     k.session('ses_a', 1_000);

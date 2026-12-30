@@ -107,6 +107,7 @@ const dict: Record<string, string> = {
   'H L или ← →': 'H L or ← →',
   'Enter или O': 'Enter or O',
   'R затем R': 'R then R',
+  'T затем R': 'T then R',
   'R затем N': 'R then N',
   'R затем C': 'R then C',
   'R затем S': 'R then S',

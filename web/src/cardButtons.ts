@@ -4,6 +4,7 @@ import { t } from './i18n.ts';
 /** Buttons in the card header that the user can show or hide. Stop and Resume are not here: they show by session state. */
 export type CardButton =
   | 'review'
+  | 'handoff'
   | 'test'
   | 'commit'
   | 'kb'
@@ -33,6 +34,7 @@ export const CARD_BUTTON_GROUPS: CardButtonGroup[] = [
       { id: 'review', name: t('На ревью'), keys: 'R R' },
       { id: 'test', name: t('На тест'), keys: 'T' },
       { id: 'commit', name: t('Коммит'), keys: 'C C' },
+      { id: 'handoff', name: t('Передать задачу'), keys: 'T R' },
       { id: 'kb', name: t('Обновить KB'), keys: 'B' },
       { id: 'releaseNote', name: t('Релиз-ноут'), keys: 'R N' },
       { id: 'compact', name: t('Компакт'), keys: 'C P' },
@@ -67,7 +69,7 @@ export const CARD_BUTTON_GROUPS: CardButtonGroup[] = [
 ];
 
 const ALL: CardButton[] = CARD_BUTTON_GROUPS.flatMap((g) => g.items.map((i) => i.id));
-const DEFAULTS: CardButton[] = ['focus', 'diff', 'review', 'commit'];
+const DEFAULTS: CardButton[] = ['focus', 'diff', 'review', 'commit', 'handoff'];
 
 const KEY = 'agc:card-buttons';
 const CHANGE = 'agc:card-buttons-change';

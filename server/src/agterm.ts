@@ -60,10 +60,13 @@ const CODEX_RETRY_MS = 1500;
 interface SendOptions {
   bracketedPaste?: boolean;
   codexTranscript?: () => string | null;
+  paneId?: string;
+  beforeInput?: (phase: 'paste' | 'submit') => Promise<void>;
 }
 
 export interface Agterm {
   readonly running: boolean;
+  current?(): AgtermSnapshot | null;
   hasTab(agtermSessionId: string): boolean;
   tabName(agtermSessionId: string): string | null;
   send(agtermSessionId: string, pane: string | null, text: string, options?: SendOptions): Promise<void>;
@@ -103,7 +106,7 @@ function stripName(arg: string): string {
   return base;
 }
 
-function shellAgent(argv: string[]): string | null {
+function shellAgent(argv: string[]): string[] | null {
   const flag = argv.findIndex((a, i) => i > 0 && /^-[a-z]*c[a-z]*$/.test(a));
   const script = flag > 0 ? argv[flag + 1] : undefined;
   if (typeof script !== 'string') return null;
@@ -111,8 +114,9 @@ function shellAgent(argv: string[]): string | null {
     const words = segment.trim().split(/\s+/).filter((w) => !/^\w+=/.test(w));
     if (words[0] === 'exec') words.shift();
     if (!words[0] || words[0] === 'export') continue;
-    const base = stripName(words[0].replace(/^["']|["']$/g, ''));
-    if (KNOWN_AGENTS.includes(base)) return base;
+    const args = words.map((word) => word.replace(/^["']|["']$/g, ''));
+    const base = stripName(args[0]);
+    if (KNOWN_AGENTS.includes(base)) return [base, ...args.slice(1)];
   }
   return null;
 }
@@ -121,9 +125,18 @@ export function agentArgv(argv: string[]): string[] {
   return argv.length && HOSTS.includes(stripName(argv[0])) ? argv.slice(1) : argv;
 }
 
+export function interactivePane(pane: AgtermPane): boolean {
+  const argv = agentArgv(pane.argv);
+  const args = SHELLS.includes(stripName(argv[0] ?? '')) ? shellAgent(argv) ?? [] : argv;
+  const flags = args.slice(1, args.includes('--') ? args.indexOf('--') : undefined);
+  if (pane.agent === 'claude') return !flags.some((arg) => arg === '-p' || arg === '--print');
+  if (pane.agent === 'codex') return !flags.some((arg) => ['exec', 'e', 'review'].includes(arg));
+  return true;
+}
+
 export function detectAgent(argv: unknown): string | null {
   if (!Array.isArray(argv) || argv.length === 0 || typeof argv[0] !== 'string') return null;
-  if (SHELLS.includes(stripName(argv[0]))) return shellAgent(argv as string[]);
+  if (SHELLS.includes(stripName(argv[0]))) return shellAgent(argv as string[])?.[0] ?? null;
   const [bin] = agentArgv(argv);
   const name = typeof bin === 'string' ? stripName(bin) : null;
   return name && KNOWN_AGENTS.includes(name) ? name : null;
@@ -357,7 +370,7 @@ export class AgtermWatcher implements Agterm {
     const bin = this.opts.bin;
     if (!bin) throw new Error('agtermctl not found');
     const paneArg = normalizePane(pane) ?? 'left';
-    const base = ['session', 'type', '--target', agtermSessionId, '--pane', paneArg];
+    const base = ['session', 'type', '--target', agtermSessionId, ...(options?.paneId ? ['--pane-id', options.paneId] : ['--pane', paneArg])];
     await this.serial(`${agtermSessionId}:${paneArg}`, async () => {
       const transcript = options?.codexTranscript;
       const originalPath = transcript?.();
@@ -374,6 +387,7 @@ export class AgtermWatcher implements Agterm {
         return screen.split('\n').findLast((line) => line.startsWith('› '))?.slice(2).trim() === prompt;
       };
       const sendEnter = async () => {
+        await options?.beforeInput?.('submit');
         const result = await run(bin, [...base, '\r'], undefined, 10_000);
         if (result.code !== 0) throw new Error(result.stderr.trim() || result.stdout.trim() || `agtermctl exited with ${result.code}`);
       };
@@ -381,6 +395,7 @@ export class AgtermWatcher implements Agterm {
       if (!draft || bareSkill) {
         const value = bareSkill ? (draft ? ' ' : prompt + ' ') : text;
         const input = options?.bracketedPaste || value.includes('\n') || value.length > TYPE_MAX ? `\x1b[200~${value}\x1b[201~` : value;
+        await options?.beforeInput?.('paste');
         const typed = await run(bin, [...base, '--stdin'], input, 10_000);
         if (typed.code !== 0) throw new Error(typed.stderr.trim() || typed.stdout.trim() || `agtermctl exited with ${typed.code}`);
         await delay(transcript ? CODEX_PASTE_DELAY_MS : 150);
@@ -665,7 +680,9 @@ export class FakeAgterm implements Agterm {
     return this.running ? (this.tabs.get(id) ?? null) : null;
   }
 
-  async send(target: string, pane: string | null, text: string): Promise<void> {
+  async send(target: string, pane: string | null, text: string, options?: SendOptions): Promise<void> {
+    await options?.beforeInput?.('paste');
+    await options?.beforeInput?.('submit');
     if (this.failWith) throw new Error(this.failWith);
     this.sent.push({ target, pane, text });
   }

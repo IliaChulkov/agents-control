@@ -1,5 +1,7 @@
 import type { ChildAsk, BacklogItem, Card, CardDetail, CardTerminal, CardDiff, ChatPage, DiffCommits, DiffScope, Journal, LaunchTemplate, LaunchTemplateRequest, PrereviewStatus, ReviewQuestionRequest, ReviewRequest, ReviewSent, ReviewState, ReviewThread, DialogChoice, LaunchOptions, LaunchPickResult, LaunchRequest, LaunchResult, QuestionAnswerRequest, RemoteControlResult, SubtaskBrief, SubtaskRequest, SubtaskResult, SentMessage, StopResult, UploadResult, CloseResult, FocusResult, HomeBoard, HomeColumn, OpenDirTarget, OpenResult, OpenFileResult, SlashCommand, Vote, VoteAnswer, VoteSummary, YtBoard, YtIssue } from '../../shared/types.ts';
 
+import type { HandoffTarget } from '../../shared/types.ts';
+
 export type CardActionKind = 'review' | 'test';
 export type CardActionAgents = 'claude' | 'codex' | 'both';
 export type CardActionScope = 'auto' | 'raw' | 'branch' | 'commit';
@@ -63,6 +65,9 @@ const enc = encodeURIComponent;
 export const api = {
   cards: (all: boolean) => req<Card[]>(all ? '/cards?all=1' : '/cards'),
   card: (id: string) => req<CardDetail>(`/cards/${enc(id)}`),
+  handoffTargets: (id: string) => req<HandoffTarget[]>(`/cards/${enc(id)}/handoff-targets`),
+  handoffDraft: (id: string, signal: AbortSignal) => post<{ task: string; generated: boolean }>(`/cards/${enc(id)}/handoff-draft`, undefined, signal),
+  handoff: (id: string, key: string, task: string, note: string) => post<SentMessage>(`/cards/${enc(id)}/handoff`, { key, task, note }),
   chat: (id: string, q: { before?: number; from?: number; limit?: number }) =>
     req<ChatPage>(`/sessions/${enc(id)}/chat?${new URLSearchParams(Object.entries(q).filter(([, v]) => v != null).map(([k, v]) => [k, String(v)]))}`),
   commands: (id: string) => req<SlashCommand[]>(`/sessions/${enc(id)}/commands`),

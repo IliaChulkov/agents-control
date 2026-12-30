@@ -56,10 +56,9 @@ function userMd(text: string): string {
   return [text.slice(0, m.index).trim(), paths.map((p) => `![](<${p}>)`).join(' ')].filter(Boolean).join('\n');
 }
 
-/** Who sent a prompt through the board when it was another session of the card, with a link to its card. */
 function FromLabel({ from }: { from: MessageOrigin }) {
   const who =
-    from.kind === 'child'
+    from.kind === 'handoff' ? t('из другой сессии') : from.kind === 'child'
       ? from.task
         ? t('от подзадачи {task}', { task: from.task })
         : t('от подзадачи')

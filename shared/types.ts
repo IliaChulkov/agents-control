@@ -44,12 +44,8 @@ export interface TranscriptEntry {
   ts: string | null;
 }
 
-/**
- * Who sent a prompt that the board typed into the tab, when it was another session of the card and not the user:
- * a subtask asking its parent (`child`) or the parent answering its subtask (`parent`).
- */
 export interface MessageOrigin {
-  kind: 'child' | 'parent';
+  kind: 'child' | 'parent' | 'handoff';
   sessionId: string;
   task: string | null;
   title: string | null;
@@ -508,6 +504,19 @@ export interface Card {
   startedAt: number;
   lastEventAt: number;
   endedAt: number | null;
+}
+
+export interface HandoffTarget {
+  pane: string;
+  tab: string | null;
+  role: ChildRole | null;
+  id: string;
+  key: string;
+  title: string;
+  project: string;
+  agent: string;
+  busy: boolean;
+  blocked: boolean;
 }
 
 export interface CardTask extends Task {

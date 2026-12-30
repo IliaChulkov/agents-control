@@ -97,7 +97,8 @@ Only with YouTrack.
 | V then V | Open the same folder in Winc (if installed) |
 | I | Session diff with line comments |
 | R then R | Review |
-| T | Test |
+| T | Test after 400 ms |
+| T then R | Hand off a task to another session |
 | S | Subtask |
 | L | Go to the subtask list |
 | J K or ↑ ↓ | Move through subtasks, Enter to open, Esc to leave the list |

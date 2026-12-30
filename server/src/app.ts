@@ -23,7 +23,7 @@ import { getLang, isLang, setLang, type Lang } from '../../shared/i18n.js';
 import './i18n/en.js';
 import type { GitRunner } from './git.js';
 import { Projects } from './projects.js';
-import { Sessions } from './sessions.js';
+import { Sessions, type SessionRow } from './sessions.js';
 import { Summarizer, type SummaryRunner } from './summarizer.js';
 import { Naming } from './naming.js';
 import { Tasks } from './tasks.js';
@@ -396,14 +396,17 @@ export function createApp(services: Services, opts: AppOptions): Hono {
     const limit = Number(c.req.query('limit') ?? 40);
     return c.json(await readTranscript(row.transcript_path, Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : 40));
   });
+  const sessionChat = async (row: SessionRow, query: Parameters<typeof readChat>[1]) => {
+    if (row.agent === 'kilo' && services.kiloChat.enabled) return services.kiloChat.read(row, query);
+    const sides = row.agent === 'codex' && row.transcript_path ? await codexSideChats(launcher.codexHome, row.transcript_path) : [];
+    return readChat(row.transcript_path, query, sides);
+  };
   app.get('/api/sessions/:id/chat', async (c) => {
     const row = sessions.row(c.req.param('id'));
     if (!row) throw notFound('session not found');
     const num = (v: string | undefined) => (v != null && /^\d+$/.test(v) ? Number(v) : undefined);
     const query = { before: num(c.req.query('before')), from: num(c.req.query('from')), limit: num(c.req.query('limit')) };
-    if (row.agent === 'kilo' && services.kiloChat.enabled) return c.json(services.kiloChat.read(row, query));
-    const sides = row.agent === 'codex' && row.transcript_path ? await codexSideChats(launcher.codexHome, row.transcript_path) : [];
-    return c.json(markOrigins(services.db, row.id, await readChat(row.transcript_path, query, sides)));
+    return c.json(markOrigins(services.db, row.id, await sessionChat(row, query)));
   });
   app.get('/api/sessions/:id/chat-image', async (c) => {
     if (c.req.header('sec-fetch-site') === 'cross-site') return c.json({ error: 'cross-origin request rejected' }, 403);
@@ -727,6 +730,15 @@ export function createApp(services: Services, opts: AppOptions): Hono {
   app.post('/api/cards/:id/dialog', async (c) => c.json(await dialogs.choose(cards.requireRow(c.req.param('id'), true), await body(c))));
   app.post('/api/cards/:id/answer', async (c) => c.json(await cards.answer(c.req.param('id'), await body(c))));
   app.post('/api/cards/:id/message', async (c) => c.json(await cards.message(c.req.param('id'), await body(c))));
+  app.get('/api/cards/:id/handoff-targets', (c) => c.json(cards.handoffTargets(c.req.param('id'))));
+  app.post('/api/cards/:id/handoff-draft', async (c) => {
+    const row = cards.requireRow(c.req.param('id'), true);
+    const chat = row.agent === 'codex' || row.agent === 'kilo'
+      ? await sessionChat(row, { limit: 300 }).catch(() => ({ items: [] }))
+      : null;
+    return c.json(await services.summarizer.handoffDraft(row, c.req.raw.signal, chat?.items));
+  });
+  app.post('/api/cards/:id/handoff', async (c) => c.json(await cards.handoff(c.req.param('id'), await body(c))));
   app.post('/api/cards/:id/suggestion', async (c) => {
     const { stoppedAt } = asObject(await body(c));
     const suggestion = await services.summarizer.suggestReply(cards.requireRow(c.req.param('id'), true), stoppedAt, c.req.raw.signal);

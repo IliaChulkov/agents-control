@@ -90,6 +90,8 @@ describe('Codex terminal side chats', () => {
       services.sessions.update(id, { transcript_path: main });
       const url = '/api/sessions/' + encodeURIComponent(id) + '/chat';
       const page = (await json('GET', url + '?limit=3')).body;
+      const draft = await json('POST', '/api/cards/' + encodeURIComponent(id) + '/handoff-draft');
+      expect(draft.body).toEqual({ generated: false, task: prompt + '\n\nanswer 5' });
       expect(page.total).toBe(4);
       expect(page.items).toMatchObject([
         { i: 1, kind: 'note', text: 'Дополнительный чат Codex' },

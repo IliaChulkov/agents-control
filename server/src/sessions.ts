@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { basename } from 'node:path';
 import type { AgentQuestion, AgentQuestionOption, MessageOrigin, SentMessage, Session, SessionKind, SessionStatus, Stage } from '../../shared/types.js';
 import { AgentTabs, rememberAgentTab } from './agentTabs.js';
-import { normalizePane, type Agterm, type AgtermPane, type AgtermSnapshot } from './agterm.js';
+import { interactivePane, normalizePane, type Agterm, type AgtermPane, type AgtermSnapshot } from './agterm.js';
 import type { Bus } from './bus.js';
 import type { CardFeed } from './cards.js';
 import { loadChatLog, type ChatLog } from './chat.js';
@@ -16,7 +16,7 @@ import { RECENT_ENDED_MS, type Projects } from './projects.js';
 import { asRole, inferAutoStage, isStage } from './stage.js';
 import { cleanTranscriptText, contextUsage, lastAssistantText, type ContextUsage } from './transcript.js';
 import { withImages } from './uploads.js';
-import { parseDialog } from './dialogs.js';
+import { parseDialog, parseSuggestion } from './dialogs.js';
 import { isFolderTrust } from '../../shared/dialog.js';
 import { kbTurnAbandoned, kbTurnDone } from '../../shared/kb.js';
 import { t } from '../../shared/i18n.js';
@@ -404,6 +404,21 @@ export class Sessions {
 
   canMessage(row: Pick<SessionRow, 'agterm_session_id' | 'status'> & { agterm_pane?: string | null }): boolean {
     return this.tabOpen(row) && this.agentInPane(row);
+  }
+
+  handoffPane(row: SessionRow) {
+    const tab = row.agterm_session_id;
+    if (!tab || !this.tabOpen(row)) return null;
+    const side = normalizePane(row.agterm_pane) ?? 'left';
+    const snapshot = this.agterm.current?.();
+    const live = snapshot?.panes.find((p) => p.sessionId === tab &&
+      (row.agterm_pane_id && p.paneId ? row.agterm_pane_id === p.paneId : side === p.pane));
+    if (this.agterm.current && !live) return null;
+    if (live && (!interactivePane(live) || live.agent !== row.agent || (live.thread && live.thread.path !== row.transcript_path))) return null;
+    const pane = live?.pane ?? side;
+    const agent = this.agterm.paneForeground?.(tab, pane);
+    if ((agent && agent !== row.agent) || !this.agentInPane({ agterm_session_id: tab, agterm_pane: pane })) return null;
+    return { pane, paneId: live?.paneId ?? row.agterm_pane_id, blocked: (live?.status ?? row.agterm_status) === 'blocked' };
   }
 
   canSuggestReply(row: SessionRow | null, stoppedAt: unknown): boolean {
@@ -1057,6 +1072,7 @@ export class Sessions {
     images: { id: string; path: string }[] = [],
     keys: string[] | null = null,
     origin: MessageOrigin | null = null,
+    beforeSend?: () => void,
   ): Promise<SentMessage> {
     const compact = row.agent === 'codex' && text.trim() === '/compact' && !keys && !images.length;
     if (compact) {
@@ -1077,7 +1093,7 @@ export class Sessions {
     let error: string | null = null;
     try {
       if (compact) this.update(row.id, { compacting_at: now });
-      else if (!(await this.agentReady(row))) throw new Error(NO_AGENT());
+      else if (!beforeSend && !(await this.agentReady(row))) throw new Error(NO_AGENT());
       if (keys) {
         if (!this.agterm.keys) throw new Error('agterm cannot type keys');
         await this.agterm.keys(row.agterm_session_id as string, row.agterm_pane, keys);
@@ -1090,6 +1106,17 @@ export class Sessions {
         const codex = row.agent === 'codex';
         await this.agterm.send(row.agterm_session_id as string, row.agterm_pane, prompt, {
           bracketedPaste: codex,
+          ...(beforeSend && {
+            paneId: row.agterm_pane_id ?? undefined,
+            beforeInput: async (phase) => {
+              await this.agterm.refresh?.();
+              beforeSend();
+              const screen = await this.screen(row, 80);
+              if (screen == null || parseDialog(screen)) throw conflict(t('Проверь диалог в терминале получателя перед передачей.'));
+              if (phase === 'paste' && !(await this.inputEmpty(row, screen))) throw conflict(t('В терминале получателя есть неотправленный текст.'));
+              beforeSend();
+            },
+          }),
           ...(codex && !prompt.startsWith('/') ? { codexTranscript: () => this.row(row.id)?.transcript_path ?? null } : {}),
         });
       }
@@ -1241,6 +1268,16 @@ export class Sessions {
     } catch {
       return null;
     }
+  }
+
+  async inputEmpty(row: SessionRow, screen: string): Promise<boolean> {
+    if (row.agent === 'codex') {
+      const line = screen.split('\n').findLast((s) => /^\s*›(?:\s|$)/.test(s));
+      if (!line || !line.replace(/^\s*›/, '').trim()) return true;
+      return (await this.cursor(row)) === line.indexOf('›') + 2;
+    }
+    const draft = parseSuggestion(screen);
+    return !draft || (await this.cursor(row)) === draft.column;
   }
 
   async cursor(row: SessionRow): Promise<number | null> {

@@ -7,6 +7,8 @@ description: Install agents-control on this machine - language choice, agterm ch
 
 Works from the repo root. Idempotent: a second run duplicates nothing. `INSTALL.md` in the repo root has more details, if it exists.
 
+For an update, follow [the repository update instructions](../../../AGENTS.md) instead of the first-install steps. Capture the revision before pulling or recover it from the matching pull in the reflog. Summarize the incoming changes. Only ask about setup if the installed service passes its health check and the update added optional features that still need configuration. Do not repeat the pull or installation if already done.
+
 ## Language
 
 The product has two languages, Russian and English: interface, skills, rules, messages. Decide it first:

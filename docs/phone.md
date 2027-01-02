@@ -110,13 +110,13 @@ For an older Caddy installation with `flush_interval -1`, add `reverse_proxy /ap
 
 ## Voice input
 
-The microphone button is next to the answer field in the inbox, in the card and in the new session form. On the desktop there is also `⌥M`. The browser records the sound, the Mac recognizes it locally through `whisper-cli` and puts the text into the field. The sound does not leave the Mac.
+The microphone button is next to the answer field in the inbox, in the card and in the new session form. On the desktop there is also `⌥M`. The browser sends the recording to the Mac running the controller. It transcribes speech locally with Whisper or TinyASR and returns the text to the input field.
 
-You need:
+For Whisper, install both components below.
 
 - `brew install whisper-cpp ffmpeg`
 - a whisper model file `ggml-*.bin`. Set `voice.model`, or list folders in `voice.modelDirs`. The service also looks in the model folder of the OpenSuperWhisper application.
 
-Instead of whisper you can use a TinyASR model. You need `ffmpeg`, an OpenSuperWhisper build with TinyASR, and a folder with `*.tzf`, `silero_vad.onnx`, `tinylid.bin` and `tinypar.tpar`. Set `voice.model` to the `*.tzf` file.
+For Russian with English technical terms, see [TinyASR RU IT setup](../README.md#tinyasr-ru-it). You need `ffmpeg`, `osw-tinyasr` and a folder containing `*.tzf`, `silero_vad.onnx`, `tinylid.bin` and `tinypar.tpar`. Set `voice.model` to the decompressed `*.tzf` file. If you already have `osw-tinyasr` in `/Applications/OpenSuperWhisper.app/Contents/Helpers/`, leave `voice.tinyasr` unset to use it.
 
 If something is missing, the button is not shown. The settings are in the `voice` block, see [voice](config.md#voice).

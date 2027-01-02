@@ -83,6 +83,8 @@ export const EN = {
   'launchd: сервис {label} загружен': 'launchd: service {label} loaded',
   'Жду 3с и проверяю health...': 'Waiting 3s, then checking health...',
   'health ок: {out}': 'health ok: {out}',
+  'Если выполняли git pull, сверьте изменения по AGENTS.md. Предложите настройку только для новых функций, которым она нужна.':
+    'If you ran git pull, review the changes as described in AGENTS.md. Offer setup only for new features that need it.',
   'health не ответил ({status}): {out}\nЛоги: {logs}': 'health did not answer ({status}): {out}\nLogs: {logs}',
   'Готово.': 'Done.',
   '  репо:   {path}': '  repo:   {path}',

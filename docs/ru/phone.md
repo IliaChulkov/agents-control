@@ -110,13 +110,13 @@ flowchart LR
 
 ## Голосовой ввод
 
-Кнопка микрофона стоит у поля ответа во входящих, в карточке и в форме новой сессии. На десктопе есть еще `⌥M`. Браузер пишет звук, мак распознает его локально через `whisper-cli` и вставляет текст в поле. Звук не уходит с мака.
+Кнопка микрофона стоит у поля ответа во входящих, в карточке и в форме новой сессии. На десктопе есть еще `⌥M`. Браузер отправляет запись на Mac с контроллером. Он распознает речь локально через Whisper или TinyASR и возвращает текст в поле ввода.
 
-Нужны:
+Для Whisper установи оба компонента.
 
 - `brew install whisper-cpp ffmpeg`
 - файл модели whisper `ggml-*.bin`. Задай `voice.model` или перечисли папки в `voice.modelDirs`. Сервис ищет еще в папке моделей приложения OpenSuperWhisper.
 
-Вместо whisper можно взять модель TinyASR. Нужны `ffmpeg`, сборка OpenSuperWhisper с TinyASR и папка с файлами `*.tzf`, `silero_vad.onnx`, `tinylid.bin` и `tinypar.tpar`. Укажи в `voice.model` путь к `*.tzf`.
+Для русского с английскими терминами см. [установку TinyASR RU IT](../../README.ru.md#tinyasr-ru-it). Нужны `ffmpeg`, `osw-tinyasr` и папка с файлами `*.tzf`, `silero_vad.onnx`, `tinylid.bin` и `tinypar.tpar`. Укажи в `voice.model` путь к распакованному `*.tzf`. Если в `/Applications/OpenSuperWhisper.app/Contents/Helpers/` уже есть `osw-tinyasr`, можно использовать его, оставив `voice.tinyasr` незаданным.
 
 Если чего-то нет, кнопки не видно. Настройки лежат в блоке `voice`, см. [voice](config.md#voice).

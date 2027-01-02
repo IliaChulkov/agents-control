@@ -30,6 +30,7 @@
 - [codex](https://github.com/openai/codex), для сессий Codex и `/ag-review --codex`. Без него ревьюер - Claude.
   Для чтения сжатых историй Codex (`.jsonl.zst`) нужен Node.js со встроенной поддержкой Zstandard (22.15+ в ветке 22 или 24+). Сервис читает архивы без распаковки на диск. Лимиты после распаковки составляют 256 МиБ на архив и 40 МиБ на строку. При возобновлении сессии историю открывает сам Codex.
 - `python3`, для офлайн-режима `/vote-page` и `/status-page`. Xcode с симулятором, для `/ag-test --ios`.
+- [TinyASR RU IT](#tinyasr-ru-it) для локального голосового ввода на русском с английскими техническими терминами.
 
 ## Быстрый старт
 
@@ -106,6 +107,38 @@ node install/install.mjs --links-only --no-style-rules
 3. Открой "Входящие" и ответь по очереди каждому агенту, который тебя ждет.
 4. Нажми "Дифф" на карточке, посмотри правки и отправь замечания. `?` показывает шорткаты текущей страницы.
 
+## TinyASR RU IT
+
+[TinyASR RU IT](https://huggingface.co/alesha-pro/TinyASR-RU-IT) распознает русскую речь с английскими техническими терминами. Можно диктовать и с телефона. Запись обрабатывает Mac с контроллером, ключ API не нужен. Эта настройка переключит голосовой ввод с Whisper на TinyASR.
+
+На Mac с контроллером открой корень репозитория. Установи только недостающие зависимости. Для сборки нужны Rust и Cargo с поддержкой [Rust 2024](https://blog.rust-lang.org/2025/02/20/Rust-1.85.0/) (1.85 или новее). Для распознавания нужен `ffmpeg`.
+
+```bash
+brew install ffmpeg rust
+bash scripts/tinyasr-ru-it.sh
+```
+
+[Скрипт](scripts/tinyasr-ru-it.sh) скачает модель и [три вспомогательных файла](https://huggingface.co/TelegramMessenger/TinyASR/tree/main/models), распакует их и проверит SHA-256. Он соберет `osw-tinyasr` из [исходников OpenSuperWhisper](https://github.com/Starmel/OpenSuperWhisper/tree/bfb277bbb4f2f08145322b7a3a1025157b35396c/TinyASR). Само приложение ставить не нужно. Файлы займут около 45 МБ в `~/.agents-control/models/tinyasr-ru-it/`.
+
+При повторном запуске скрипт заменит файлы модели с неверной контрольной суммой, пересоберет устаревший или поврежденный движок и проверит загрузку модели. Папка `tinyasr-ru-it` предназначена только для этой сборки.
+
+В `~/.agents-control/config.json` добавь или обнови поля `voice`. Остальные настройки сохрани. Если уже используешь Whisper, сохрани прежние значения для возврата. Если задана переменная `AGC_HOME`, укажи ее абсолютный путь вместо `~/.agents-control` во всех путях ниже, включая путь к конфигу и команде `agc`. В JSON подставь сам путь, переменные окружения там не раскрываются.
+
+```json
+{
+  "voice": {
+    "enabled": true,
+    "model": "~/.agents-control/models/tinyasr-ru-it/en-ru-uk.tzf",
+    "tinyasr": "~/.agents-control/models/tinyasr-ru-it/osw-tinyasr",
+    "language": "ru"
+  }
+}
+```
+
+Если `command -v ffmpeg` показывает путь вне `/opt/homebrew/bin` и `/usr/local/bin`, запиши этот абсолютный путь в `voice.ffmpeg`.
+
+Выполни `~/.agents-control/bin/agc service restart`, затем `~/.agents-control/bin/agc health`. Проверь, что в ответе есть `"voice":true`. Перезагрузи уже открытую страницу контроллера, открой карточку, нажми микрофон и продиктуй фразу. После остановки записи текст появится в поле ответа. [Другие настройки голоса](docs/ru/config.md#voice).
+
 ## Управление сервисом
 
 - `~/.agents-control/bin/agc service start|stop|restart|status` управляет сервисом без Claude. `status` выходит с кодом 0, когда сервис отвечает, и с кодом 10, когда нет.
@@ -114,6 +147,8 @@ node install/install.mjs --links-only --no-style-rules
 - Чтобы писать `agc` вместо полного пути, добавь `export PATH="$HOME/.agents-control/bin:$PATH"` в `~/.zshrc`.
 
 ## Обновление и удаление
+
+Можно попросить Claude Code или Codex в папке репозитория «подтяни и обнови agents-control». По [правилам обновления](AGENTS.md) агент сравнит версии до и после `git pull`, расскажет, что изменилось, и предложит настроить новые необязательные функции. Выбери нужные или пропусти все. Само обновление от этого выбора не зависит.
 
 Обновление: `git pull`, потом снова `/install`. Вручную: `npm ci && npm run build && node install/install.mjs`. Установщик идемпотентен. Твои настройки и база остаются.
 

@@ -30,6 +30,7 @@ Optional. The installer only warns:
 - [codex](https://github.com/openai/codex), for Codex sessions and `/ag-review --codex`. Without it the reviewer is Claude.
   Reading compressed Codex sessions (`.jsonl.zst`) requires Node.js with built-in Zstandard support (22.15+ on the 22.x line or 24+). The service streams archives without extracting files to disk. It accepts up to 256 MiB of decompressed history per archive and 40 MiB per line. Codex handles resuming the session.
 - `python3`, for the offline mode of `/vote-page` and `/status-page`. Xcode with a simulator, for `/ag-test --ios`.
+- [TinyASR RU IT](#tinyasr-ru-it) for local Russian dictation with English technical terms.
 
 ## Quick start
 
@@ -106,6 +107,38 @@ node install/install.mjs --links-only --no-style-rules
 3. Open "Inbox" to answer every agent that waits for you, one after another.
 4. Press "Diff" on a card to review the changes and send comments. `?` shows the shortcuts of the current page.
 
+## TinyASR RU IT
+
+[TinyASR RU IT](https://huggingface.co/alesha-pro/TinyASR-RU-IT) recognizes Russian speech mixed with English technical terms. You can dictate from your phone too. The Mac running the controller transcribes the audio locally without an API key. This setup switches voice input from Whisper to TinyASR.
+
+Open the repository root on the Mac running the controller. Install only the missing dependencies. The build requires Rust and Cargo with [Rust 2024](https://blog.rust-lang.org/2025/02/20/Rust-1.85.0/) support (1.85 or newer). Transcription requires `ffmpeg`.
+
+```bash
+brew install ffmpeg rust
+bash scripts/tinyasr-ru-it.sh
+```
+
+The [script](scripts/tinyasr-ru-it.sh) downloads the model and [three supporting files](https://huggingface.co/TelegramMessenger/TinyASR/tree/main/models), decompresses them and verifies their SHA-256 checksums. It builds `osw-tinyasr` from the [OpenSuperWhisper source](https://github.com/Starmel/OpenSuperWhisper/tree/bfb277bbb4f2f08145322b7a3a1025157b35396c/TinyASR). You can skip installing the app. The files take about 45 MB in `~/.agents-control/models/tinyasr-ru-it/`.
+
+Running the script again replaces model files with incorrect checksums, rebuilds an outdated or damaged engine and checks that the model loads. Reserve the `tinyasr-ru-it` directory for this build.
+
+Merge these `voice` fields into `~/.agents-control/config.json`. Keep your other settings. If you use Whisper, save the previous values so you can switch back. If you set `AGC_HOME`, replace `~/.agents-control` throughout these instructions with its absolute path, including the paths to the configuration file and the `agc` command. Use the actual path in JSON because the controller does not expand environment variables there.
+
+```json
+{
+  "voice": {
+    "enabled": true,
+    "model": "~/.agents-control/models/tinyasr-ru-it/en-ru-uk.tzf",
+    "tinyasr": "~/.agents-control/models/tinyasr-ru-it/osw-tinyasr",
+    "language": "ru"
+  }
+}
+```
+
+If `command -v ffmpeg` returns a path outside `/opt/homebrew/bin` and `/usr/local/bin`, set `voice.ffmpeg` to that absolute path.
+
+Run `~/.agents-control/bin/agc service restart`, then `~/.agents-control/bin/agc health`. Check for `"voice":true`. Reload any open controller page, open a card, tap the microphone and dictate a sentence. When you stop recording, the text should appear in the reply field. [More voice settings](docs/config.md#voice).
+
 ## Service control
 
 - `~/.agents-control/bin/agc service start|stop|restart|status` controls the service without Claude. `status` exits with 0 when the service answers and with 10 when it does not.
@@ -114,6 +147,8 @@ node install/install.mjs --links-only --no-style-rules
 - To type `agc` instead of the full path, add `export PATH="$HOME/.agents-control/bin:$PATH"` to `~/.zshrc`.
 
 ## Update and uninstall
+
+In the repository folder, ask Claude Code or Codex to “pull and update agents-control”. The [update instructions](AGENTS.md) tell the agent to compare revisions before and after the pull, summarize what changed and offer to configure new optional features. Choose any of them or skip all of them. The update completes independently of your choice.
 
 Update: `git pull`, then `/install` again. By hand: `npm ci && npm run build && node install/install.mjs`. The installer is idempotent. Your settings and the database stay.
 

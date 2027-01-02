@@ -1,5 +1,7 @@
 # Install guide for AI agents
 
+For “pull and update” on an existing installation, start with [the update instructions](AGENTS.md) before pulling. Use that workflow in place of the first-install steps below. After the user selects an optional feature, change only its settings and preserve all other fields.
+
 This file is for an AI agent (Claude Code or another) whose user said "install agents-control from this repo". People: read the install sections of [README.md](README.md) ([Russian](README.ru.md)).
 
 Do the steps in order. Each step has a check: a command and the expected result. Do not go to the next step until the check passes. If a check fails, do what the step says. If that does not help, stop and show the user the command, its output and the step number.
@@ -22,7 +24,7 @@ Never touch:
 
 - The user's own skills and rules in `~/.claude/skills` and `~/.claude/rules`. Do not delete, rename or edit them. The installer moves items with the same names to `~/.agents-control/backup/<time>/` by itself and prints where.
 - `~/.claude/settings.json` by hand. The installer adds its hooks and saves the previous file to the backup folder. If the file is not valid JSON, the installer stops and changes nothing: show the error to the user.
-- `~/.agents-control/agents.db` and `~/.agents-control/config.json` of an existing install. A reinstall keeps them.
+- The existing database or unrelated settings. A reinstall preserves `agents.db` and `config.json`. Only edit configuration fields for features the user explicitly chose to set up.
 - Other launchd services, other ports, the user's shell profile. If `claude` is not in the PATH of the login zsh, tell the user which line to add. Do not edit the profile without a yes.
 
 Do not run `git commit`, `git push` or any other command that changes the repo. The install changes nothing inside the repo except `node_modules` and the build output.
@@ -241,4 +243,4 @@ Expected: a table with the new session.
 - Sessions must run in agterm tabs. Sessions opened before the install must be restarted.
 - The service is controlled with `~/.agents-control/bin/agc service start|stop|restart|status`.
 - The summarizer runs the user's `claude` for every card and uses the limit of the plan. `"summarizer": false` in `~/.agents-control/config.json` turns it off.
-- Update: `git pull`, then the install again. Uninstall: `node install/install.mjs --uninstall`. After a Node.js version change or after moving the repo folder: run the install again.
+- For updates, follow [AGENTS.md](AGENTS.md) starting before the pull. To uninstall, run `node install/install.mjs --uninstall`. After a Node.js version change or after moving the repo folder, run the install again.

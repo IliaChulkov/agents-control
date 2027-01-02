@@ -825,6 +825,9 @@ async function install() {
     })
     const out = (res.stdout || res.stderr || '').trim()
     console.log(res.status === 0 ? t('health ок: {out}', { out }) : t('health не ответил ({status}): {out}\nЛоги: {logs}', { status: res.status, out, logs: join(AGC_HOME, 'logs') }))
+    if (CONFIG_FILE && res.status === 0) {
+      console.log(t('Если выполняли git pull, сверьте изменения по AGENTS.md. Предложите настройку только для новых функций, которым она нужна.'))
+    }
   }
 
   console.log('\n' + (DRY ? t('Пробный запуск (--dry-run): ничего не изменено. Выше то, что сделает установка.') : t('Готово.')))

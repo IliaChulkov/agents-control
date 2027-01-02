@@ -3,6 +3,9 @@ import { addEnglish } from '../../../shared/i18n.js';
 
 /** Russian text of the server and of `shared/` -> English. */
 export const EN: Record<string, string> = {
+  'Архив сессии Codex поврежден или неполон': 'The Codex session archive is corrupt or incomplete',
+  'Превышен лимит чтения истории Codex': 'The Codex session history exceeds the read limit',
+  'Для чтения .jsonl.zst нужен Node.js с поддержкой Zstandard': 'Reading .jsonl.zst requires Node.js with Zstandard support',
   'Проверь сессию и повтори отправку вручную.': 'Check the session before sending again manually.',
   'Очередь изменилась. Проверь сообщения.': 'The queue changed. Check the messages.',
   'Контроллер перезапустился во время отправки. Проверь чат перед повтором.': 'The controller restarted during delivery. Check the chat before retrying.',

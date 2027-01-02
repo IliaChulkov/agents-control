@@ -28,6 +28,7 @@
 - Плагин agterm для Claude Code и Claude in Chrome (Google Chrome, расширение с https://claude.ai/chrome, `/chrome` в `claude` с "Enabled by default"), для `/ag-test`.
 - `jq`, для `/ag-review` и `/ag-test`: `brew install jq`.
 - [codex](https://github.com/openai/codex), для сессий Codex и `/ag-review --codex`. Без него ревьюер - Claude.
+  Для чтения сжатых историй Codex (`.jsonl.zst`) нужен Node.js со встроенной поддержкой Zstandard (22.15+ в ветке 22 или 24+). Сервис читает архивы без распаковки на диск. Лимиты после распаковки составляют 256 МиБ на архив и 40 МиБ на строку. При возобновлении сессии историю открывает сам Codex.
 - `python3`, для офлайн-режима `/vote-page` и `/status-page`. Xcode с симулятором, для `/ag-test --ios`.
 
 ## Быстрый старт

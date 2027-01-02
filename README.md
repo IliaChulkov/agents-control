@@ -28,6 +28,7 @@ Optional. The installer only warns:
 - The agterm plugin for Claude Code and Claude in Chrome (Google Chrome, the extension from https://claude.ai/chrome, `/chrome` in `claude` with "Enabled by default"), for `/ag-test`.
 - `jq`, for `/ag-review` and `/ag-test`: `brew install jq`.
 - [codex](https://github.com/openai/codex), for Codex sessions and `/ag-review --codex`. Without it the reviewer is Claude.
+  Reading compressed Codex sessions (`.jsonl.zst`) requires Node.js with built-in Zstandard support (22.15+ on the 22.x line or 24+). The service streams archives without extracting files to disk. It accepts up to 256 MiB of decompressed history per archive and 40 MiB per line. Codex handles resuming the session.
 - `python3`, for the offline mode of `/vote-page` and `/status-page`. Xcode with a simulator, for `/ag-test --ios`.
 
 ## Quick start

@@ -1,6 +1,7 @@
-import { mkdir, mkdtemp, writeFile, appendFile, readFile, rename, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, symlink, writeFile, appendFile, readFile, rename, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import * as zlib from 'node:zlib';
 import Database from 'better-sqlite3';
 import { describe, expect, it, vi } from 'vitest';
 import { setup } from '../test/helpers.js';
@@ -15,6 +16,10 @@ const snapshot = () => parseTrees([{ result: { tree: { workspaces: [{ sessions: 
   { id: 'TAB-A', name: 'codex work', cwd: '/work', foreground: ['codex'] },
   { id: 'TAB-B', name: 'codex work', cwd: '/work', foreground: ['codex'] },
 ] }] } } }]);
+const codexTree = `if (process.argv[2] === 'tree') {
+  console.log(JSON.stringify({ result: { tree: { workspaces: [{ sessions: [{ id: 'TAB-A', foreground: ['codex'] }] }] } } }));
+  process.exit(0);
+}`;
 const event = (payload: object, sec = 1) => JSON.stringify({ type: 'event_msg', timestamp: new Date(sec * 1000).toISOString(), payload }) + '\n';
 const item = (item: object) => event({ type: 'item_completed', item });
 
@@ -112,6 +117,43 @@ describe('Codex terminal side chats', () => {
     }
   });
 
+  it.skipIf(!zlib.zstdCompressSync)('reads archived side chats and still checks their parent metadata', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'agc-side-archive-'));
+    try {
+      const { main, side } = await fixture(dir);
+      for (const file of [side, side.replace('51234567-', '41234567-')]) {
+        await writeFile(file + '.zst', zlib.zstdCompressSync(await readFile(file)));
+        await rm(file);
+      }
+      const { services, json } = setup({ codexHome: dir });
+      await services.sessions.syncAgterm(snapshot());
+      services.sessions.update('agterm:TAB-A:left', { transcript_path: main });
+      const page = (await json('GET', '/api/sessions/agterm:TAB-A:left/chat?limit=2')).body;
+      expect(page.total).toBe(4);
+      expect(page.items).toMatchObject([{ text: prompt }, { text: 'answer 5' }]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it.skipIf(!zlib.zstdCompressSync)('keeps the main chat when the side archive breaks after its metadata', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'agc-broken-side-'));
+    try {
+      const { main, side } = await fixture(dir);
+      const data = await readFile(side);
+      await writeFile(side + '.zst', Buffer.concat([zlib.zstdCompressSync(data), Buffer.from('broken')]));
+      await rm(side);
+      const { services, json } = setup({ codexHome: dir });
+      await services.sessions.syncAgterm(snapshot());
+      services.sessions.update('agterm:TAB-A:left', { transcript_path: main });
+      const page = await json('GET', '/api/sessions/agterm:TAB-A:left/chat');
+      expect(page.status).toBe(200);
+      expect(page.body.items).toMatchObject([{ text: 'start' }]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it('merges only the attached side chat, keeping pagination and main transcript indices intact', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'agc-side-'));
     try {
@@ -153,6 +195,7 @@ describe('Codex terminal side chats', () => {
       const bin = join(dir, 'agtermctl');
       const calls = join(dir, 'calls');
       await writeFile(bin, `#!${process.execPath}
+${codexTree}
 const { appendFileSync, readFileSync, renameSync, existsSync } = require('node:fs');
 if (process.argv[3] === 'text') console.log(existsSync(${JSON.stringify(calls)}) ? '› ' + ${JSON.stringify(prompt)} : '› Ask Codex');
 else if (process.argv.includes('--stdin')) appendFileSync(${JSON.stringify(calls)}, readFileSync(0));
@@ -455,7 +498,7 @@ describe('Codex context', () => {
 });
 
 describe('Codex cards', () => {
-  it('resumes a closed Codex thread once in its own directory and reattaches the same card', async () => {
+  it.each(zlib.zstdCompressSync ? ['plain', 'compressed', 'explicit'] : ['plain'])('resumes a closed Codex thread once in its own directory and reattaches the same card (%s)', async (storage) => {
     const dir = await mkdtemp(join(tmpdir(), 'agc-codex-resume-'));
     try {
       const t = setup();
@@ -476,6 +519,16 @@ describe('Codex cards', () => {
       expect((await resume()).status).toBe(409);
       await sessions.syncAgterm(parseTrees([]));
       cards.hide(id, { hidden: true });
+      if (storage !== 'plain') {
+        const archived = zlib.zstdCompressSync(event({ type: 'user_message', message: 'Архив' }));
+        await writeFile(path + '.zst', archived);
+        await rm(path);
+        if (storage === 'explicit') sessions.update(id, { transcript_path: path + '.zst' });
+        const page = await t.json('GET', '/api/sessions/' + encodeURIComponent(id) + '/chat');
+        expect(page.body.items).toMatchObject([{ text: 'Архив' }]);
+        expect(await readFile(path + '.zst')).toEqual(archived);
+        await expect(readFile(path)).rejects.toMatchObject({ code: 'ENOENT' });
+      }
       sessions.update(id, { context_model: 'ignored' });
       expect((await t.json('GET', url)).body).toMatchObject({ resumable: true, activity: 'ended' });
       expect(await resume()).toMatchObject({ status: 200, body: { agtermSessionId: 'NEW-1', reused: false } });
@@ -488,6 +541,12 @@ describe('Codex cards', () => {
       delete pane.thread;
       await sessions.syncAgterm(snap);
       expect(await cards.list(true)).toHaveLength(1);
+      if (storage !== 'plain') {
+        await writeFile(path, event({ type: 'user_message', message: 'Архив' }) +
+          event({ type: 'agent_message', message: 'Продолжение' }, 2));
+        const page = await t.json('GET', '/api/sessions/' + encodeURIComponent(id) + '/chat?from=1');
+        expect(page.body.items).toMatchObject([{ i: 1, text: 'Продолжение' }]);
+      }
       pane.thread = thread;
       await sessions.syncAgterm(snap);
       expect(await cards.list(true)).toHaveLength(1);
@@ -612,6 +671,82 @@ describe('Codex cards', () => {
     }
   });
 
+  it.skipIf(!zlib.zstdCompressSync)('caches only a successfully decoded archive and detects replacement', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'agc-archive-cache-'));
+    try {
+      const path = join(dir, 'rollout-01234567-89ab-cdef-0123-456789abcdef.jsonl');
+      const archive = path + '.zst';
+      await writeFile(archive, zlib.zstdCompressSync(event({ type: 'user_message', message: 'Первый' })));
+      const [a, b] = await Promise.all([loadChatLog(path), loadChatLog(archive)]);
+      expect(a).toBe(b);
+      expect(a.items).toMatchObject([{ text: 'Первый' }]);
+      await writeFile(archive, 'invalid');
+      await expect(loadChatLog(path)).rejects.toThrow();
+      const message = 'я'.repeat(300000);
+      await writeFile(archive, zlib.zstdCompressSync(event({ type: 'user_message', message }).trimEnd()));
+      expect((await loadChatLog(path)).items).toMatchObject([{ text: message }]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it.skipIf(!zlib.zstdCompressSync)('rejects truncated archives and reads complete consecutive frames', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'agc-short-rollout-'));
+    try {
+      const file = join(dir, 'rollout-01234567-89ab-cdef-0123-456789abcdef.jsonl.zst');
+      const part = zlib.zstdCompressSync(event({ type: 'user_message', message: 'x'.repeat(400000) }));
+      await writeFile(file, part.subarray(0, -1));
+      await expect(loadChatLog(file)).rejects.toThrow();
+      await writeFile(file, Buffer.concat([part, part]));
+      expect((await loadChatLog(file)).items).toHaveLength(2);
+      await rm(file);
+      await symlink(file, file);
+      await expect(loadChatLog(file)).rejects.toMatchObject({ code: 'ELOOP' });
+      await rm(file);
+      expect((await loadChatLog(file)).items).toHaveLength(0);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it.skipIf(!zlib.zstdCompressSync)('limits decompressed line length before parsing JSON', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'agc-long-rollout-'));
+    try {
+      const file = join(dir, 'rollout-01234567-89ab-cdef-0123-456789abcdef.jsonl.zst');
+      await writeFile(file, zlib.zstdCompressSync(Buffer.alloc(40 * 1024 * 1024 + 1, 65)));
+      await expect(loadChatLog(file)).rejects.toThrow('Превышен лимит');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it.skipIf(!zlib.zstdCompressSync)('uses Codex events for resume and starts the guard after validation', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'agc-event-rollout-'));
+    try {
+      const path = join(dir, 'rollout-01234567-89ab-cdef-0123-456789abcdef.jsonl');
+      await writeFile(path + '.zst', zlib.zstdCompressSync(event({ type: 'task_complete', last_agent_message: 'ok' })));
+      const { services: { sessions }, agterm } = setup();
+      await sessions.syncAgterm(snapshot());
+      const id = 'agterm:TAB-A:left';
+      sessions.update(id, { transcript_path: path, status: 'ended', agterm_session_id: null });
+      expect((await loadChatLog(path)).items).toHaveLength(0);
+      const initial = Date.now();
+      const check = sessions.resumable.bind(sessions);
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(initial);
+      vi.spyOn(sessions, 'resumable').mockImplementationOnce(async (row) => {
+        clock.mockReturnValue(initial + 40000);
+        return check(row);
+      });
+      const target = await sessions.resume(sessions.row(id)!);
+      agterm.foregrounds.set(target.agtermSessionId + ':left', null);
+      await expect(sessions.resume(sessions.row(id)!)).rejects.toThrow('already being resumed');
+      expect(agterm.created).toHaveLength(1);
+    } finally {
+      vi.restoreAllMocks();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it('refuses missing, empty and unrecognized Codex transcripts', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'agc-codex-missing-'));
     try {
@@ -627,7 +762,12 @@ describe('Codex cards', () => {
         expect((await t.services.cards.detail(id)).resumable).toBe(false);
         expect((await t.req('POST', '/api/cards/' + id + '/resume')).status).toBe(409);
       };
+      await writeFile(invalid + '.zst', 'unrecognized');
       await check(invalid);
+      await check(path);
+      await writeFile(path + '.zst', '');
+      await check(path);
+      await writeFile(path + '.zst', 'not zstandard');
       await check(path);
       await writeFile(path, '');
       await check(path);
@@ -821,6 +961,31 @@ describe('Codex cards', () => {
     expect(log.turn.prompt).toBe('');
   });
 
+  it.each([false, true])('stops before typing when Codex exits (after paste: %s)', async (afterPaste) => {
+    const dir = await mkdtemp(join(tmpdir(), 'agc-codex-gone-'));
+    try {
+      const bin = join(dir, 'agtermctl');
+      const calls = join(dir, 'calls');
+      const log = join(dir, 'rollout-01234567-89ab-cdef-0123-456789abcdef.jsonl');
+      await writeFile(log, event({ type: 'user_message', message: 'start' }));
+      await writeFile(bin, `#!${process.execPath}
+const { appendFileSync, existsSync } = require('node:fs');
+const calls = ${JSON.stringify(calls)};
+if (process.argv[2] === 'tree') {
+  const foreground = [${afterPaste} && !existsSync(calls) ? 'codex' : 'zsh'];
+  console.log(JSON.stringify({ result: { tree: { workspaces: [{ sessions: [{ id: 'TAB-A', foreground }] }] } } }));
+} else if (process.argv[3] !== 'text') {
+  appendFileSync(calls, process.argv.includes('--stdin') ? 'paste' : 'enter');
+}
+`, { mode: 0o700 });
+      const watcher = new AgtermWatcher({ bin, onSnapshot() {} });
+      await expect(watcher.send('TAB-A', 'left', 'test', { codexTranscript: () => log })).rejects.toThrow('агент не запущен');
+      expect(await readFile(calls, 'utf8').catch(() => '')).toBe(afterPaste ? 'paste' : '');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it.each([false, true])('submits $release-note outside the Codex completion menu without duplication (draft: %s)', async (draft) => {
     const dir = await mkdtemp(join(tmpdir(), 'agc-codex-skill-'));
     try {
@@ -831,6 +996,7 @@ describe('Codex cards', () => {
       const screen = draft ? 'no matches\n  enter insert · esc close\n\n› $release-note   ' : '› Ask Codex to do anything';
       await writeFile(log, '');
       await writeFile(bin, `#!${process.execPath}
+${codexTree}
 const { appendFileSync, readFileSync } = require('node:fs');
 const calls = ${JSON.stringify(calls)};
 if (process.argv[3] === 'text') {
@@ -880,6 +1046,7 @@ if (process.argv[3] === 'text') {
       const receipt = { type: 'item_completed', item };
       await writeFile(log, event(receipt));
       await writeFile(bin, `#!${process.execPath}
+${codexTree}
 const { appendFileSync, existsSync, readFileSync } = require('node:fs');
 const calls = ${JSON.stringify(calls)};
 if (process.argv[3] === 'text') {

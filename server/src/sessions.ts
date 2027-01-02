@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename } from 'node:path';
 import type { AgentQuestion, AgentQuestionOption, MessageOrigin, SentMessage, Session, SessionKind, SessionStatus, Stage } from '../../shared/types.js';
@@ -8,7 +9,8 @@ import { interactivePane, normalizePane, type Agterm, type AgtermPane, type Agte
 import type { Bus } from './bus.js';
 import type { CardFeed } from './cards.js';
 import { loadChatLog, type ChatLog } from './chat.js';
-import { codexSideChatParent, codexThreadId } from './codex.js';
+import { codexSideChatParent } from './codex.js';
+import { codexThreadId, plainRollout } from './rollout.js';
 import type { DB } from './db.js';
 import { badRequest, conflict, notFound } from './errors.js';
 import { isDir, shellCommand, shq } from './launch.js';
@@ -43,17 +45,6 @@ function entryText(content: unknown): string {
  * a transcript for a session where only a local command ran (`/mcp`, `/model`) and the user quit:
  * mode, permission-mode, system/local_command and cost-state lines. Such a session has nothing to read or resume.
  */
-/** True when the transcript is a non-empty file: the agent wrote something there, in its own format (Claude or Codex). */
-function transcriptFile(path: string | null): boolean {
-  if (!path) return false;
-  try {
-    const file = statSync(path);
-    return file.isFile() && file.size > 0;
-  } catch {
-    return false;
-  }
-}
-
 function hasExchange(path: string | null): boolean {
   if (!path) return false;
   let text: string;
@@ -1215,13 +1206,21 @@ export class Sessions {
 
   private codexResumeId(row: SessionRow): string | null {
     if (row.kind !== 'agterm' || row.agent !== 'codex' || row.parent_session_id || row.status !== 'ended') return null;
-    if (!row.transcript_path || !transcriptFile(row.transcript_path)) return null;
     if (row.agterm_session_id && this.agterm.hasTab(row.agterm_session_id) && this.agentInPane(row)) return null;
-    return codexThreadId(row.transcript_path);
+    return row.transcript_path && codexThreadId(row.transcript_path);
   }
 
-  resumable(row: SessionRow): boolean {
-    if (row.agent === 'codex') return this.codexResumeId(row) != null;
+  async resumable(row: SessionRow): Promise<boolean> {
+    if (row.agent === 'codex') {
+      if (!row.transcript_path || !this.codexResumeId(row)) return false;
+      const path = plainRollout(row.transcript_path);
+      const file = await stat(path).catch(() => null);
+      if (file) return file.isFile() && file.size > 0;
+      const archive = await stat(path + '.zst').catch(() => null);
+      if (!archive?.isFile() || !archive.size) return false;
+      const log = await loadChatLog(path).catch(() => null);
+      return log?.hasCodexRecords ?? false;
+    }
     if (row.kind !== 'claude' || row.agent !== 'claude' || !row.transcript_path) return false;
     return row.status === 'ended' || (row.agterm_session_id != null && !this.canMessage(row));
   }
@@ -1236,24 +1235,31 @@ export class Sessions {
     return parts.join(' ');
   }
 
-  async resume(row: SessionRow, now = Date.now()): Promise<{ agtermSessionId: string; reused: boolean }> {
+  async resume(row: SessionRow, now?: number): Promise<{ agtermSessionId: string; reused: boolean }> {
     const codex = row.agent === 'codex';
     if (!codex && (row.kind !== 'claude' || row.agent !== 'claude')) throw conflict('unsupported session agent');
     if (!this.agterm.running) throw conflict('agterm is not running');
     // The resume line is typed into the shell of the tab on purpose. With a stale list of tabs it could land in a running agent instead.
     await this.agterm.refresh?.().catch(() => undefined);
+    let threadId: string | null = null;
     if (codex) {
       const current = this.row(row.id);
       if (!current || current.transcript_path !== row.transcript_path) throw conflict('Codex session changed');
-      row = current;
+      if (!await this.resumable(current)) throw conflict('Codex session is running or its transcript is unavailable');
+      const verified = this.row(row.id);
+      if (!verified || verified.transcript_path !== current.transcript_path || verified.agterm_session_id !== current.agterm_session_id) {
+        throw conflict('Codex session changed');
+      }
+      threadId = this.codexResumeId(verified);
+      if (!threadId) throw conflict('Codex session changed');
+      row = verified;
     }
-    const threadId = codex ? this.codexResumeId(row) : null;
-    if (codex && !threadId) throw conflict('Codex session is running or its transcript is unavailable');
     const tab = !codex && row.agterm_session_id && this.agterm.hasTab(row.agterm_session_id) ? row.agterm_session_id : null;
     const pane = row.agterm_pane ?? 'left';
     const fg = tab ? (this.agterm.paneForeground?.(tab, pane) ?? null) : null;
     if (tab && fg === 'claude' && row.status !== 'ended') throw conflict('session is already running in its agterm tab');
     if (!tab && row.status !== 'ended' && !row.agterm_session_id) throw conflict('session is still running outside agterm');
+    now ??= Date.now();
     const last = this.resuming.get(row.id);
     if (last != null && now - last < RESUME_GUARD_MS) throw conflict('session is already being resumed');
     this.resuming.set(row.id, now);
@@ -1454,8 +1460,8 @@ export class Sessions {
       }
       let id = current?.id;
       if (p.thread && p.thread.path !== current?.transcript_path && !registered.has(key)) {
-        const saved = this.db.prepare("SELECT * FROM sessions WHERE agent = 'codex' AND status = 'ended' AND transcript_path = ? AND parent_session_id IS NULL")
-          .get(p.thread.path) as SessionRow | undefined;
+        const saved = this.db.prepare("SELECT * FROM sessions WHERE agent = 'codex' AND status = 'ended' AND transcript_path IN (?, ?) AND parent_session_id IS NULL")
+          .get(p.thread.path, p.thread.path + '.zst') as SessionRow | undefined;
         if (saved && !wanted.has(saved.id)) {
           existing.set(saved.id, saved);
           id = saved.id;

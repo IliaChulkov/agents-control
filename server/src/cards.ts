@@ -693,7 +693,7 @@ export class Cards {
       ...card,
       ...(row.agent === 'codex' && row.transcript_path ? { chatThread: basename(row.transcript_path) } : {}),
       chat: ((row.kind === 'claude' || row.agent === 'codex') && !!row.transcript_path) || (this.kiloChat && row.agent === 'kilo'),
-      resumable: this.sessions.resumable(row),
+      resumable: await this.sessions.resumable(row),
       parentId: row.parent_session_id,
       parentTitle: parent ? this.titleOf(parent).title : null,
       duplicateOf: owner && owner.status !== 'ended' ? { id: owner.id, title: this.titleOf(owner).title, agtermTabName: owner.agterm_tab_name } : null,

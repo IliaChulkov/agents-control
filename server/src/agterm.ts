@@ -370,14 +370,27 @@ export class AgtermWatcher implements Agterm {
     const bin = this.opts.bin;
     if (!bin) throw new Error('agtermctl not found');
     const paneArg = normalizePane(pane) ?? 'left';
-    const base = ['session', 'type', '--target', agtermSessionId, ...(options?.paneId ? ['--pane-id', options.paneId] : ['--pane', paneArg])];
+    const paneId = options?.paneId ?? (options?.codexTranscript && this.snapshot?.panes.find((p) => p.sessionId === agtermSessionId && p.pane === paneArg)?.paneId);
+    const base = ['session', 'type', '--target', agtermSessionId, ...(paneId ? ['--pane-id', paneId] : ['--pane', paneArg])];
     await this.serial(`${agtermSessionId}:${paneArg}`, async () => {
       const transcript = options?.codexTranscript;
       const originalPath = transcript?.();
       const offsets = new Map<string, number>();
       const transcripts = async (path: string) => [path, ...(await this.opts.codex?.sideChats(path) ?? [])];
       let files = originalPath ? await transcripts(originalPath) : [];
-      for (const file of files) offsets.set(file, (await loadChatLog(file)).items.length);
+      const readLog = (file: string) => file === files[0] ? loadChatLog(file) : loadChatLog(file).catch(() => null);
+      for (const file of files) offsets.set(file, (await readLog(file))?.items.length ?? 0);
+      const beforeInput = async (phase: 'paste' | 'submit') => {
+        await options?.beforeInput?.(phase);
+        if (!transcript) return;
+        const window = this.snapshot?.tabs.get(agtermSessionId)?.windowId;
+        const result = await run(bin, ['tree', '--json', ...(window ? ['--window', window] : [])]);
+        const live = result.code === 0 && parseTrees([JSON.parse(result.stdout)]).panes.find((p) =>
+          p.sessionId === agtermSessionId && (paneId ? p.paneId === paneId : p.pane === paneArg));
+        if (!live || live.agent !== 'codex' || !interactivePane(live) || (originalPath && transcript() !== originalPath)) {
+          throw new Error(t('В этой вкладке агент не запущен, сообщение не отправлено. Возобнови сессию или открой вкладку.'));
+        }
+      };
       const prompt = text.replace(/\r\n?/g, '\n').trim();
       const shellCommand = prompt.startsWith('!') ? prompt.slice(1).trim() : null;
       const bareSkill = !!transcript && /^\$[\w.:-]+$/.test(prompt);
@@ -387,7 +400,7 @@ export class AgtermWatcher implements Agterm {
         return screen.split('\n').findLast((line) => line.startsWith('› '))?.slice(2).trim() === prompt;
       };
       const sendEnter = async () => {
-        await options?.beforeInput?.('submit');
+        await beforeInput('submit');
         const result = await run(bin, [...base, '\r'], undefined, 10_000);
         if (result.code !== 0) throw new Error(result.stderr.trim() || result.stdout.trim() || `agtermctl exited with ${result.code}`);
       };
@@ -395,7 +408,7 @@ export class AgtermWatcher implements Agterm {
       if (!draft || bareSkill) {
         const value = bareSkill ? (draft ? ' ' : prompt + ' ') : text;
         const input = options?.bracketedPaste || value.includes('\n') || value.length > TYPE_MAX ? `\x1b[200~${value}\x1b[201~` : value;
-        await options?.beforeInput?.('paste');
+        await beforeInput('paste');
         const typed = await run(bin, [...base, '--stdin'], input, 10_000);
         if (typed.code !== 0) throw new Error(typed.stderr.trim() || typed.stdout.trim() || `agtermctl exited with ${typed.code}`);
         await delay(transcript ? CODEX_PASTE_DELAY_MS : 150);
@@ -410,8 +423,8 @@ export class AgtermWatcher implements Agterm {
         if (!path) return false;
         if (refreshSides || path !== files[0]) files = await transcripts(path);
         for (const file of files) {
-          const { items } = await loadChatLog(file);
-          if (items.slice(offsets.get(file) ?? 0).some((item) =>
+          const log = await readLog(file);
+          if (log && log.items.slice(offsets.get(file) ?? 0).some((item) =>
             item.kind === 'user' && Date.parse(item.ts ?? '') >= submittedAt &&
             item.text === (item.via === 'bash' ? shellCommand : prompt),
           )) return true;

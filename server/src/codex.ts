@@ -1,26 +1,21 @@
 import { execFile } from 'node:child_process';
-import { createReadStream } from 'node:fs';
-import { createInterface } from 'node:readline';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { basename, join, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 import Database from 'better-sqlite3';
+import { codexThreadId, openTranscript, plainRollout, rolloutLines } from './rollout.js';
 import { loadChatLog, type ChatLog } from './chat.js';
 import { agentArgv, type AgtermPane } from './agterm.js';
 
+export { codexThreadId };
+
 const exec = promisify(execFile);
-const UUID = /([a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12})\.jsonl$/i;
 const SHARED_LAUNCH_WINDOW_MS = 60_000;
 const CODEX_SUBCOMMANDS = new Set([
   'agents', 'exec', 'e', 'review', 'login', 'logout', 'mcp', 'mcp-server', 'plugin', 'app-server', 'remote-control',
   'app', 'completion', 'update', 'doctor', 'sandbox', 'debug', 'resume', 'queue', 'archive', 'delete', 'migrate-rollouts',
   'migrate-nfs-db', 'unarchive', 'fork', 'exec-server', 'features', 'help', 'apply', 'a', 'cloud',
 ]);
-
-export function codexThreadId(path: string): string | null {
-  const file = basename(path);
-  return file.startsWith('rollout-') ? UUID.exec(file)?.[1] ?? null : null;
-}
 
 export interface CodexThread {
   path: string;
@@ -73,22 +68,23 @@ async function verifiedSideChats(root: string, column: 'attached_thread_parent_i
     if (typeof file !== 'string' || id === parent || codexThreadId(file) !== id) continue;
     if (!['sessions', 'archived_sessions'].some((dir) => resolve(file).startsWith(resolve(root, dir) + sep))) continue;
     const meta = await rolloutMetadata(file);
-    if (meta?.thread_source === 'tui_side_chat' && meta.forked_from_id === parent) verified.push(row);
+    if (meta?.thread_source === 'tui_side_chat' && meta.forked_from_id === parent) verified.push({ ...row, rollout_path: plainRollout(file) });
   }
   return verified;
 }
 
 async function rolloutMetadata(path: string): Promise<RolloutMetadata | null> {
-  const input = createReadStream(path, { encoding: 'utf8' });
+  const file = await openTranscript(path).catch(() => null);
+  if (!file) return null;
   try {
-    for await (const line of createInterface({ input, crlfDelay: Infinity })) {
+    for await (const line of rolloutLines(file.handle, file.compressed)) {
       const record = JSON.parse(line);
       return record.type === 'session_meta' ? record.payload ?? null : null;
     }
   } catch {
     return null;
   } finally {
-    input.destroy();
+    await file.handle.close();
   }
   return null;
 }
@@ -100,7 +96,7 @@ export function matchCodexProcesses(panes: AgtermPane[], files: string, processe
     if (line.startsWith('p')) pid = line.slice(1);
     if (!line.startsWith('n' + join(root, 'sessions') + '/') || !codexThreadId(line)) continue;
     const set = paths.get(pid) ?? new Set<string>();
-    set.add(line.slice(1));
+    set.add(plainRollout(line.slice(1)));
     paths.set(pid, set);
   }
   const argvByPid = new Map<string, string>();
@@ -275,7 +271,8 @@ export class CodexThreads {
         if (parents.length !== 1) continue;
         path = parents[0];
       }
-      const log = await loadChatLog(path);
+      const log = await loadChatLog(path).catch(() => null);
+      if (!log) continue;
       result.set(pane, { path, name: this.titles.get(codexThreadId(path)!) ?? null, turn: { ...log.turn } });
     }
     return result;

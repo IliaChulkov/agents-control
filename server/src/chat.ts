@@ -3,6 +3,7 @@ import type { ChatItem, ChatPage } from '../../shared/types.js';
 import { badRequest, notFound } from './errors.js';
 import { parseQuestions } from './sessions.js';
 import { t } from '../../shared/i18n.js';
+import { codexThreadId, openTranscript, plainRollout, rolloutLines } from './rollout.js';
 
 const CHUNK = 1024 * 1024;
 const CACHE_MAX = 16;
@@ -38,6 +39,7 @@ interface Special {
 interface State {
   path: string;
   offset: number;
+  archive?: string;
   log: ChatLog;
   queue: Promise<unknown>;
 }
@@ -100,6 +102,7 @@ function userText(raw: string, ts: string | null): Draft | null {
 }
 
 export class ChatLog {
+  hasCodexRecords = false;
   readonly items: ChatItem[];
   private completedReply: { text: string; at: number } | null = null;
   private pendingReply: { text: string; at: number } | null = null;
@@ -311,7 +314,10 @@ export class ChatLog {
     } catch {
       return;
     }
-    if (codex && (line.type === 'event_msg' || line.type === 'turn_context' || line.type === 'compacted')) return this.codex(line);
+    if (codex && (line.type === 'event_msg' || line.type === 'turn_context' || line.type === 'compacted')) {
+      if (line.type === 'event_msg' && str(obj(line.payload).type)) this.hasCodexRecords = true;
+      return this.codex(line);
+    }
     const ts = str(line.timestamp);
     if (line.type === 'system' && line.subtype === 'compact_boundary') {
       this.push({ kind: 'note', text: compacted(), ts });
@@ -386,15 +392,36 @@ function feed(log: ChatLog, data: Buffer, base: number): number {
 }
 
 async function sync(state: State): Promise<void> {
-  let handle;
-  try {
-    handle = await open(state.path, 'r');
-  } catch {
+  const file = await openTranscript(state.path).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== 'ENOENT' && codexThreadId(state.path)) throw error;
+    return null;
+  });
+  if (!file) {
+    if (!codexThreadId(state.path)) return;
+    state.log = new ChatLog();
+    state.offset = 0;
+    state.archive = undefined;
     return;
   }
+  const { handle, compressed } = file;
   try {
-    const { size } = await handle.stat();
-    if (size < state.offset) {
+    const { size, ino, mtimeMs, ctimeMs } = await handle.stat();
+    if (compressed) {
+      const key = [ino, size, mtimeMs, ctimeMs].join(':');
+      if (state.archive === key) return;
+      const log = new ChatLog();
+      let offset = 0;
+      for await (const line of rolloutLines(handle, true)) {
+        log.add(line.trim(), offset);
+        offset += Buffer.byteLength(line) + 1;
+      }
+      state.log = log;
+      state.offset = offset;
+      state.archive = key;
+      return;
+    }
+    if (state.archive || size < state.offset) {
+      state.archive = undefined;
       state.offset = 0;
       state.log = new ChatLog();
     }
@@ -418,6 +445,7 @@ async function sync(state: State): Promise<void> {
 }
 
 export async function loadChatLog(path: string): Promise<ChatLog> {
+  path = plainRollout(path);
   let state = cache.get(path);
   if (state) cache.delete(path);
   else state = { path, offset: 0, log: new ChatLog(), queue: Promise.resolve() };
@@ -438,8 +466,12 @@ export function parseChat(text: string): ChatItem[] {
 
 // Only the dialog combines threads. Keep the main rollout's cached indices, context and resume target intact.
 async function combinedChat(main: ChatItem[], sides: string[]): Promise<ChatItem[]> {
-  const logs = await Promise.all(sides.map((path) => loadChatLog(path)));
-  const events = [main, ...logs.map((log) => log.items)].flatMap((items, thread) =>
+  const logs = [main];
+  for (const path of sides) {
+    const log = await loadChatLog(path).catch(() => null);
+    if (log) logs.push(log.items);
+  }
+  const events = logs.flatMap((items, thread) =>
     items.map((item) => ({ item, thread, at: Date.parse(item.ts ?? '') || 0 })),
   );
   events.sort((a, b) => a.at - b.at);

@@ -186,6 +186,26 @@ function TitleText({ title, issue, ytBase }: { title: string; issue: string | nu
   );
 }
 
+function CardId({ id }: { id: string }) {
+  const short = id.replace(/^agterm:/, '');
+  const label = t('Скопировать ID задачи');
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(id);
+      showToast(t('ID задачи скопирован · {id}', { id }));
+    } catch {
+      window.prompt(t('Скопируй ID задачи вручную'), id);
+    }
+  };
+
+  return (
+    <button type="button" className="dh-id" title={`${label}\n${id}`} aria-label={`${label} ${id}`} onClick={copy} data-testid="card-copy-id">
+      ID <span>{short.length > 8 ? short.slice(0, 8) + '…' : short}</span>
+      <Icon name="copy" />
+    </button>
+  );
+}
+
 function TitleEdit({ card, ytBase, pr, editing, setEditing }: { card: Card; ytBase: string; pr: PullRequestRef | null; editing: boolean; setEditing: (v: boolean) => void }) {
   if (editing) return <TitleInput card={card} onDone={() => setEditing(false)} />;
   return (
@@ -771,6 +791,7 @@ export function CardView() {
               {card.emoji}
             </span>
           )}
+          <CardId id={card.id} />
           <div className="dh-where">
             <span className="kc-repo">{repoOf(card)}</span>
             {card.branch && <span className="kc-branch">{card.branch}</span>}

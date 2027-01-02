@@ -117,4 +117,6 @@ flowchart LR
 - `brew install whisper-cpp ffmpeg`
 - файл модели whisper `ggml-*.bin`. Задай `voice.model` или перечисли папки в `voice.modelDirs`. Сервис ищет еще в папке моделей приложения OpenSuperWhisper.
 
+Вместо whisper можно взять модель TinyASR. Нужны `ffmpeg`, сборка OpenSuperWhisper с TinyASR и папка с файлами `*.tzf`, `silero_vad.onnx`, `tinylid.bin` и `tinypar.tpar`. Укажи в `voice.model` путь к `*.tzf`.
+
 Если чего-то нет, кнопки не видно. Настройки лежат в блоке `voice`, см. [voice](config.md#voice).

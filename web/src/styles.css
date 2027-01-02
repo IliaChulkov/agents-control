@@ -1411,6 +1411,7 @@ code.h {
 
 .toast {
   position: fixed;
+  overflow-wrap: anywhere;
   bottom: 16px;
   left: 50%;
   transform: translateX(-50%);
@@ -1888,6 +1889,35 @@ code.h {
 
 .dh-where .kc-branch::before {
   margin: 0 6px 0 0;
+}
+
+.dh-id {
+  float: right;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: -4px 0 0 8px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--sunk);
+  font: 600 11px/1.4 var(--mono);
+  color: var(--mut);
+  cursor: pointer;
+}
+
+.dh-emoji + .dh-id {
+  margin-right: 24px;
+}
+
+.dh-id span {
+  font-weight: 400;
+}
+
+.dh-id:hover,
+.dh-id:focus-visible {
+  color: var(--accent);
+  background: var(--accent-soft);
 }
 
 .dh-title {
@@ -3076,10 +3106,6 @@ code.h {
   line-height: 1;
 }
 
-.dh-where {
-  padding-right: 24px;
-}
-
 .kb-new {
   margin-left: auto;
 }
@@ -3909,8 +3935,13 @@ kbd {
 }
 
 .is-chat-wide .dh-emoji {
+  position: static;
   font-size: 18px;
   line-height: 1;
+}
+
+.is-chat-wide .dh-id {
+  margin: 0;
 }
 
 .is-chat-wide .dh-where code,

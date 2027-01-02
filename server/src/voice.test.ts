@@ -52,6 +52,20 @@ done
 if grep -q CRASH "$f"; then echo "failed to load model" >&2; exit 3; fi
 cat "$f" > "$of.txt"`,
   );
+  const frame = (code: number, text: string) => {
+    const head = Buffer.alloc(5, code);
+    head.writeUInt32LE(Buffer.byteLength(text), 1);
+    return Buffer.concat([head, Buffer.from(text)]);
+  };
+  writeFileSync(join(root, 'tinyasr-ok'), Buffer.concat([frame(100, 'ready'), Buffer.from([50]), frame(100, 'ru\nОткрой pull request...')]));
+  writeFileSync(join(root, 'tinyasr-error'), Buffer.concat([frame(100, 'ready'), frame(101, 'Language not installed')]));
+  script(
+    join(bin, 'osw-tinyasr'),
+    `echo "$@" > "${root}/tinyasr-args"
+cat > "${root}/tinyasr-stdin"
+if grep -q CRASH "${root}/tinyasr-stdin"; then cat "${root}/tinyasr-error"; exit 1; fi
+cat "${root}/tinyasr-ok"`,
+  );
   const cfg: VoiceConfig = { ...VOICE_OFF, enabled: true, modelDirs: [models], binDirs: [bin] };
   return { root, bin, models, work, cfg, args: (name: string) => readFileSync(join(root, `${name}-args`), 'utf8') };
 }
@@ -109,7 +123,7 @@ describe('voice discovery', () => {
 
   it('finds binaries in bin dirs and lists what is missing', () => {
     const f = fakeVoice();
-    expect(resolveVoice(f.cfg).paths).toEqual({ model: join(f.models, 'ggml-large-v3-turbo.bin'), whisper: join(f.bin, 'whisper-cli'), ffmpeg: join(f.bin, 'ffmpeg') });
+    expect(resolveVoice(f.cfg).paths).toEqual({ model: join(f.models, 'ggml-large-v3-turbo.bin'), engine: join(f.bin, 'whisper-cli'), ffmpeg: join(f.bin, 'ffmpeg') });
     expect(resolveVoice({ ...f.cfg, binDirs: [] })).toEqual({ paths: null, missing: ['whisper-cli', 'ffmpeg'] });
     expect(resolveVoice({ ...f.cfg, modelDirs: [] }).missing).toEqual(['model']);
     expect(resolveVoice({ ...f.cfg, model: '/nonexistent/m.bin' }).missing).toEqual(['model']);
@@ -138,6 +152,24 @@ describe('transcriber', () => {
     expect(readdirSync(f.work)).toEqual([]);
     await t.transcribe(Buffer.from('x'), 'audio/mp4');
     expect(f.args('ffmpeg')).toContain('input.m4a');
+  });
+
+  it('runs a .tzf model through the tinyasr helper', async () => {
+    const f = fakeVoice();
+    const model = join(f.models, 'en-ru-uk.tzf');
+    const cfg = { ...f.cfg, model, tinyasr: join(f.bin, 'osw-tinyasr'), language: 'ru', prompt: 'ветка' };
+    expect(resolveVoice(cfg).missing).toEqual(['model']);
+    writeFileSync(model, 'model');
+    expect(resolveVoice({ ...cfg, tinyasr: '/nonexistent/osw-tinyasr' }).missing).toEqual(['osw-tinyasr']);
+    const t = new Transcriber(cfg, { tmpDir: f.work });
+    expect((await t.transcribe(Buffer.from('12345678'), 'audio/webm')).text).toBe('Открой pull request.');
+    expect(f.args('ffmpeg')).toMatch(/-ar 16000 -ac 1 -c:a pcm_f32le -f f32le .*\/audio\.f32\n?$/);
+    expect(f.args('tinyasr')).toBe(`${f.models} 4 en-ru-uk.tzf:en,ru,uk\n`);
+    expect(readFileSync(join(f.root, 'tinyasr-stdin'), 'utf8')).toBe('ru 2 4 0 10\nветка12345678');
+    const crash = await failure(t.transcribe(Buffer.from('CRASH...')));
+    expect(crash.status).toBe(502);
+    expect(crash.message).toBe('tinyasr failed: Language not installed');
+    expect(readdirSync(f.work)).toEqual([]);
   });
 
   it('maps failures to http errors and still cleans up', async () => {

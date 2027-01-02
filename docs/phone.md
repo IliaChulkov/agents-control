@@ -117,4 +117,6 @@ You need:
 - `brew install whisper-cpp ffmpeg`
 - a whisper model file `ggml-*.bin`. Set `voice.model`, or list folders in `voice.modelDirs`. The service also looks in the model folder of the OpenSuperWhisper application.
 
+Instead of whisper you can use a TinyASR model. You need `ffmpeg`, an OpenSuperWhisper build with TinyASR, and a folder with `*.tzf`, `silero_vad.onnx`, `tinylid.bin` and `tinypar.tpar`. Set `voice.model` to the `*.tzf` file.
+
 If something is missing, the button is not shown. The settings are in the `voice` block, see [voice](config.md#voice).

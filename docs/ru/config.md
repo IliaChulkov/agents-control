@@ -262,9 +262,10 @@ YOUTRACK_URL=https://youtrack.example.com
 | Ключ | Тип | По умолчанию | Смысл |
 | --- | --- | --- | --- |
 | `voice.enabled` | boolean | `true` | `false` прячет кнопку микрофона. |
-| `voice.model` | строка | сервис находит сам | Путь к файлу модели whisper. |
+| `voice.model` | строка | сервис находит сам | Путь к файлу модели whisper или модели TinyASR `*.tzf`. |
 | `voice.modelDirs` | список строк | `[]` | Папки, где сервис ищет `ggml-*.bin`, когда `voice.model` не задан. После них он ищет в папке моделей приложения OpenSuperWhisper. |
 | `voice.whisper` | строка | сервис находит сам | Путь к `whisper-cli`. |
+| `voice.tinyasr` | строка | сервис находит сам | Путь к `osw-tinyasr`, он запускает модель `*.tzf`. По умолчанию сервис берет его из приложения OpenSuperWhisper. |
 | `voice.ffmpeg` | строка | сервис находит сам | Путь к `ffmpeg`. |
 | `voice.language` | строка | `"auto"` | Язык речи: `auto` или код вида `en`, `ru`. |
 | `voice.prompt` | строка | нет | Слова, которые помогают распознаванию: имена, термины. |

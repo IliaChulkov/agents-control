@@ -262,9 +262,10 @@ Off without the block. The example and what a push sends: [Push notifications](p
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `voice.enabled` | boolean | `true` | `false` hides the microphone button. |
-| `voice.model` | string | found by itself | The path of a whisper model file. |
+| `voice.model` | string | found by itself | The path of a whisper model file, or of a TinyASR model `*.tzf`. |
 | `voice.modelDirs` | list of strings | `[]` | Folders where the service looks for `ggml-*.bin` when `voice.model` is not set. After them it looks in the model folder of the OpenSuperWhisper application. |
 | `voice.whisper` | string | found by itself | The path of `whisper-cli`. |
+| `voice.tinyasr` | string | found by itself | The path of `osw-tinyasr`, which runs a `*.tzf` model. By default the service takes it from the OpenSuperWhisper application. |
 | `voice.ffmpeg` | string | found by itself | The path of `ffmpeg`. |
 | `voice.language` | string | `"auto"` | The language of the speech: `auto` or a code like `en`, `ru`. |
 | `voice.prompt` | string | none | Words that help the recognition: names, terms. |

@@ -205,6 +205,7 @@
 
   .toast {
     bottom: calc(var(--mnav) + 12px);
+    width: max-content;
     max-width: calc(100vw - 32px);
     text-align: center;
   }
@@ -704,7 +705,23 @@
     padding-block: 10px 8px;
   }
 
-  .detail-head.is-collapsed .dh > :not(.dh-title, .dh-actions, .dh-panel),
+  .dh-id {
+    min-height: 32px;
+    margin-top: -6px;
+  }
+
+  @media (max-width: 370px) {
+    .dh-id span {
+      display: none;
+    }
+  }
+
+  .detail-head.is-collapsed .dh-id {
+    margin: -5px 0 -5px 6px;
+  }
+
+  .detail-head.is-collapsed .dh-id span,
+  .detail-head.is-collapsed .dh > :not(.dh-title, .dh-id, .dh-actions, .dh-panel),
   .detail-head.is-collapsed .dh-title-edit,
   .detail-head.is-collapsed .dh-title-pr,
   .detail-head.is-collapsed .kids-line {
